@@ -227,3 +227,38 @@ export function wallsFromStrips(strips: Strip[], segs: WSeg[], o: WallReadOption
     })
     .sort((p, q) => Math.hypot(q.b.x - q.a.x, q.b.y - q.a.y) - Math.hypot(p.b.x - p.a.x, p.b.y - p.a.y));
 }
+
+/** 小さな帯の塊とみなす長さの合計(mm)、つながっているとみなす距離(mm)、家の範囲の外とみなす離れ(mm)、家の範囲を決める壁の長さ(mm) */
+const STRAY_TOTAL = 4000, STRAY_GAP = 150, STRAY_OUT = 300, MAIN_LEN = 1200;
+const distToSpec = (p: Vec2, w: WallSpec) => {
+  const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y, L2 = dx * dx + dy * dy;
+  const t = L2 ? Math.max(0, Math.min(1, ((p.x - w.a.x) * dx + (p.y - w.a.y) * dy) / L2)) : 0;
+  return Math.hypot(p.x - (w.a.x + t * dx), p.y - (w.a.y + t * dy));
+};
+/**
+ * 家の外にある小さな帯の塊（窓・建具の記号の表の枠、室外機など）を壁から除く（2026-11-29 実物: 平面詳細図の「AW/4」の表の行と枠を外壁と取り違えた）。
+ * 端どうしがつながる帯を塊にし、長さの合計が STRAY_TOTAL 以下で、塊ごと長い壁（MAIN_LEN 超）の範囲の外へ STRAY_OUT 以上出ているものだけ（家の中の腰壁などは残す）
+ */
+export function dropStrayWalls(specs: WallSpec[]): WallSpec[] {
+  const L = (w: WallSpec) => Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+  const main = specs.filter((w) => L(w) > MAIN_LEN);
+  if (!main.length) return specs;
+  const xs = main.flatMap((w) => [w.a.x, w.b.x]), ys = main.flatMap((w) => [w.a.y, w.b.y]);
+  const box = { x0: Math.min(...xs) - STRAY_OUT, x1: Math.max(...xs) + STRAY_OUT, y0: Math.min(...ys) - STRAY_OUT, y1: Math.max(...ys) + STRAY_OUT };
+  // 塊（どちらかの端がもう一方の帯から STRAY_GAP 以内）
+  const parent = specs.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  specs.forEach((w, i) => specs.forEach((o, j) => {
+    if (j <= i) return;
+    if ([w.a, w.b].some((p) => distToSpec(p, o) < STRAY_GAP) || [o.a, o.b].some((p) => distToSpec(p, w) < STRAY_GAP)) parent[find(i)] = find(j);
+  }));
+  const groups = new Map<number, WallSpec[]>();
+  specs.forEach((w, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), w]));
+  const drop = new Set<WallSpec>();
+  for (const g of groups.values()) {
+    const gx = g.flatMap((w) => [w.a.x, w.b.x]), gy = g.flatMap((w) => [w.a.y, w.b.y]);
+    const outside = Math.max(...gx) < box.x0 || Math.min(...gx) > box.x1 || Math.max(...gy) < box.y0 || Math.min(...gy) > box.y1;
+    if (outside && g.reduce((t, w) => t + L(w), 0) <= STRAY_TOTAL) for (const w of g) drop.add(w);
+  }
+  return drop.size ? specs.filter((w) => !drop.has(w)) : specs;
+}

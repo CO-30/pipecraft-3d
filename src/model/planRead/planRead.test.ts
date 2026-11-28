@@ -7,7 +7,7 @@ import { PlanReadError, buildFromSheets, overlapLength } from './assemble';
 import { readHeights, readSlabOffset } from './heights';
 import { PT_TO_MM, alignTransform, baseTransform, classifySheet, gridWorld, readGrid, sheetScale, toWorldX, toWorldY, type PText } from './sheet';
 import { detectStrips, heavyWidth, subtract, type WSeg } from './strips';
-import { D, HEAVY, PITCH, THIN, W, elevationSheet, foundationSheet, planSheet, siteSheet } from './testHouse';
+import { D, HEAVY, PITCH, THIN, W, elevationSheet, foundationSheet, gridLabels, page, planSheet, siteSheet, sketch, text, wall } from './testHouse';
 import { buildingStrips, wallsFromStrips } from './walls';
 
 const t = (s: string, h = 8, x = 0, y = 0): PText => ({ x, y, h, s });
@@ -344,5 +344,39 @@ describe('配置図（assemble）', () => {
     const r = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: bad }]);
     expect(r.site).toBeUndefined();
     expect(r.report.check.join()).toContain('配置図は家の外形と重ならず、位置を合わせられませんでした');
+  });
+});
+
+describe('1 階の外周（2026-11-29 実物: 基礎伏図が無く、窓の記号の枠が外壁に混ざる）', () => {
+  /** 北東の角が窓で切れた家（北の壁は x = W−1500 まで、東の壁は y = D−1500 まで）。opts.tag: 家の外 900mm の窓の記号の枠 */
+  const openCorner = (opts: { tag?: boolean } = {}) => {
+    const s = sketch(100);
+    gridLabels(s, 9, 7);
+    wall(s, 0, D, W - 1500, D); wall(s, 0, 0, 0, D); wall(s, W, 0, W, D - 1500); wall(s, 0, 0, W, 0);
+    wall(s, 3640, 0, 3640, D);
+    // 窓の記号の表（実物: 3 段の行と右の縦の線が、帯の塊として読まれる）
+    if (opts.tag) { for (const y of [-900, -1060, -1220]) wall(s, 2000, y, 2700, y, 160); wall(s, 2700, -1220, 2700, -900, 160); }
+    text(s, 3000, -2600, '1階 平面図', 10); text(s, 5200, -2600, 'S:1/100', 10);
+    return page(s);
+  };
+  const ext = (r: ReturnType<typeof buildFromSheets>) => wallsOnFloor(r.building, r.building.floors[0].id).filter((w) => w.kind === 'exterior');
+  it('家から離れた短い独立の帯（窓の記号の枠）は壁にしない', () => {
+    const r = buildFromSheets([{ name: '1階平面図', page: openCorner({ tag: true }) }]);
+    const ys = wallsOnFloor(r.building, r.building.floors[0].id).map((w) => r.building.corners[w.a].y);
+    expect(ys.some((y) => y < -500)).toBe(false);
+  });
+  it('配置図が合えば、基礎伏図が無くても配置図の家の外形に沿って外周をつなぐ', () => {
+    const r = buildFromSheets([{ name: '1階平面図', page: openCorner() }, { name: '配置図', page: siteSheet() }]);
+    expect(r.site).toBeDefined();
+    expect(r.report.check.join()).not.toContain('1 周つながっていません');
+    expect(r.report.check.join()).toContain('配置図の家の外形に沿って');
+    // 外壁の角はどれも 2 本の外壁が集まる（1 周の輪）
+    const deg = new Map<string, number>();
+    for (const w of ext(r)) for (const c of [w.a, w.b]) deg.set(c, (deg.get(c) ?? 0) + 1);
+    expect([...deg.values()].every((n) => n === 2)).toBe(true);
+  });
+  it('配置図も基礎伏図も無ければ、今まで通り「つながっていません」と知らせる', () => {
+    const r = buildFromSheets([{ name: '1階平面図', page: openCorner() }]);
+    expect(r.report.check.join()).toContain('1 周つながっていません');
   });
 });

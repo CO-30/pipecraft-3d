@@ -16,7 +16,7 @@ import {
   PT_TO_MM, SHEET_LABEL, alignTransform, baseTransform, classifySheet, gridWorld, planRank, readGrid, sheetScale, toWorldX, toWorldY,
   type Grid, type GridWorld, type SheetKind, type ToWorld, type VectorPage,
 } from './sheet';
-import { wallsFromStrips, type WallSpec } from './walls';
+import { dropStrayWalls, wallsFromStrips, type WallSpec } from './walls';
 
 export type SheetInput = { name: string; page: VectorPage };
 export type SheetReport = { name: string; kind: SheetKind; label: string; used: boolean; note: string };
@@ -62,6 +62,8 @@ export const DEFAULT_GL_TO_FL = 600, DEFAULT_FOOTING_TOP = 400;
 const SITE_LABEL_MARGIN = 12000;
 /** 配置図を線で合わせるとき、平面図の線を使う範囲（1 階の壁のまわり）。敷地境界は家から数 m。表題欄・図面の枠は入れない */
 const SITE_LINE_MARGIN = 8000;
+/** 配置図の家の外形を外周のつなぎの目安にするときの芯のずれ(mm。外形は壁芯か外面) と 1 本のつなぎの長さの上限(mm。南面の大きな窓) */
+const SITE_OUTLINE_NEAR = 220, SITE_OUTLINE_LEG = 8000;
 const OUTLINE_NOTE = '文字が線になっている PDF（CAD から印刷したときに文字が図形になったもの）で、図面の名前・縮尺・通り芯が読めません。「新しい工事」の「図面を取り込む」で下に敷き、縮尺を合わせてなぞってください。元の CAD で「文字を文字のまま」PDF にできれば自動で読めます';
 const SCAN_NOTE = '線や文字のデータが入っていません（スキャンした画像だけの PDF は自動 3D では読めません）。「新しい工事」の「図面を取り込む」で下に敷き、「図面の縮尺」を選んで「🧱 壁を読み取る」を押すと、壁の候補を入れられます';
 /** 通り芯の外側で線を読む範囲(mm)。外にある表・詳細図を壁と取り違えない */
@@ -83,7 +85,12 @@ function worldSegs(page: VectorPage, t: ToWorld, gw: GridWorld | null): WSeg[] {
   return all.filter((s) => Math.min(s.x1, s.x2) >= x0 && Math.max(s.x1, s.x2) <= x1 && Math.min(s.y1, s.y2) >= y0 && Math.max(s.y1, s.y2) <= y1);
 }
 
-function readWalls(page: VectorPage, t: ToWorld, gw: GridWorld | null, o: StripOptions, adaptive = o === RC_WALL_STRIP): WallSpec[] {
+/** 壁を読み、家の外の短い独立の帯（窓の記号の枠など）を除く */
+function readWalls(page: VectorPage, t: ToWorld, gw: GridWorld | null, o: StripOptions): WallSpec[] {
+  return dropStrayWalls(readWallsRaw(page, t, gw, o));
+}
+
+function readWallsRaw(page: VectorPage, t: ToWorld, gw: GridWorld | null, o: StripOptions, adaptive = o === RC_WALL_STRIP): WallSpec[] {
   const segs = worldSegs(page, t, gw);
   if (!heavyWidth(segs)) return [];
   const grid = gw ? { gridX: [...gw.xs.values()], gridY: [...gw.ys.values()] } : {};
@@ -340,30 +347,38 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
   }
   // 1 階の外壁が窓・出入口の所で切れて 1 周つながっていなければ、基礎の立上りに沿ってつなぐ（行き止まりの壁は内壁に）。
   // 外周がつながらないと建物の内外が分からず、床下の排水の本管・基礎を抜ける所・マスの深さを自動で決められない（2026-11-16）
-  {
+  // 基礎伏図が無ければ、あとで配置図の家の外形に沿ってつなぐ（2026-11-29）
+  /** つないだら true。guides: つなぎの目安の線、how: 知らせる文の「〜に沿って」 */
+  const closeFloor1 = (guides: { a: Vec2; b: Vec2 }[], how: string, opts: { near?: number; maxLeg?: number } = {}): boolean | null => {
     const ext = wallsOnFloor(b, floor1).filter((w) => w.kind === 'exterior');
-    const cl = ext.length >= 3 ? closeOutline(ext.map((w) => ({ a: b.corners[w.a], b: b.corners[w.b] })), membersOf(b).filter((m) => m.kind === 'footing' && m.floorId === floor1).map((m) => ({ a: m.a, b: m.b }))) : null;
-    if (cl && (cl.add.length || cl.demote.length)) {
-      const t = [...ext.map((w) => w.thickness)].sort((p, q) => p - q)[Math.floor(ext.length / 2)];
-      for (const i of cl.demote) b = updateWall(b, ext[i].id, { kind: 'interior' });
-      const before = new Set(Object.keys(b.walls));
-      for (const g of cl.add) {
-        // 同じ所に内壁（間仕切りの線・基礎の上の壁）があれば、それを外壁にする。無ければ外壁を足す
-        const c1 = resolveCorner(b, floor1, g.a), c2 = resolveCorner(c1.b, floor1, g.b);
-        const A = c2.b.corners[c1.cornerId], B = c2.b.corners[c2.cornerId];
-        const on = (p: Vec2) => { const L = Math.hypot(B.x - A.x, B.y - A.y), tt = ((p.x - A.x) * (B.x - A.x) + (p.y - A.y) * (B.y - A.y)) / (L * L); return tt > -1e-6 && tt < 1 + 1e-6 && Math.abs((p.x - A.x) * (B.y - A.y) - (p.y - A.y) * (B.x - A.x)) / L < 5; };
-        const lying = wallsOnFloor(c2.b, floor1).filter((w) => on(c2.b.corners[w.a]) && on(c2.b.corners[w.b]));
-        if (lying.length) { b = c2.b; for (const w of lying) b = updateWall(b, w.id, { kind: 'exterior' }); b = setWallsLocked(b, lying.map((w) => w.id), true); }
-        else b = addWall(b, floor1, g.a, g.b, { thickness: t, kind: 'exterior' }).b;
-      }
-      b = setWallsLocked(b, Object.keys(b.walls).filter((id) => !before.has(id)), true);
-      if (cl.add.length) ask(`1 階の外壁が窓・出入口の所で切れていたので、${membersOf(b).some((m) => m.kind === 'footing') ? '基礎の立上りに沿って' : '同じ線上で'} ${cl.add.length} か所つないで外周を 1 周にしました（床下の排水・基礎の貫通を決めるため）。外周の形を確かめてください`);
-      if (cl.truncated) ask('外周のつなぎ方の組み合わせが多く、途中まで調べた形にしています。外周の形を確かめてください', 'low');
-      if (cl.demote.length) ask(`外周から外れる短い外壁 ${cl.demote.length} 本（出窓の出っぱり・内側の壁など）は内壁にしました`, 'info');
-    } else if (ext.length >= 3 && !cl) ask('1 階の外壁が 1 周つながっていません（窓・出入口の所で切れています）。外壁をつなぐと、床下の排水を本管にまとめて外へ出せます', 'low');
-  }
+    if (ext.length < 3) return null;
+    const cl = closeOutline(ext.map((w) => ({ a: b.corners[w.a], b: b.corners[w.b] })), guides, opts);
+    if (!cl) return false;
+    if (!cl.add.length && !cl.demote.length) return true;
+    const t = [...ext.map((w) => w.thickness)].sort((p, q) => p - q)[Math.floor(ext.length / 2)];
+    for (const i of cl.demote) b = updateWall(b, ext[i].id, { kind: 'interior' });
+    const before = new Set(Object.keys(b.walls));
+    for (const g of cl.add) {
+      // 同じ所に内壁（間仕切りの線・基礎の上の壁）があれば、それを外壁にする。無ければ外壁を足す
+      const c1 = resolveCorner(b, floor1, g.a), c2 = resolveCorner(c1.b, floor1, g.b);
+      const A = c2.b.corners[c1.cornerId], B = c2.b.corners[c2.cornerId];
+      const on = (p: Vec2) => { const L = Math.hypot(B.x - A.x, B.y - A.y), tt = ((p.x - A.x) * (B.x - A.x) + (p.y - A.y) * (B.y - A.y)) / (L * L); return tt > -1e-6 && tt < 1 + 1e-6 && Math.abs((p.x - A.x) * (B.y - A.y) - (p.y - A.y) * (B.x - A.x)) / L < 5; };
+      const lying = wallsOnFloor(c2.b, floor1).filter((w) => on(c2.b.corners[w.a]) && on(c2.b.corners[w.b]));
+      if (lying.length) { b = c2.b; for (const w of lying) b = updateWall(b, w.id, { kind: 'exterior' }); b = setWallsLocked(b, lying.map((w) => w.id), true); }
+      else b = addWall(b, floor1, g.a, g.b, { thickness: t, kind: 'exterior' }).b;
+    }
+    b = setWallsLocked(b, Object.keys(b.walls).filter((id) => !before.has(id)), true);
+    if (cl.add.length) ask(`1 階の外壁が窓・出入口の所で切れていたので、${how} ${cl.add.length} か所つないで外周を 1 周にしました（床下の排水・基礎の貫通を決めるため）。外周の形を確かめてください`);
+    if (cl.truncated) ask('外周のつなぎ方の組み合わせが多く、途中まで調べた形にしています。外周の形を確かめてください', 'low');
+    if (cl.demote.length) ask(`外周から外れる短い外壁 ${cl.demote.length} 本（出窓の出っぱり・内側の壁など）は内壁にしました`, 'info');
+    return true;
+  };
+  const footings = membersOf(b).filter((m) => m.kind === 'footing' && m.floorId === floor1).map((m) => ({ a: m.a, b: m.b }));
+  let closed = closeFloor1(footings, footings.length ? '基礎の立上りに沿って' : '同じ線上で');
   // 配置図: 家の外形（1 階の外壁）で位置を合わせ、ます・メーター・敷地の高さを読む
   let site: SiteResult | undefined;
+  /** 合わせた配置図の、家のまわりの縦横の線（外周をつなぐ目安） */
+  const siteLines: { a: Vec2; b: Vec2 }[] = [];
   for (const r of reads.filter((x) => x.kind === 'site')) {
     if (!vector(r)) { note(r, false, '線のデータが入っていません'); continue; }
     const ref = wallsOnFloor(b, floor1).filter((w) => w.kind === 'exterior').map((w) => ({ a: b.corners[w.a], b: b.corners[w.b], t: w.thickness }));
@@ -377,6 +392,15 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     if (!t) { note(r, false, '家の外形と重ならず、位置を合わせられませんでした'); ask('配置図は家の外形と重ならず、位置を合わせられませんでした（ます・メーター・敷地の高さは入っていません）', 'low'); continue; }
     const sr = readSite(r.page);
     const at = (p: Vec2) => ({ x: Math.round(toWorldX(t, p.x)), y: Math.round(toWorldY(t, p.y)) });
+    // 外周をつなぐ目安: 家のまわり（1 階の壁の範囲 + 500mm）の縦横の線
+    if (around && !siteLines.length) {
+      const m = SITE_LINE_MARGIN - 500;
+      for (const g of r.page.segs) {
+        const a = { x: toWorldX(t, g.x1), y: toWorldY(t, g.y1) }, c = { x: toWorldX(t, g.x2), y: toWorldY(t, g.y2) };
+        if (Math.hypot(c.x - a.x, c.y - a.y) < 300 || (Math.abs(a.x - c.x) > 1 && Math.abs(a.y - c.y) > 1)) continue;
+        if ([a, c].every((p) => p.x >= around.x0 + m && p.x <= around.x1 - m && p.y >= around.y0 + m && p.y <= around.y1 - m)) siteLines.push({ a, b: c });
+      }
+    }
     // 1 階の床より高い高さは、隣地・擁壁の高さとみて使わない（家のすぐ横の地面が床より高いことはまず無い）
     const floorGL = gl ?? DEFAULT_GL_TO_FL;
     const levels = sr.levels.filter((l) => l.gl < floorGL).map((l) => ({ ...at(l.p), gl: l.gl }));
@@ -401,6 +425,9 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     if (!n('publicSewage')) ask(`配置図に汚水公共ますの記号はありませんでした${sr.sewerOut ? '（「下水引込へ」の向きにあるはずです。その近くの汚水ますを下流端にしてつなぎます）' : ''}。公共ますは「器具」から置いてください`, 'low');
     if (dropped.length) ask(`配置図の ${dropped.sort((p, q) => p - q).map(sgl).join('・')} は 1 階の床より高いので、隣地・擁壁の高さとみて敷地の高さに使っていません`);
   }
+  // まだ外周がつながっていなければ、合わせた配置図の家の外形（縦横の線）に沿ってつなぐ
+  if (closed === false && siteLines.length) closed = closeFloor1(siteLines, '配置図の家の外形に沿って', { near: SITE_OUTLINE_NEAR, maxLeg: SITE_OUTLINE_LEG });
+  if (closed === false) ask('1 階の外壁が 1 周つながっていません（窓・出入口の所で切れています）。外壁をつなぐと、床下の排水を本管にまとめて外へ出せます', 'low');
   // 配置図が無いとき: 1 階の平面図（申請図など）に書かれた「量水器」「公共桝」「NO.1小口径桝」の文字の位置に置く（建物の周り SITE_LABEL_MARGIN まで）
   if (!site && Object.keys(b.walls).length) {
     const cs = wallsOnFloor(b, floor1).flatMap((w) => [b.corners[w.a], b.corners[w.b]]);
