@@ -132,3 +132,11 @@ export function underlayCorners(u: Underlay): Vec2[] {
 export function initialPlacement(widthPx: number, heightPx: number, at: Vec2, mmPerPx?: number): Pick<Underlay, 'center' | 'mmPerPx' | 'rotation' | 'scaled'> {
   return { center: at, mmPerPx: mmPerPx ?? 10000 / Math.max(widthPx, heightPx), rotation: 0, scaled: mmPerPx !== undefined };
 }
+
+/**
+ * 下敷きの重ね方。PDF の図面は白い紙ごと画像になるので、乗算（multiply）で重ねて白を透かす。
+ * 配置図の上に 1 階平面図を重ねても、道路・敷地境界と間取りの両方が見える（2026-11-29）。写真などはそのまま
+ */
+export function underlayBlend(u: Pick<Underlay, 'kind'>): 'multiply' | undefined {
+  return u.kind === 'pdf' ? 'multiply' : undefined;
+}

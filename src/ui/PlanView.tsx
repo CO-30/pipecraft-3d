@@ -17,7 +17,7 @@ import { FIXTURE_CATALOG, fixtureCorners, fixtureSize, isManhole, MANHOLE_SHORT,
 import { planSymbol, type Fill2D, type Prim2D } from '../model/fixtureShapes';
 import { levelSummary, underfloorText } from '../model/levels';
 import { SELECT_COLOR, systemColor, useColors } from './colors';
-import { underlayCorners } from '../model/underlay';
+import { underlayBlend, underlayCorners } from '../model/underlay';
 import { pointInRing } from '../model/geo';
 import { memberCorners, membersOf, stairSteps } from '../model/members';
 import { findConnectCandidate } from '../model/connect';
@@ -625,7 +625,7 @@ export function PlanView() {
       {unders.map((u) => {
         const c = toScreen(u.center), k = u.mmPerPx * vw.scale;
         return (
-          <g key={u.id} data-underlay={u.id} opacity={u.opacity} pointerEvents="none"
+          <g key={u.id} data-underlay={u.id} opacity={u.opacity} pointerEvents="none" style={underlayBlend(u) ? { mixBlendMode: underlayBlend(u) } : undefined}
             transform={`translate(${c.x} ${c.y}) rotate(${-u.rotation}) scale(${k})`}>
             <image href={u.src} x={-u.widthPx / 2} y={-u.heightPx / 2} width={u.widthPx} height={u.heightPx} preserveAspectRatio="none" />
           </g>
