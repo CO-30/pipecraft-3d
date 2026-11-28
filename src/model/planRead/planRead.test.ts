@@ -307,6 +307,18 @@ describe('配置図（assemble）', () => {
     expect(r.report.found.join()).toContain('配置図: 汚水公共ます 1・汚水ます 4・雨水ます 2・立水栓 1・水道メーター 1');
     expect(r.report.found.join()).toContain('BM は GL−550');
   });
+  it('外壁で合わなくても、平面図にも描かれた敷地境界などの長い線で合わせる（2026-11-29 実物の平面詳細図）', () => {
+    // 平面図に敷地境界（配置図と同じ位置）を細い線で描く。配置図は家の外形を描かず軒の線だけ（外壁では合わない）
+    const plan = planSheet();
+    const k = PT_TO_MM * 100, X = (x: number) => 200 + x / k, Y = (y: number) => 600 - y / k;
+    for (const [x1, y1, x2, y2] of [[-4000, -2500, W + 1500, -2500], [W + 1500, -2500, W + 1500, D + 1200], [W + 1500, D + 1200, -4000, D + 1200], [-4000, D + 1200, -4000, -2500]]) plan.segs.push({ x1: X(x1), y1: Y(y1), x2: X(x2), y2: Y(y2), w: THIN });
+    const r = buildFromSheets([{ name: '1階平面図', page: plan }, { name: '配置図', page: siteSheet({ eavesOnly: true }) }]);
+    expect(r.site).toBeDefined();
+    const pub = r.site!.items.find((x) => x.type === 'publicSewage')!;
+    expect(Math.abs(pub.x - -1500)).toBeLessThan(15);
+    expect(Math.abs(pub.y - (D + 600))).toBeLessThan(15);
+    expect(r.report.found.join()).toContain('敷地境界などの線で位置を合わせました');
+  });
   it('家の外形と重ならなければ合わせない（読まない）と知らせる', () => {
     const bad = { ...siteSheet(), segs: siteSheet().segs.filter((s) => s.w < 0.2 || Math.hypot(s.x2 - s.x1, s.y2 - s.y1) < 20) }; // 家・軒・境界の長い線を消す
     const r = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: bad }]);

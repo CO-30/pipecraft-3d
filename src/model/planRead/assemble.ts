@@ -10,7 +10,7 @@ import { heavyWidth, detectStrips, significantWidths, WALL_STRIP, type StripOpti
 import { FIXTURE_CATALOG } from '../fixtures';
 import { guessFixtures, type FixtureCandidate } from './fixtureGuess';
 import { siteLabelItems } from './equipment';
-import { alignSite, readSite, type SiteItem } from './siteRead';
+import { alignSite, alignSiteByLines, readSite, type SiteItem } from './siteRead';
 import { DEFAULT_SLAB_BELOW_FOOTING, readHeights, readSlabOffset, slabMarks, type Heights } from './heights';
 import {
   PT_TO_MM, SHEET_LABEL, alignTransform, baseTransform, classifySheet, gridWorld, planRank, readGrid, sheetScale, toWorldX, toWorldY,
@@ -60,6 +60,8 @@ const FOOTING_STRIP: StripOptions = { minT: 100, maxT: 420, minLen: WALL_STRIP.m
 export const DEFAULT_GL_TO_FL = 600, DEFAULT_FOOTING_TOP = 400;
 /** 平面図の文字から配置図の物を拾う範囲（建物の周り）。公共ますは道路の近くにあるので広め。凡例は図面の端なので外れる */
 const SITE_LABEL_MARGIN = 12000;
+/** 配置図を線で合わせるとき、平面図の線を使う範囲（1 階の壁のまわり）。敷地境界は家から数 m。表題欄・図面の枠は入れない */
+const SITE_LINE_MARGIN = 8000;
 const OUTLINE_NOTE = '文字が線になっている PDF（CAD から印刷したときに文字が図形になったもの）で、図面の名前・縮尺・通り芯が読めません。「新しい工事」の「図面を取り込む」で下に敷き、縮尺を合わせてなぞってください。元の CAD で「文字を文字のまま」PDF にできれば自動で読めます';
 const SCAN_NOTE = '線や文字のデータが入っていません（スキャンした画像だけの PDF は自動 3D では読めません）。「新しい工事」の「図面を取り込む」で下に敷き、「図面の縮尺」を選んで「🧱 壁を読み取る」を押すと、壁の候補を入れられます';
 /** 通り芯の外側で線を読む範囲(mm)。外にある表・詳細図を壁と取り違えない */
@@ -366,7 +368,12 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     if (!vector(r)) { note(r, false, '線のデータが入っていません'); continue; }
     const ref = wallsOnFloor(b, floor1).filter((w) => w.kind === 'exterior').map((w) => ({ a: b.corners[w.a], b: b.corners[w.b], t: w.thickness }));
     const scale = r.scale?.scale ?? 100;
-    const t = alignSite(r.page, PT_TO_MM * scale, ref);
+    // 外壁で合わなければ（外壁の読み取りが途切れている・窓の記号の枠が混ざる）、1 階平面図にも描かれた家の外形・敷地境界などの長い線で合わせる
+    const byWalls = alignSite(r.page, PT_TO_MM * scale, ref);
+    const cs = wallsOnFloor(b, floor1).flatMap((w) => [b.corners[w.a], b.corners[w.b]]);
+    const around = cs.length ? { x0: Math.min(...cs.map((c) => c.x)) - SITE_LINE_MARGIN, x1: Math.max(...cs.map((c) => c.x)) + SITE_LINE_MARGIN, y0: Math.min(...cs.map((c) => c.y)) - SITE_LINE_MARGIN, y1: Math.max(...cs.map((c) => c.y)) + SITE_LINE_MARGIN } : undefined;
+    const t = byWalls ?? alignSiteByLines(r.page, PT_TO_MM * scale, first.page, firstT, { ...(base ? { grid: { xs: [...base.xs.values()], ys: [...base.ys.values()] } } : {}), ...(around ? { area: around } : {}) });
+    const how = byWalls ? '家の外形で位置を合わせました' : '敷地境界などの線で位置を合わせました';
     if (!t) { note(r, false, '家の外形と重ならず、位置を合わせられませんでした'); ask('配置図は家の外形と重ならず、位置を合わせられませんでした（ます・メーター・敷地の高さは入っていません）', 'low'); continue; }
     const sr = readSite(r.page);
     const at = (p: Vec2) => ({ x: Math.round(toWorldX(t, p.x)), y: Math.round(toWorldY(t, p.y)) });
@@ -380,8 +387,8 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     const parts = ([['publicSewage', '汚水公共ます'], ['manholeSewage', '汚水ます'], ['manholeRain', '雨水ます'], ['outdoorFaucet', '立水栓'], ['waterMeter', '水道メーター']] as const).filter(([k]) => n(k)).map(([k, l]) => `${l} ${n(k)}`);
     const gls = levels.map((l) => l.gl);
     const sgl = (v: number) => `GL${v === 0 ? '±0' : v > 0 ? `+${v}` : `−${-v}`}`;
-    note(r, true, parts.length ? parts.join('・') : '家の外形で位置を合わせました');
-    found.push(`配置図: ${parts.join('・') || 'ますの記号なし'}${levels.length ? `、敷地の高さ ${levels.length} か所（${sgl(Math.min(...gls))}〜${sgl(Math.max(...gls))}）` : ''}（家の外形で位置を合わせました）`);
+    note(r, true, parts.length ? parts.join('・') : how);
+    found.push(`配置図: ${parts.join('・') || 'ますの記号なし'}${levels.length ? `、敷地の高さ ${levels.length} か所（${sgl(Math.min(...gls))}〜${sgl(Math.max(...gls))}）` : ''}（${how}）`);
     if (sr.bm !== undefined) found.push(`配置図: BM は GL−${mm(sr.bm)}（「BM+${sr.bm}=GL±0」）`);
     if (!sr.legend) ask('配置図に凡例（汚水桝・雨水桝の記号）が見つからなかったので、ますは読んでいません', 'low');
     if (!n('publicSewage')) ask(`配置図に汚水公共ますの記号はありませんでした${sr.sewerOut ? '（「下水引込へ」の向きにあるはずです。その近くの汚水ますを下流端にしてつなぎます）' : ''}。公共ますは「器具」から置いてください`, 'low');
