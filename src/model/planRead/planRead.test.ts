@@ -319,6 +319,26 @@ describe('配置図（assemble）', () => {
     expect(Math.abs(pub.y - (D + 600))).toBeLessThan(15);
     expect(r.report.found.join()).toContain('敷地境界などの線で位置を合わせました');
   });
+  it('前面道路の向きと幅員を知らせ、道路の位置を図面座標で返す（建物と道路の関係が分かるように）', () => {
+    const site = siteSheet();
+    const k = PT_TO_MM * 100;
+    // 家の北（図面の上）3m に「前面道路」、その下に幅員
+    site.texts.push({ s: '前面道路', x: 420 + 3000 / k, y: 560 - (D + 3000) / k, h: 8 }, { s: '幅員：4.00ｍ', x: 420 + 3000 / k, y: 560 - (D + 2700) / k, h: 8 });
+    const r = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: site }]);
+    expect(r.report.found.join()).toContain('前面道路（幅員 4.0m）は家の上側');
+    expect(Math.abs(r.site!.road!.y - (D + 3000))).toBeLessThan(20);
+    expect(r.site!.road!.width).toBe(4000);
+  });
+  it('凡例の無い配置図: 「汚」と「既設汚水枡に接続」から公共ますを置き、文字から置いたことを知らせる', () => {
+    const s0 = siteSheet();
+    const k = PT_TO_MM * 100, X = (x: number) => 420 + x / k, Y = (y: number) => 560 - y / k;
+    const texts = s0.texts.filter((t) => !/桝|メーター|敷地レベル|立水栓/.test(t.s));
+    texts.push({ s: '汚', x: X(-1500), y: Y(D + 600), h: 8 }, { s: '既設汚水枡に接続', x: X(-1500), y: Y(D + 1500), h: 8 });
+    const r = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: { ...s0, texts } }]);
+    expect(r.site!.items.filter((i) => i.type === 'publicSewage')).toHaveLength(1);
+    expect(r.report.check.join()).toContain('凡例が無いので、ます・メーターは図面の文字（「汚」「量水器」）から置きました');
+    expect(r.report.check.join()).not.toContain('凡例（汚水桝・雨水桝の記号）が見つからなかった');
+  });
   it('家の外形と重ならなければ合わせない（読まない）と知らせる', () => {
     const bad = { ...siteSheet(), segs: siteSheet().segs.filter((s) => s.w < 0.2 || Math.hypot(s.x2 - s.x1, s.y2 - s.y1) < 20) }; // 家・軒・境界の長い線を消す
     const r = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: bad }]);

@@ -17,6 +17,8 @@ export type SiteRead = {
   bm?: number;
   /** 「下水引込へ」などの文字の位置（公共ますの記号が無いとき、下水の引込側＝下流端のマスの手がかり） */
   sewerOut?: Vec2;
+  /** 「前面道路」の文字の位置と幅員(mm) */
+  road?: { p: Vec2; width?: number };
 };
 
 const norm = (s: string) => s.normalize('NFKC').replace(/\s+/g, '');
@@ -165,7 +167,43 @@ export function readSite(page: VectorPage): SiteRead {
     if (b) bm = Number(b[1]);
     if (!sewerOut && /下水.{0,3}引込/.test(s)) sewerOut = { x: t.x, y: t.y };
   }
-  return { legend: has ? legend : null, items, levels, ...(bm !== undefined ? { bm } : {}), ...(sewerOut ? { sewerOut } : {}) };
+  if (!has) items.push(...textItems(page.texts));
+  const road = readRoad(page.texts);
+  return { legend: has ? legend : null, items, levels, ...(bm !== undefined ? { bm } : {}), ...(sewerOut ? { sewerOut } : {}), ...(road ? { road } : {}) };
+}
+
+/** 「汚」の丸を公共ます（つなぐ先）とみなす「既設汚水枡に接続」「公共」などの文字までの距離(pt)、「量水器」の横の「W」の記号までの距離(pt) */
+const PUBLIC_NEAR = 60, METER_MARK = 20;
+/**
+ * 凡例の無い配置図の文字から置く物（2026-11-29 実物）: 丸の中の「汚」→ 汚水ます（近くに「既設汚水枡」「公共」の文字があれば汚水公共ます＝つなぐ先）、
+ * 「量水器」「水道メーター」→ 水道メーター（すぐ横の「W」「WM」の記号があればその位置）
+ */
+function textItems(texts: PText[]): SiteItem[] {
+  const out: SiteItem[] = [];
+  for (const t of texts) {
+    const s = norm(t.s);
+    if (s === '汚') {
+      const pub = texts.some((o) => o !== t && /既設汚水[桝枡ます]|公共[桝枡ます]/.test(norm(o.s)) && Math.hypot(o.x - t.x, o.y - t.y) <= PUBLIC_NEAR);
+      out.push({ type: pub ? 'publicSewage' : 'manholeSewage', p: { x: t.x, y: t.y } });
+    } else if (/^(量水器|水道メーター)(\(.*\))?$/.test(s)) {
+      const mark = texts.filter((o) => /^WM?$/.test(norm(o.s)) && Math.hypot(o.x - t.x, o.y - t.y) <= METER_MARK).sort((a, b) => Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y))[0];
+      out.push({ type: 'waterMeter', p: mark ? { x: mark.x, y: mark.y } : { x: t.x, y: t.y } });
+    }
+  }
+  return out;
+}
+
+/**
+ * 道路の位置: 「道路境界線」の文字（境界の線の上に書かれる）の平均。無ければ「前面道路」の文字（道路の中の離れた所に書かれることが多い）。
+ * どちらも無ければ undefined。幅員は「幅員：5.00ｍ」(mm)
+ */
+function readRoad(texts: PText[]): SiteRead['road'] {
+  const name = texts.find((t) => /^前面道路/.test(norm(t.s)));
+  const edge = texts.filter((t) => /^道路境界線?$/.test(norm(t.s)));
+  if (!name && !edge.length) return undefined;
+  const p = edge.length ? { x: edge.reduce((a, t) => a + t.x, 0) / edge.length, y: edge.reduce((a, t) => a + t.y, 0) / edge.length } : { x: name!.x, y: name!.y };
+  const w = texts.map((t) => /幅員[:：]?(\d+(?:\.\d+)?)[mｍM]/.exec(norm(t.s))).find(Boolean);
+  return { p, ...(w ? { width: Math.round(Number(w[1]) * 1000) } : {}) };
 }
 
 /** 平面図の外壁（芯 a→b、厚さ t、図面座標 mm） */
