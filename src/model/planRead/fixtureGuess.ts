@@ -115,7 +115,8 @@ export function guessFixtures(texts: WText[], walls: WallLine[], area?: { x0: nu
     }
     // 部屋の名前は 1 語ずつ見る（「Laundry 床目地」「UB WC」のように続けて書かれていることがある）
     for (const token of t.s.trim().split(/\s+/)) {
-      const room = ROOMS.find((r) => r.re.test(norm(token)));
+      // 「U.B」「U・B」の点は除いて見る（2026-11-29 実物）
+      const room = ROOMS.find((r) => r.re.test(norm(token).replace(/[.．・･]/g, '')));
       if (!room) continue;
       // 同じ文字を 2 度読んだもの（重ね書き）は 1 つ。離れた同じ名前は別の部屋
       if (roomed.some((o) => o.type === room.types[0] && !far(o.label, t, TWICE_MM))) continue;

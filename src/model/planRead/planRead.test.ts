@@ -261,6 +261,10 @@ describe('図面一式 → 建物（assemble）', () => {
     expect(r.building.floors.map((f) => f.height)).toEqual([2900, 2900]);
     expect(r.report.check.filter((c) => c.includes('階の高さは立面図から読めなかった'))).toHaveLength(2);
     expect(validateBuilding(r.building)).toEqual([]);
+    // 立面図が 1 枚も無ければ、階ごとの注意は出さず 1 つにまとめる（2026-11-29）
+    const none = buildFromSheets(two).report.check;
+    expect(none.filter((c) => c.includes('階の高さは立面図から読めなかった'))).toHaveLength(0);
+    expect(none.filter((c) => c.includes('立面図が無いので'))).toEqual(['立面図が無いので、高さは標準値です（1階・2階とも 2,900mm。「階の設定」で直せます）']);
     expect(wallsOnFloor(r.building, r.building.floors[1].id)).toHaveLength(7);
     expect(r.plans.map((p) => p.floorId)).toEqual(r.building.floors.map((f) => f.id));
     expect(r.report.sheets.every((s) => s.used)).toBe(true);

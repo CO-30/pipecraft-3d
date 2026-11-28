@@ -247,6 +247,7 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     heights.floorToFloor.set(n, [...c].sort((p, q) => q[1] - p[1] || p[0] - q[0])[0][0]);
   }
 
+  const hasElevation = reads.some((r) => r.kind === 'elevation' || r.kind === 'section');
   // 階と壁
   let b = emptyBuilding();
   const placements: PlanPlacement[] = [];
@@ -260,7 +261,8 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     const f = addFloor(b, { height, slabThickness: DEFAULT_SLAB });
     b = f.b;
     if (height === fromDrawing) found.push(`${n}階の高さ ${mm(height)}mm（立面図）`);
-    else ask(`${n}階の高さは立面図から読めなかったので ${mm(height)}mm にしています（「階の設定」で直せます）`);
+    // 立面図・断面図が 1 枚も無いときは、最後に 1 つにまとめて知らせる
+    else if (hasElevation) ask(`${n}階の高さは立面図から読めなかったので ${mm(height)}mm にしています（「階の設定」で直せます）`);
     const r = byFloor.get(n);
     if (!r) { ask(`${n}階の平面図がありません（壁は空です）`, 'low'); continue; }
     // 同じ図面を複数の階に使うとき（2～4階平面図）は 1 回だけ読む
@@ -449,7 +451,7 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     }
   }
   if (!reads.some((r) => r.kind === 'foundation')) ask('基礎伏図が無いので、基礎は入っていません', 'low');
-  if (!reads.some((r) => r.kind === 'elevation' || r.kind === 'section')) ask('立面図が無いので、高さは標準値です');
+  if (!hasElevation) ask(`立面図が無いので、高さは標準値です（${b.floors.map((_, i) => `${i + 1}階`).join('・')}${b.floors.length > 1 ? 'とも' : ''} ${mm(DEFAULT_FLOOR_HEIGHT)}mm。「階の設定」で直せます）`);
   for (const r of reads) if (r.page.truncated) ask(`${r.name} は線が多すぎて途中までしか読んでいません。壁が欠けていないか確かめてください`, 'low');
   for (const r of reads) {
     if (sheets[r.index].note) continue;
