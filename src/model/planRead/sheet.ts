@@ -147,10 +147,84 @@ export function readGrid(texts: PText[]): Grid | null {
       return { n, pos: s[Math.floor((s.length - 1) / 2)] };
     }).sort((p, q) => p.n - q.n);
   const xs = lines(acc.X), ys = lines(acc.Y);
-  if (xs.length < 2 || ys.length < 2) return null;
   // 番号が増えるほど X は右、Y は上（紙では y が減る）でなければ通り芯ではない
   const mono = (g: GridLine[], sign: number) => g.every((l, i) => i === 0 || (l.pos - g[i - 1].pos) * sign > 0);
-  return mono(xs, 1) && mono(ys, -1) ? { xs, ys } : null;
+  if (xs.length >= 2 && ys.length >= 2 && mono(xs, 1) && mono(ys, -1)) return { xs, ys };
+  // X1・Y1 が無ければ、木造住宅のいろは番付（い・ろ・は… と 1・2・3…）
+  return readKanaGrid(texts);
+}
+
+/** いろは番付の順（い=1, ろ=2…） */
+const IROHA = 'いろはにほへとちりぬるをわかよたれそつねならむうゐのおくやまけふこえてあさきゆめみしゑひもせす';
+const KANJI_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十'];
+const gridLabel = (s: string) => norm(s).replace(/通り?$/, '');
+
+/** 「い」「イ」「い通り」→ 1、「ろ」→ 2…。いろは 1 文字でなければ null */
+export function irohaNumber(s: string): number | null {
+  const t = gridLabel(s);
+  if (t.length !== 1) return null;
+  const c = t.charCodeAt(0);
+  // カタカナはひらがなに
+  const i = IROHA.indexOf(c >= 0x30a1 && c <= 0x30f6 ? String.fromCharCode(c - 0x60) : t);
+  return i >= 0 ? i + 1 : null;
+}
+/** 番付の数字（「1」〜「60」「一」〜「二十」「1通り」）。それ以外は null */
+function gridNumber(s: string): number | null {
+  const t = gridLabel(s);
+  if (/^\d{1,2}$/.test(t)) { const n = Number(t); return n >= 1 && n <= 60 ? n : null; }
+  const k = KANJI_NUM.indexOf(t);
+  return k >= 0 ? k + 1 : null;
+}
+
+type Label = { n: number; x: number; y: number; h: number };
+/** 1 番号あたりの間隔（紙の pt、中央値） */
+function stepPitch(g: GridLine[]): number {
+  const d = g.slice(1).map((l, i) => Math.abs(l.pos - g[i].pos) / (l.n - g[i].n)).sort((a, b) => a - b);
+  return d[Math.floor(d.length / 2)];
+}
+/**
+ * 同じ行（dir 'h': y がそろう）・同じ列（'v': x がそろう）に並ぶ番付の文字のうち、番号順に位置が一方向へ進むもの（3 つ以上）。
+ * accept を満たす並びのうち、いちばん多く並ぶものを返す。pos は並びに沿った紙の座標
+ */
+function labelLine(ls: Label[], dir: 'h' | 'v', accept: (g: GridLine[]) => boolean = () => true): GridLine[] | null {
+  const across = (l: Label) => (dir === 'h' ? l.y : l.x), along = (l: Label) => (dir === 'h' ? l.x : l.y);
+  let best: GridLine[] | null = null;
+  for (const seed of ls) {
+    const tol = Math.max(seed.h, 2) * 1.2;
+    const byN = new Map<number, number[]>();
+    for (const l of ls) if (Math.abs(across(l) - across(seed)) <= tol) byN.set(l.n, [...(byN.get(l.n) ?? []), along(l)]);
+    // 同じ番号が離れて 2 つある行は、番付でない数字と混ざっている
+    if ([...byN.values()].some((v) => Math.max(...v) - Math.min(...v) > tol)) continue;
+    const g = [...byN].map(([n, v]) => ({ n, pos: v[0] })).sort((p, q) => p.n - q.n);
+    if (g.length < 3) continue;
+    const sign = Math.sign(g[1].pos - g[0].pos);
+    if (!sign || !g.every((l, i) => i === 0 || Math.sign(l.pos - g[i - 1].pos) === sign) || !accept(g)) continue;
+    if (!best || g.length > best.length) best = g;
+  }
+  return best;
+}
+
+/**
+ * いろは番付の通り芯（2026-11-29 実物: 平面詳細図の通り芯が「い・ろ・は…」と「1・2・3…」で、X1・Y1 の文字が無い）。
+ * いろはが横に並べば いろは = X・数字 = Y、縦に並べば逆。番号の向き（右・左、上・下）はどちらでもよい（図面どうしは番号で合わせる）。
+ * 数字は 1 番号あたりの間隔が いろは の 0.4〜2.5 倍の並びだけ（階段の段の番号などと見分ける）
+ */
+export function readKanaGrid(texts: PText[]): Grid | null {
+  const kana: Label[] = [], nums: Label[] = [];
+  for (const t of texts) {
+    const k = irohaNumber(t.s), n = gridNumber(t.s);
+    if (k) kana.push({ n: k, x: t.x, y: t.y, h: t.h });
+    if (n) nums.push({ n, x: t.x, y: t.y, h: t.h });
+  }
+  if (kana.length < 3 || nums.length < 3) return null;
+  const kh = labelLine(kana, 'h'), kv = labelLine(kana, 'v');
+  const horizontal = (kh?.length ?? 0) >= (kv?.length ?? 0);
+  const k = horizontal ? kh : kv;
+  if (!k) return null;
+  const pk = stepPitch(k);
+  const n = labelLine(nums, horizontal ? 'v' : 'h', (g) => stepPitch(g) >= pk * 0.4 && stepPitch(g) <= pk * 2.5);
+  if (!n) return null;
+  return horizontal ? { xs: k, ys: n } : { xs: n, ys: k };
 }
 
 /** 寸法の数字（「8,500」「8500」）。300mm 以上 */
