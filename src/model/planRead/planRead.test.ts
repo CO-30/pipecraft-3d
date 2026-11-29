@@ -384,3 +384,11 @@ describe('1 階の外周（2026-11-29 実物: 基礎伏図が無く、窓の記�
     expect(r.report.check.join()).toContain('1 周つながっていません');
   });
 });
+
+describe('図面の見分け: 配置図の一種（2026-11-29 実物）', () => {
+  it('「平均GL算定図」「平均地盤算定図」は配置図として読む（OTHER_TITLE の「平均地盤」より優先）', () => {
+    expect(classifySheet([t('平均GL算定図')]).kind).toBe('site');
+    expect(classifySheet([t('平均地盤算定図')]).kind).toBe('site');
+    expect(classifySheet([t('平均地盤算定表')]).kind).not.toBe('site');
+  });
+});

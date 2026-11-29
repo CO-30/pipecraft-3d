@@ -70,3 +70,17 @@ describe('外壁の輪を閉じる（ほかの形）', () => {
     expect(r.demote).toEqual([]);
   });
 });
+
+import { REAL2_EXT, REAL2_SITE_RAW } from './realOutline2.fixture';
+import { mergeGuides } from './closeOutline';
+
+describe('実物2: 2階建て・配置図の外形がたより（2026-11-29）', () => {
+  test('外形に乗らない誤分類の外壁を外してから、配置図の線に沿って 1 周につなぐ', () => {
+    const r = closeOutline(REAL2_EXT, mergeGuides(REAL2_SITE_RAW), { near: 220, maxLeg: 8000, demoteOff: true });
+    expect(r).not.toBeNull();
+    const kept = REAL2_EXT.filter((_, i) => !r!.demote.includes(i));
+    expect(isLoop([...kept, ...r!.add])).toBe(true);
+    // 建物の中の誤分類（y=3460 の内壁）は外周に残らない
+    expect(kept.some((g) => g.a.y === 3460 && g.b.y === 3460)).toBe(false);
+  });
+});

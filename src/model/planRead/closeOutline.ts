@@ -17,6 +17,8 @@ export type CloseResult = { add: OSeg[]; demote: number[]; /** 組み合わせ�
 const MAX_LEG = 3000, OPEN_MAX = 4200;
 /** 基礎の立上りの上とみなす芯のずれ(mm)と、立上りに乗っている割合 */
 const FOOT_NEAR = 100, FOOT_COVER = 0.8;
+/** demoteOff: 目安の線にこれだけ乗らない外壁は外周から外す */
+const OFF_GUIDE_COVER = 0.5;
 /** 調べる組み合わせの上限（スマホで固まらないように） */
 const MAX_EVAL = 20000;
 /** 1 つの点から調べるつなぎの数（短い順） */
@@ -47,12 +49,52 @@ function crossesInside(g: OSeg, h: OSeg): boolean {
   return o(g.a, g.b, h.a) * o(g.a, g.b, h.b) < 0 && o(h.a, h.b, g.a) * o(h.a, h.b, g.b) < 0;
 }
 
+/** 破線をつないで 1 本とみなす: 同じ線上（ずれ tol 以内）で gap 以内に並ぶ縦横の線をまとめる。配置図の家の外形（壁芯の破線）を目安の線にするため（2026-11-29） */
+export function mergeGuides(segs: OSeg[], opts: { tol?: number; gap?: number; minLen?: number } = {}): OSeg[] {
+  const tol = opts.tol ?? 30, gap = opts.gap ?? 400, minLen = opts.minLen ?? 300;
+  const out: OSeg[] = [];
+  for (const dir of ['h', 'v'] as const) {
+    const of = (g: OSeg) => (dir === 'h' ? { c: (g.a.y + g.b.y) / 2, s: Math.min(g.a.x, g.b.x), e: Math.max(g.a.x, g.b.x) } : { c: (g.a.x + g.b.x) / 2, s: Math.min(g.a.y, g.b.y), e: Math.max(g.a.y, g.b.y) });
+    const list = segs.filter((g) => (dir === 'h' ? horiz(g) : vert(g))).map(of).sort((p, q) => p.c - q.c);
+    let i = 0;
+    while (i < list.length) {
+      // 同じ線上のまとまり（隣との差が tol 以内）
+      let j = i + 1;
+      while (j < list.length && list[j].c - list[j - 1].c <= tol) j++;
+      const grp = list.slice(i, j).sort((p, q) => p.s - q.s);
+      const c = grp.reduce((s, g) => s + g.c * (g.e - g.s), 0) / Math.max(1, grp.reduce((s, g) => s + (g.e - g.s), 0));
+      let s0 = grp[0].s, e0 = grp[0].e;
+      for (const g of grp.slice(1)) {
+        if (g.s - e0 <= gap) e0 = Math.max(e0, g.e);
+        else {
+          if (e0 - s0 >= minLen) out.push(dir === 'h' ? { a: { x: s0, y: c }, b: { x: e0, y: c } } : { a: { x: c, y: s0 }, b: { x: c, y: e0 } });
+          s0 = g.s; e0 = g.e;
+        }
+      }
+      if (e0 - s0 >= minLen) out.push(dir === 'h' ? { a: { x: s0, y: c }, b: { x: e0, y: c } } : { a: { x: c, y: s0 }, b: { x: c, y: e0 } });
+      i = j;
+    }
+  }
+  return out;
+}
+
 /**
  * opts.near: つなぎが目安の線（基礎の立上り・配置図の家の外形）の上とみなす芯のずれ(mm)、opts.maxLeg: 目安の線があるときの 1 本のつなぎの長さの上限(mm)。
  * 配置図の外形は壁芯か外面で描かれるので、基礎より少し広く見る（2026-11-29）
+ * opts.demoteOff: 目安の線に半分も乗らない外壁は、先に外周から外して（内壁にして）から輪を探す。
+ * 実物の平面詳細図は内壁・窓の記号の枠が外壁と読まれることがあり、その行き止まりが残ると輪のつなぎ方が見つからない（2026-11-29）
  */
-export function closeOutline(ext: OSeg[], foot: OSeg[], opts: { near?: number; maxLeg?: number } = {}): CloseResult | null {
+export function closeOutline(ext: OSeg[], foot: OSeg[], opts: { near?: number; maxLeg?: number; demoteOff?: boolean } = {}): CloseResult | null {
   const near = opts.near ?? FOOT_NEAR, maxLeg = opts.maxLeg ?? MAX_LEG;
+  if (opts.demoteOff && foot.length) {
+    const cover = (g: OSeg) => foot.reduce((s, f) => s + overlap(g, f, near), 0) / Math.max(1, len(g));
+    const off = ext.map((g, i) => (cover(g) < OFF_GUIDE_COVER ? i : -1)).filter((i) => i >= 0);
+    if (off.length && ext.length - off.length >= 3) {
+      const keep = ext.map((g, i) => ({ g, i })).filter(({ i }) => !off.includes(i));
+      const r = closeOutline(keep.map(({ g }) => g), foot, { ...opts, demoteOff: false });
+      return r ? { ...r, demote: [...off, ...r.demote.map((k) => keep[k].i)] } : null;
+    }
+  }
   if (ext.length < 2) return null;
   const pts = new Map<string, Vec2>();
   const deg = new Map<string, number>();
