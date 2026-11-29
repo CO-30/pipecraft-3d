@@ -350,6 +350,17 @@ describe('2 階の器具（2026-11-29 実物: 2 階のトイレがつながっ�
     expect(r.summary.join()).toContain('2 階の器具 2 個');
   });
 
+  test('前の版で 2 階の床下（1 階の天井裏）まで落としてあった短い立て管も、1 階の床下まで延ばしてつなぐ（押し直せば直る）', () => {
+    const t = twoStory();
+    const old = dropFixturePipes(t.doc).doc; // 前の版・手で「真下に落とす」: 2 階の器具はその階の床下まで
+    const r = autoConnect(old);
+    expect(drainReach(r.doc.network, port(r.doc, t.pub)).has(port(r.doc, t.toilet2, 'sewage'))).toBe(true);
+    const water = reachOf(r.doc, port(r.doc, t.meter, 'out'), 'water');
+    expect(water.has(port(r.doc, t.toilet2, 'water'))).toBe(true);
+    // 立て管は 1 本のまま（延ばしただけ）
+    expect(segmentsAt(r.doc.network, port(r.doc, t.toilet2, 'sewage'))).toHaveLength(1);
+  });
+
   test('2 階のトイレ・洗面台の給水・給湯も 1 階の床下からつなぐ', () => {
     const t = twoStory();
     const r = autoConnect(t.doc);

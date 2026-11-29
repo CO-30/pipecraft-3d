@@ -46,7 +46,18 @@ export function dropFixturePipes(doc: Doc, depthIn = DEFAULT_DROP_DEPTH, fixture
     for (const n of portNodes(net, f.id)) {
       const port = FIXTURE_CATALOG[f.type].ports.find((p) => p.id === n.portId);
       if (!port || !DROP_SYSTEMS.has(port.system)) continue;
-      if (segmentsAt(net, n.id).length > 0 || n.pos.z - z < 10) continue;
+      const segs = segmentsAt(net, n.id);
+      // 上の階の器具: 前にその階の床下まで落とした短い立て管（先が空いている）は、下の端をいちばん下の階の床下まで延ばす
+      if (up && segs.length === 1) {
+        const o = net.nodes[segs[0].a === n.id ? segs[0].b : segs[0].a];
+        if (!o.fixtureId && segmentsAt(net, o.id).length === 1 && Math.hypot(o.pos.x - n.pos.x, o.pos.y - n.pos.y) < 1 && o.pos.z < n.pos.z && o.pos.z - z > 10) {
+          net = { ...net, nodes: { ...net.nodes, [o.id]: { ...o, pos: { ...o.pos, z } } } };
+          pipes++;
+          done.add(f.id);
+        }
+        continue;
+      }
+      if (segs.length > 0 || n.pos.z - z < 10) continue;
       const r = addRiser(net, n.id, z, { system: port.system, diameter: port.diameter });
       if (!r) continue;
       net = r.net;
