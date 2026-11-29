@@ -374,7 +374,7 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
     return outs;
   };
 
-  // --- 器具の給水・給湯口（1 階の建物の中）。空いている口は真下へ下ろし、下ろしてある立て管はその下の端を使う ---
+  // --- 器具の給水・給湯口（1 階の建物の中。上の階の器具は 1 階の床下まで）。空いている口は真下へ下ろし、下ろしてある立て管はその下の端を使う ---
   type PortState = { kind: 'free' } | { kind: 'riser'; end: PipeNode } | { kind: 'used' };
   const portState = (n: PipeNode): PortState => {
     const segs = segmentsAt(cur.network, n.id);
@@ -401,7 +401,7 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
   };
   type Target = { end: PipeNode; fixtureId: string; port: string };
   const targets: Record<'water' | 'hotWater', Target[]> = { water: [], hotWater: [] };
-  let outdoor = 0, upper = 0, indoorSeen = 0;
+  let outdoor = 0, indoorSeen = 0;
   /** 立水栓（床下に入れず、地中で外の給水管に分岐する） */
   const faucets: Fixture[] = [];
   for (const f of Object.values(cur.fixtures)) {
@@ -414,7 +414,7 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
     if (states.every((x) => x.st.kind === 'used')) { if (inside(f)) indoorSeen++; continue; }
     if (!inside(f)) { outdoor++; continue; }
     indoorSeen++;
-    if (f.floorId !== base.id) { upper++; continue; }
+    // 2 階より上の器具も、1 階の床下まで下ろした立て管（無ければここで下ろす）の下の端からつなぐ（2026-11-29 実物: 2 階のトイレがつながっていなかった）
     for (const { n, st } of states) {
       const def = FIXTURE_CATALOG[f.type].ports.find((p) => p.id === n.portId)!;
       const end = underEnd(n, st, def.system, def.diameter);
@@ -425,7 +425,6 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
     return none('建物の中に給水・給湯の器具が見つかりません（外壁が 1 周つながっていない、器具が建物の外にある、など）');
   }
   if (outdoor) notes.push(`建物の外の器具 ${outdoor} 個はつないでいません（引込の管から分けてください）`);
-  if (upper) notes.push(`2 階より上の器具 ${upper} 個はつないでいません`);
 
   // --- 給湯器 ---
   const heater = Object.values(cur.fixtures).find((f) => f.type === 'waterHeater');

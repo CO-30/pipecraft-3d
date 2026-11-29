@@ -19,30 +19,52 @@ const DROP_TYPES = new Set<FixtureType>(['toilet', 'washbasin', 'kitchen', 'bath
 const OUTDOOR = new Set<FixtureType>(['outdoorFaucet']);
 const DROP_SYSTEMS = new Set<SystemType>(['water', 'hotWater', 'drain', 'sewage']);
 
-export type DropResult = { doc: Doc; pipes: number; fixtures: number };
+/** upper: 上の階から 1 階の床下まで下ろした器具の、階の番号（1 始まり）ごとの数 */
+export type DropResult = { doc: Doc; pipes: number; fixtures: number; upper?: Map<number, number> };
 
-/** depth: 床から下へ何 mm。fixtureIds: 省略時はすべての器具 */
-export function dropFixturePipes(doc: Doc, depthIn = DEFAULT_DROP_DEPTH, fixtureIds?: string[]): DropResult {
+/**
+ * depth: 床から下へ何 mm。fixtureIds: 省略時はすべての器具。
+ * opts.toLowest: 上の階の器具も、いちばん下の階の床下まで 1 本の立て管で下ろす（「まとめてつなぐ」用。床下の本管・ヘッダーにつなぐため。
+ * 2026-11-29 実物: 2 階のトイレがその階の床下＝1 階の天井裏で止まり、つながらなかった）
+ */
+export function dropFixturePipes(doc: Doc, depthIn = DEFAULT_DROP_DEPTH, fixtureIds?: string[], opts: { toLowest?: boolean } = {}): DropResult {
   const depth = Math.max(DROP_MIN, Math.min(DROP_MAX, Number.isFinite(depthIn) ? depthIn : DEFAULT_DROP_DEPTH));
   let net = doc.network;
   let pipes = 0;
   const done = new Set<string>();
+  const floors = [...doc.building.floors].sort((a, b) => a.elevation - b.elevation);
+  const lowest = floors[0];
+  const upper = new Map<number, number>();
   for (const f of Object.values(doc.fixtures)) {
     if (fixtureIds && !fixtureIds.includes(f.id)) continue;
     if (!DROP_TYPES.has(f.type)) continue;
     const floor = floorById(doc.building, f.floorId);
     if (!floor) continue;
-    const z = OUTDOOR.has(f.type) ? groundZ(doc.building, doc.site) - OUTDOOR_DROP_DEPTH : floor.elevation - depth;
+    const up = !!opts.toLowest && !OUTDOOR.has(f.type) && floor.elevation > lowest.elevation;
+    const z = OUTDOOR.has(f.type) ? groundZ(doc.building, doc.site) - OUTDOOR_DROP_DEPTH : (up ? lowest.elevation : floor.elevation) - depth;
+    const before = pipes;
     for (const n of portNodes(net, f.id)) {
       const port = FIXTURE_CATALOG[f.type].ports.find((p) => p.id === n.portId);
       if (!port || !DROP_SYSTEMS.has(port.system)) continue;
-      if (segmentsAt(net, n.id).length > 0 || n.pos.z - z < 10) continue;
+      const segs = segmentsAt(net, n.id);
+      // 上の階の器具: 前にその階の床下まで落とした短い立て管（先が空いている）は、下の端をいちばん下の階の床下まで延ばす
+      if (up && segs.length === 1) {
+        const o = net.nodes[segs[0].a === n.id ? segs[0].b : segs[0].a];
+        if (!o.fixtureId && segmentsAt(net, o.id).length === 1 && Math.hypot(o.pos.x - n.pos.x, o.pos.y - n.pos.y) < 1 && o.pos.z < n.pos.z && o.pos.z - z > 10) {
+          net = { ...net, nodes: { ...net.nodes, [o.id]: { ...o, pos: { ...o.pos, z } } } };
+          pipes++;
+          done.add(f.id);
+        }
+        continue;
+      }
+      if (segs.length > 0 || n.pos.z - z < 10) continue;
       const r = addRiser(net, n.id, z, { system: port.system, diameter: port.diameter });
       if (!r) continue;
       net = r.net;
       pipes++;
       done.add(f.id);
     }
+    if (up && pipes > before) { const n = floors.indexOf(floor) + 1; upper.set(n, (upper.get(n) ?? 0) + 1); }
   }
-  return pipes ? { doc: { ...doc, network: net }, pipes, fixtures: done.size } : { doc, pipes: 0, fixtures: 0 };
+  return pipes ? { doc: { ...doc, network: net }, pipes, fixtures: done.size, ...(upper.size ? { upper } : {}) } : { doc, pipes: 0, fixtures: 0 };
 }
