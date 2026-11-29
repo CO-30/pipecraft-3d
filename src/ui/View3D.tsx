@@ -64,12 +64,12 @@ function FacadePhoto({ el, mode, clip }: { el: Elevation; mode: VisMode; clip: T
     const m = new THREE.Matrix4().makeBasis(v(p.right), v(p.up), v(p.normal));
     return { pos: toThree(p.center), quat: new THREE.Quaternion().setFromRotationMatrix(m), w: p.size.w / 1000, h: p.size.h / 1000 };
   }, [el]);
-  if (!tex || mode === 'hide') return null;
-  const ghost = mode === 'ghost';
+  // ghost（配管だけ・設備だけ）のときは写真も描かない。半透明の面が重なると白く濁って配管が見えなくなるため（壁は輪郭線で残る）
+  if (!tex || mode !== 'show') return null;
   return (
     <mesh name={`facade-photo-${el.id}`} position={pos} quaternion={quat} raycast={() => null} renderOrder={1}>
       <planeGeometry args={[w, h]} />
-      <meshBasicMaterial map={tex} toneMapped={false} transparent={ghost} alphaTest={0.5} opacity={ghost ? 0.35 : 1} depthWrite={!ghost} clippingPlanes={clip}
+      <meshBasicMaterial map={tex} toneMapped={false} alphaTest={0.5} clippingPlanes={clip}
         polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
     </mesh>
   );
@@ -181,22 +181,36 @@ function BendTube({ arc, radius, color, selected, traced = false, mode, onSelect
   );
 }
 
+/** ghost の建物の輪郭線の色（窓・ドアは種類が分かる色、その他は薄いグレー） */
+const EDGE_COLOR: Partial<Record<Box['category'], string>> = { window: '#38bdf8', door: '#b45309' };
+
 const BoxMesh = memo(function BoxMesh({ box, mode, selected, onSelect, onGrab, clip }: { box: Box; mode: VisMode; selected: boolean; onSelect?: () => void; onGrab?: (e: ThreeEvent<PointerEvent>) => void; clip: THREE.Plane[] }) {
+  // ghost は面を描かず輪郭線だけ（半透明の面が何層も重なると白く濁って配管が見えなくなるため）
+  const edges = useMemo(
+    () => (mode === 'ghost' ? new THREE.EdgesGeometry(new THREE.BoxGeometry(box.size.x / 1000, box.size.z / 1000, box.size.y / 1000)) : null),
+    [mode, box.size.x, box.size.y, box.size.z],
+  );
+  useEffect(() => () => edges?.dispose(), [edges]);
   if (mode === 'hide') return null;
-  const ghost = mode === 'ghost';
+  if (mode === 'ghost' && edges) {
+    return (
+      <lineSegments position={toThree(box.center)} rotation={[0, box.rotationZ, 0]} geometry={edges} renderOrder={1} raycast={() => null}>
+        <lineBasicMaterial color={selected ? SELECT_COLOR : EDGE_COLOR[box.category] ?? '#9ca3af'} transparent opacity={selected ? 1 : 0.55} depthWrite={false} clippingPlanes={clip} />
+      </lineSegments>
+    );
+  }
   return (
     <mesh position={toThree(box.center)} rotation={[0, box.rotationZ, 0]}
       onClick={onSelect ? (e) => { e.stopPropagation(); onSelect(); } : undefined}
       onPointerDown={onGrab}
-      raycast={ghost ? () => null : clip.length ? function (this: THREE.Mesh, rc: THREE.Raycaster, hits: THREE.Intersection[]) {
+      raycast={clip.length ? function (this: THREE.Mesh, rc: THREE.Raycaster, hits: THREE.Intersection[]) {
         // 断面で切り取られて見えない部分はタップに反応させない
         const tmp: THREE.Intersection[] = [];
         THREE.Mesh.prototype.raycast.call(this, rc, tmp);
         hits.push(...tmp.filter((h) => clip.every((pl) => pl.distanceToPoint(h.point) >= 0)));
       } : undefined}>
       <boxGeometry args={[box.size.x / 1000, box.size.z / 1000, box.size.y / 1000]} />
-      <meshStandardMaterial color={selected ? SELECT_COLOR : CAT_COLOR[box.category]} transparent={ghost} opacity={ghost ? 0.18 : 1} depthWrite={!ghost}
-        clippingPlanes={clip} clipShadows side={clip.length ? THREE.DoubleSide : THREE.FrontSide} />
+      <meshStandardMaterial color={selected ? SELECT_COLOR : CAT_COLOR[box.category]} clippingPlanes={clip} clipShadows side={clip.length ? THREE.DoubleSide : THREE.FrontSide} />
     </mesh>
   );
 });
