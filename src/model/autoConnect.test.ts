@@ -7,8 +7,9 @@ import { dropFixturePipes } from './dropPipes';
 import { addPolyline, segmentsAt, type Network } from './network';
 import { closestPoints } from './clash';
 import { supplyHouse } from './testSupplyHouse';
+import { routeSupplies } from './supplyRoute';
 import { testSite } from './drainSolve/testSite';
-import { addFloor, addWall, emptyBuilding, type Building } from './building';
+import { addFloor, addWall, emptyBuilding, updateFloor, type Building } from './building';
 import { emptyDoc } from '../state/store';
 
 /** 点 a から排水・汚水の管だけでたどれる点 */
@@ -347,7 +348,71 @@ describe('2 階の器具（2026-11-29 実物: 2 階のトイレがつながっ�
     const reach = drainReach(r.doc.network, port(r.doc, t.pub));
     expect(reach.has(port(r.doc, t.toilet2, 'sewage'))).toBe(true);
     expect(reach.has(port(r.doc, t.wash2, 'drain'))).toBe(true);
-    expect(r.summary.join()).toContain('2 階の器具 2 個');
+    expect(r.summary.join()).toContain('2階の器具 2 個は、1階の床下まで');
+    // 立て管は器具の真下ではなく、2 階の床下（1 階の天井裏）で横に引いて 1 階の壁ぎわへ
+    const first = segmentsAt(r.doc.network, port(r.doc, t.toilet2, 'sewage'))[0];
+    const low = [first.a, first.b].map((n) => r.doc.network.nodes[n].pos).sort((a, b) => a.z - b.z)[0];
+    expect(low.z).toBe(2900 - 300);
+  });
+
+  test('2 階のバルコニー（1 階の外側）の水栓も、外壁の内側の立て管から床下のヘッダーでつなぐ', () => {
+    const t = twoStory();
+    const f2 = t.doc.building.floors[1].id;
+    const fa = placeFixture(t.doc, f2, 'outdoorFaucet', { x: 3000, y: -1200 });
+    const r = autoConnect(fa.doc);
+    const water = reachOf(r.doc, port(r.doc, t.meter, 'out'), 'water');
+    expect(water.has(port(r.doc, fa.fixtureId!, 'water'))).toBe(true);
+    // 空中を地面まで下ろさず、2 階の床下で建物の中へ引き込む（水栓の真下の管は 2 階の床下より下へ行かない）
+    const below = Object.values(r.doc.network.nodes).filter((n) => Math.hypot(n.pos.x - 3000, n.pos.y + 1200) < 1).map((n) => n.pos.z);
+    expect(Math.min(...below)).toBe(2900 - 300);
+  });
+
+  test('1 階の外側に張り出した 2 階の洗面台も、外壁の内側の立て管からつなぐ', () => {
+    const t = twoStory();
+    const w = placeFixture(t.doc, t.doc.building.floors[1].id, 'washbasin', { x: 3000, y: -800 });
+    const r = autoConnect(w.doc);
+    expect(reachOf(r.doc, port(r.doc, t.meter, 'out'), 'water').has(port(r.doc, w.fixtureId!, 'water'))).toBe(true);
+    expect(drainReach(r.doc.network, port(r.doc, t.pub)).has(port(r.doc, w.fixtureId!, 'drain'))).toBe(true);
+  });
+
+  test('3 階建てで 2 階と 3 階のトイレが真上に重なっても、立て管は重ならずにそれぞれ公共ますまでつながる', () => {
+    const t = twoStory();
+    const f3 = addFloor(t.doc.building, { height: 2900 });
+    let doc: Doc = { ...t.doc, building: f3.b };
+    const t3 = placeFixture(doc, f3.floorId, 'toilet', { x: 2500, y: 4500 }); doc = t3.doc;
+    const r = autoConnect(doc);
+    const reach = drainReach(r.doc.network, port(r.doc, t.pub));
+    expect(reach.has(port(r.doc, t.toilet2, 'sewage'))).toBe(true);
+    expect(reach.has(port(r.doc, t3.fixtureId!, 'sewage'))).toBe(true);
+    // 1 階を通る立て管（1 階の床 0〜2900 をまたぐ縦の管）の位置はどれも 100mm 以上離れている
+    const net = r.doc.network;
+    const xs = Object.values(net.segments).map((s) => [net.nodes[s.a].pos, net.nodes[s.b].pos]).filter(([p, q]) => Math.hypot(p.x - q.x, p.y - q.y) < 1 && Math.min(p.z, q.z) < 100 && Math.max(p.z, q.z) > 2800).map(([p]) => p);
+    expect(xs.length).toBeGreaterThanOrEqual(2);
+    for (let i = 0; i < xs.length; i++) for (let j = i + 1; j < xs.length; j++) expect(Math.hypot(xs[i].x - xs[j].x, xs[i].y - xs[j].y)).toBeGreaterThanOrEqual(99);
+  });
+
+  test('前の版の短い立て管を引き直すとき、管種などの指定は引き継ぐ', () => {
+    const t = twoStory();
+    let old = dropFixturePipes(t.doc).doc;
+    const stub = segmentsAt(old.network, port(old, t.toilet2, 'sewage'))[0];
+    old = { ...old, network: { ...old.network, segments: { ...old.network.segments, [stub.id]: { ...stub, material: 'VP' } } } };
+    const d = dropFixturePipes(old, 300, undefined, { toLowest: true });
+    expect(segmentsAt(d.doc.network, port(d.doc, t.toilet2, 'sewage'))[0].material).toBe('VP');
+  });
+
+  test('「給水・給湯をつなぐ」だけを押したとき、立て管の無い 2 階のバルコニーの水栓は今まで通り地中の給水管から', () => {
+    const t = twoStory();
+    const fa = placeFixture(t.doc, t.doc.building.floors[1].id, 'outdoorFaucet', { x: 3000, y: -1200 });
+    const r = routeSupplies(fa.doc);
+    expect(r.notes.join()).not.toContain('建物の外の器具');
+    expect(reachOf(r.doc, port(r.doc, t.meter, 'out'), 'water').has(port(r.doc, fa.fixtureId!, 'water'))).toBe(true);
+  });
+
+  test('知らせは階の名前で（1 階を「地下1階」と名付けていれば、その名前の床下）', () => {
+    const t = twoStory();
+    const b = updateFloor(updateFloor(t.doc.building, t.doc.building.floors[0].id, { name: '地下1階' }), t.doc.building.floors[1].id, { name: '1階' });
+    const r = autoConnect({ ...t.doc, building: b });
+    expect(r.summary.join()).toContain('1階の器具 2 個は、地下1階の床下まで');
   });
 
   test('前の版で 2 階の床下（1 階の天井裏）まで落としてあった短い立て管も、1 階の床下まで延ばしてつなぐ（押し直せば直る）', () => {
