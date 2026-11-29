@@ -167,7 +167,8 @@ export function readSite(page: VectorPage): SiteRead {
     if (b) bm = Number(b[1]);
     if (!sewerOut && /下水.{0,3}引込/.test(s)) sewerOut = { x: t.x, y: t.y };
   }
-  if (!has) items.push(...textItems(page.texts));
+  // 凡例が無ければ文字から。「量水器」の横の「WM」は上で数えたものと同じ物（同じ位置の同じ種類は 1 つ）
+  if (!has) for (const it of textItems(page.texts)) if (!items.some((o) => o.type === it.type && Math.hypot(o.p.x - it.p.x, o.p.y - it.p.y) < 3)) items.push(it);
   const road = readRoad(page.texts);
   return { legend: has ? legend : null, items, levels, ...(bm !== undefined ? { bm } : {}), ...(sewerOut ? { sewerOut } : {}), ...(road ? { road } : {}) };
 }

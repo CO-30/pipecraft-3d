@@ -28,6 +28,11 @@ describe('いろは番付の通り芯（2026-11-29 実物の平面詳細図）',
     expect(g.ys.map((l) => l.pos)).toEqual([470, 445, 420, 395]);
   });
 
+  it('階段の段の番号が縦に並んでいても（間隔 5pt）、番付の数字の列を採る。番付の数字が無ければ通り芯にしない', () => {
+    const column = Array.from({ length: 16 }, (_, i) => t(String(i + 1), 150, 480 - i * 5, 4));
+    expect(readKanaGrid([...iroha, ...nums, ...column])!.ys.map((l) => l.pos)).toEqual([470, 445, 420, 395]);
+    expect(readKanaGrid([...iroha, ...column])).toBeNull();
+  });
   it('いろはが縦・数字が横（漢数字）なら、数字が X', () => {
     const k = ['イ', 'ロ', 'ハ'].map((s, i) => t(s, 80, 400 - i * 30));
     const n = ['一', '二', '三', '四'].map((s, i) => t(s, 100 + i * 30, 430));

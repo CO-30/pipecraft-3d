@@ -64,6 +64,9 @@ describe('凡例の無い配置図（2026-11-29 実物: 「汚」の丸と「既
     expect(readSite(pg([['量水器', 648, 284], ['(新設)', 649, 291], ['W', 662, 289]])).items).toEqual([{ type: 'waterMeter', p: { x: 662, y: 289 } }]);
     expect(readSite(pg([['量水器(新設)', 500, 400]])).items).toEqual([{ type: 'waterMeter', p: { x: 500, y: 400 } }]);
   });
+  it('「量水器」の横の記号が「WM」でも水道メーターは 1 つ', () => {
+    expect(readSite(pg([['量水器', 648, 284], ['WM', 662, 289]])).items).toEqual([{ type: 'waterMeter', p: { x: 662, y: 289 } }]);
+  });
   it('前面道路の位置と幅員を読む', () => {
     expect(readSite(pg([['前面道路', 756, 168], ['幅員：5.00ｍ', 757, 213]])).road).toEqual({ p: { x: 756, y: 168 }, width: 5000 });
     expect(readSite(pg([['隣地', 10, 10]])).road).toBeUndefined();

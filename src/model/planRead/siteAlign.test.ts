@@ -36,6 +36,10 @@ describe('配置図を長い線で平面図に合わせる（2026-11-29 実物: 
     expect(alignSiteByLines(sitePage(other, 5000, 5000), K_SITE, planPage([...HOUSE, ...PLAN_ONLY]), PLAN_T)).toBeNull();
   });
 
+  it('配置図に同じ形の家が 2 軒（1 間ずれ）あり、どちらにも合うときは合わせない', () => {
+    const copy = HOUSE.map(([x1, y1, x2, y2]) => [x1 + 910 * 12, y1, x2 + 910 * 12, y2] as W);
+    expect(alignSiteByLines(sitePage([...HOUSE, ...copy], 12000, -19000), K_SITE, planPage(HOUSE), PLAN_T)).toBeNull();
+  });
   it('同じ間隔の格子しか無い（どこにずらしても同じだけ重なる）ときは合わせない', () => {
     const lattice: W[] = [...Array.from({ length: 8 }, (_, i) => [i * 910, 0, i * 910, 6370] as W), ...Array.from({ length: 8 }, (_, i) => [0, i * 910, 6370, i * 910] as W)];
     const big: W[] = [...Array.from({ length: 20 }, (_, i) => [i * 910 - 5000, -5000, i * 910 - 5000, 12000] as W), ...Array.from({ length: 20 }, (_, i) => [-5000, i * 910 - 5000, 12000, i * 910 - 5000] as W)];
