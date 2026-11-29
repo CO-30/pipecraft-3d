@@ -645,11 +645,11 @@ export function PlanView() {
         return <g key={'sp' + i} pointerEvents="none"><circle cx={p.x} cy={p.y} r={7} fill="none" stroke="#dc2626" strokeWidth={2} /><line x1={p.x - 10} x2={p.x + 10} y1={p.y} y2={p.y} stroke="#dc2626" /><line y1={p.y - 10} y2={p.y + 10} x1={p.x} x2={p.x} stroke="#dc2626" /></g>;
       })}
       {scalePick?.pts.length === 2 && (() => { const a = toScreen(scalePick.pts[0]), b = toScreen(scalePick.pts[1]); return <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#dc2626" strokeWidth={2} pointerEvents="none" />; })()}
-      {vis.floor !== 'hide' && rooms.map((r) => {
+      {rooms.filter((r) => vis.floor !== 'hide' || isSel('room', r.id)).map((r) => {
         const pts = r.polygon.map(toScreen);
         const cx = pts.reduce((a, p) => a + p.x, 0) / pts.length, cy = pts.reduce((a, p) => a + p.y, 0) / pts.length;
         return (
-          <g key={r.id} data-room={r.id} opacity={dim * visOp(vis.floor)}>
+          <g key={r.id} data-room={r.id} opacity={dim * (isSel('room', r.id) ? 1 : visOp(vis.floor))}>
             <polygon points={pts.map((p) => `${p.x},${p.y}`).join(' ')} fill={isSel('room', r.id) ? '#fde68a' : '#f1f5f9'} fillOpacity={unders.length ? 0.35 : 1} stroke="#cbd5e1" strokeDasharray="4 3" />
             <text x={cx} y={cy} textAnchor="middle" fontSize={12} fill="#475569">{r.name}</text>
             <text x={cx} y={cy + 14} textAnchor="middle" fontSize={10} fill="#94a3b8">{roomArea(r).toFixed(2)}㎡</text>
@@ -679,13 +679,13 @@ export function PlanView() {
           </g>
         );
       })}
-      {vis.member !== 'hide' && membersOf(building).filter((m) => m.floorId === floorId).map((m) => {
+      {membersOf(building).filter((m) => m.floorId === floorId && (vis.member !== 'hide' || isSel('member', m.id))).map((m) => {
         const cs = memberCorners(m).map(toScreen);
         const color = m.kind === 'beam' ? '#57534e' : m.kind === 'eave' ? '#92400e' : m.kind === 'balcony' ? '#0f766e' : m.kind === 'footing' ? (underFloor ? '#1e293b' : '#64748b') : '#7c3aed';
         const selected = isSel('member', m.id);
         const steps = m.kind === 'stair' ? stairSteps(m) : 0;
         return (
-          <g key={m.id} data-member={m.id} data-kind={m.kind} opacity={visOp(vis.member)}>
+          <g key={m.id} data-member={m.id} data-kind={m.kind} opacity={isSel('member', m.id) ? 1 : visOp(vis.member)}>
             <polygon points={cs.map((q) => `${q.x},${q.y}`).join(' ')} fill={color} fillOpacity={m.kind === 'balcony' ? 0.15 : m.kind === 'footing' && underFloor ? 0.45 : 0.08} opacity={underFloor && m.kind !== 'footing' ? dim : 1}
               stroke={selected ? SELECT_COLOR : color} strokeWidth={selected ? 3 : 1.5} strokeDasharray={m.kind === 'beam' || m.kind === 'eave' ? '6 4' : undefined} />
             {Array.from({ length: Math.max(0, steps - 1) }, (_, i) => {
@@ -699,7 +699,7 @@ export function PlanView() {
       })}
       {Object.values(building.openings).filter((o) => building.walls[o.wallId]?.floorId === floorId).map((o) => {
         const ov = vis[o.type === 'door' ? 'door' : 'window'];
-        if (ov === 'hide') return null;
+        if (ov === 'hide' && !isSel('opening', o.id)) return null;
         const w = building.walls[o.wallId];
         const A = building.corners[w.a], B = building.corners[w.b];
         const L = wallLength(building, w.id);
@@ -707,7 +707,7 @@ export function PlanView() {
         const p0 = toScreen({ x: A.x + u.x * (o.offset - o.width / 2), y: A.y + u.y * (o.offset - o.width / 2) });
         const p1 = toScreen({ x: A.x + u.x * (o.offset + o.width / 2), y: A.y + u.y * (o.offset + o.width / 2) });
         return (
-          <line key={o.id} data-opening={o.id} data-type={o.type} opacity={dim * visOp(ov)} x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y}
+          <line key={o.id} data-opening={o.id} data-type={o.type} opacity={dim * (isSel('opening', o.id) ? 1 : visOp(ov))} x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y}
             stroke={isSel('opening', o.id) ? SELECT_COLOR : o.type === 'door' ? '#fff' : '#bae6fd'}
             strokeWidth={Math.max(3, w.thickness * vw.scale) - 1} strokeLinecap="butt" />
         );
@@ -759,12 +759,13 @@ export function PlanView() {
           </g>
         );
       })}
-      {vis.pipes !== 'hide' && Object.values(net.segments).map((s) => {
+      {Object.values(net.segments).map((s) => {
         // PB の曲げ配管の角は、曲がりの始まりまで縮めて曲線でつなぐ
         const [na, nb] = trimmedEnds(net, bendArcs, s.id);
         const here = segHere(s.id);
         const a = toScreen(na), b = toScreen(nb);
         const selected = isSel('segment', s.id);
+        if (vis.pipes === 'hide' && !selected) return null;
         const drop = dropHit?.type === 'segment' && dropHit.id === s.id;
         const sd = cmp ? (cmp.addedSegs.has(s.id) ? 'added' : cmp.changedSegs.has(s.id) ? 'changed' : null) : null;
         return (
@@ -780,10 +781,11 @@ export function PlanView() {
           </g>
         );
       })}
-      {vis.pipes !== 'hide' && [...bendArcs.values()].map((arc) => {
+      {[...bendArcs.values()].map((arc) => {
         const s = net.segments[arc.segs[0]];
         const pts = arcPoints(arc).map(toScreen);
         const selected = arc.segs.some((id) => isSel('segment', id));
+        if (vis.pipes === 'hide' && !selected) return null;
         return (
           <path key={'bend' + arc.nodeId} data-bend={arc.nodeId} d={pts.map((q, i) => `${i ? 'L' : 'M'}${q.x},${q.y}`).join(' ')} fill="none" pointerEvents="none"
             opacity={(!segHere(arc.segs[0]) ? 0.2 : trace && !trace.segs.has(arc.segs[0]) ? 0.3 : 1) * (selected ? 1 : visOp(vis.pipes))} stroke={selected ? SELECT_COLOR : systemColor(s.system)} strokeWidth={Math.max(3, s.diameter * vw.scale * 3)} strokeLinecap="round" />
@@ -792,12 +794,16 @@ export function PlanView() {
       {(() => {
         // 立て管: 通っている階すべてで ◎ を表示。「立管」の文字は画面上で近い（40px 以内の）立て管どうしで 1 つだけ（ズームを引くほどまとまり、文字だらけで下の図面が読めなくならないように）
         const labeled: { x: number; y: number }[] = [];
-        return vis.pipes === 'hide' ? [] : Object.keys(net.segments).filter((id) => isVertical(net, id)).map((id) => {
+        // 選択中・トレース中の立て管の文字が他に間引かれないよう先に
+        const ids = Object.keys(net.segments).filter((id) => isVertical(net, id))
+          .sort((a, b) => Number(isSel('segment', b) || !!trace?.segs.has(b)) - Number(isSel('segment', a) || !!trace?.segs.has(a)));
+        return ids.map((id) => {
           const s = net.segments[id];
           const pos = net.nodes[s.a].pos;
           const p = toScreen(pos);
           const here = segHere(id);
           const selected = isSel('segment', id);
+          if (vis.pipes === 'hide' && !selected) return null;
           const showLabel = here && !labeled.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 40);
           if (showLabel) labeled.push(p);
           return (
@@ -809,8 +815,9 @@ export function PlanView() {
           );
         });
       })()}
-      {vis.pipes !== 'hide' && Object.values(net.nodes).map((n) => {
+      {Object.values(net.nodes).map((n) => {
         const p = toScreen(n.pos);
+        if (vis.pipes === 'hide' && !isSel('node', n.id)) return null;
         const big = n.kind === 'tee' || n.kind === 'cross';
         const drop = dropHit?.type === 'node' && dropHit.id === n.id;
         // 継手なしで曲げる角は、曲線の邪魔をしない小さな点（選ぶ・動かすことはできる）
@@ -827,7 +834,7 @@ export function PlanView() {
           return <circle key={n.id} data-node={n.id} data-kind={n.kind} cx={p.x} cy={p.y} r={3 * nk} opacity={(op === 1 ? 0.8 : op) * visOp(vis.pipes)} fill="#fff" stroke="#64748b" strokeWidth={1} />;
         }
         return (
-          <circle key={n.id} data-node={n.id} data-kind={n.kind} data-port-system={portSys} cx={p.x} cy={p.y} r={drop ? 9 : (big ? 4 : port ? 5 : 4) * nk} opacity={op * (isSel('node', n.id) || drop ? 1 : visOp(vis.pipes))}
+          <circle key={n.id} data-node={n.id} data-kind={n.kind} data-port-system={portSys} cx={p.x} cy={p.y} r={drop ? 9 : isSel('node', n.id) ? 6 : (big ? 4 : port ? 5 : 4) * nk} opacity={op * (isSel('node', n.id) || drop ? 1 : visOp(vis.pipes))}
             fill={isSel('node', n.id) ? SELECT_COLOR : drop ? '#16a34a' : n.kind === 'valve' ? '#f97316' : big ? '#111827' : portSys ? systemColor(portSys) : port ? '#0e7490' : '#fff'}
             stroke="#111827" strokeWidth={port ? 1.5 : 1} />
         );

@@ -86,21 +86,24 @@ export function mergeGuides(segs: OSeg[], opts: { tol?: number; gap?: number; mi
  */
 export function closeOutline(ext: OSeg[], foot: OSeg[], opts: { near?: number; maxLeg?: number; demoteOff?: boolean } = {}): CloseResult | null {
   const near = opts.near ?? FOOT_NEAR, maxLeg = opts.maxLeg ?? MAX_LEG;
-  if (opts.demoteOff && foot.length) {
-    const cover = (g: OSeg) => foot.reduce((s, f) => s + overlap(g, f, near), 0) / Math.max(1, len(g));
-    const off = ext.map((g, i) => (cover(g) < OFF_GUIDE_COVER ? i : -1)).filter((i) => i >= 0);
-    if (off.length && ext.length - off.length >= 3) {
-      const keep = ext.map((g, i) => ({ g, i })).filter(({ i }) => !off.includes(i));
-      const r = closeOutline(keep.map(({ g }) => g), foot, { ...opts, demoteOff: false });
-      return r ? { ...r, demote: [...off, ...r.demote.map((k) => keep[k].i)] } : null;
-    }
-  }
   if (ext.length < 2) return null;
   const pts = new Map<string, Vec2>();
   const deg = new Map<string, number>();
   for (const g of ext) for (const p of [g.a, g.b]) { pts.set(key(p), p); deg.set(key(p), (deg.get(key(p)) ?? 0) + 1); }
   const odd = [...deg].filter(([, n]) => n % 2 === 1).map(([k]) => pts.get(k)!);
   if (!odd.length) return { add: [], demote: [] };
+  // demoteOff: 切れ目があるときだけ（閉じた外周は壊さない）。斜めの壁は被覆を測れないので外さない。
+  // 外すのが多すぎる（半分超＝位置合わせがずれている疑い）とき・外しても閉じないときは、外さない従来の探し方に戻る
+  if (opts.demoteOff && foot.length) {
+    const cover = (g: OSeg) => foot.reduce((s, f) => s + overlap(g, f, near), 0) / Math.max(1, len(g));
+    const off = ext.map((g, i) => ((horiz(g) || vert(g)) && cover(g) < OFF_GUIDE_COVER ? i : -1)).filter((i) => i >= 0);
+    if (off.length && ext.length - off.length >= 3 && off.length * 2 <= ext.length) {
+      const keep = ext.map((g, i) => ({ g, i })).filter(({ i }) => !off.includes(i));
+      const r = closeOutline(keep.map(({ g }) => g), foot, { ...opts, demoteOff: false });
+      if (r) return { ...r, demote: [...off, ...r.demote.map((k) => keep[k].i)] };
+    }
+    return closeOutline(ext, foot, { ...opts, demoteOff: false });
+  }
 
   /** つなぎの 1 本が使えるか（外壁と重ならない・交わらない・他の点を通らない・基礎の上を通る） */
   const legOk = (g: OSeg, ends: Vec2[]): boolean => {

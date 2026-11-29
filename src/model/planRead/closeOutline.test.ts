@@ -84,3 +84,23 @@ describe('実物2: 2階建て・配置図の外形がたより（2026-11-29）',
     expect(kept.some((g) => g.a.y === 3460 && g.b.y === 3460)).toBe(false);
   });
 });
+
+describe('demoteOff の安全（2026-11-29 レビュー指摘）', () => {
+  const G = (ax: number, ay: number, bx: number, by: number) => ({ a: { x: ax, y: ay }, b: { x: bx, y: by } });
+  test('閉じた外周は、ガイドに乗らない壁があっても壊さない', () => {
+    const sq = [s(0, 0, 4000, 0), s(4000, 0, 4000, 2000), s(4000, 2000, 0, 2000), s(0, 2000, 0, 0)];
+    const far = [G(10000, 10000, 20000, 10000)];
+    expect(closeOutline(sq, far, { near: 220, maxLeg: 8000, demoteOff: true })).toEqual({ add: [], demote: [] });
+  });
+  test('外して閉じなければ、外さない探し方に戻って閉じる（本物の外壁がガイドから外れている図面）', () => {
+    // 下の壁はガイドから 300mm ずれている（near=220 で被覆 0）。外すと下側が閉じない。外さなければ右の切れ目だけつなげば閉じる
+    const ext = [s(0, 2000, 4000, 2000), s(0, 0, 0, 2000), s(0, 0, 4000, 0), s(4000, 0, 4000, 800), s(4000, 1200, 4000, 2000)];
+    const guides = [G(0, 2000, 4000, 2000), G(0, 0, 0, 2000), G(0, 300, 4000, 300), G(4000, 0, 4000, 2000)];
+    const r = closeOutline(ext, guides, { near: 220, maxLeg: 8000, demoteOff: true })!;
+    expect(r).not.toBeNull();
+    expect(r.demote).toEqual([]);
+    expect(r.add).toHaveLength(1);
+    const kept = ext.filter((_, i) => !r.demote.includes(i));
+    expect(isLoop([...kept, ...r.add])).toBe(true);
+  });
+});
