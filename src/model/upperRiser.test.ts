@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addFloor, addWall, createBuildingFromDims } from './building';
+import { addFloor, addWall, createBuildingFromDims, wallsOnFloor } from './building';
 import type { Doc } from './doc';
 import { emptyNetwork } from './network';
 import { upperRiserPath } from './upperRiser';
@@ -47,5 +47,31 @@ describe('上の階の器具の立て管の道（下・横・下）', () => {
     const { doc, f2 } = house();
     const bare = { ...doc, building: { ...doc.building, walls: {} } };
     expect(upperRiserPath(bare, f2, { x: 3300, y: 3000, z: 3100 }, 300, [])).toHaveLength(2);
+  });
+});
+
+describe('上の階の立て管の道（レビューの指摘）', () => {
+  it('外壁が 1 周つながっていない（東の外壁が無い）ときは、外壁の内外を数えず建物の中心の側の面へ', () => {
+    const { doc, f1, f2 } = house();
+    const b = doc.building;
+    const east = wallsOnFloor(b, f1).find((w) => w.kind === 'exterior' && b.corners[w.a].x === 8000 && b.corners[w.b].x === 8000)!;
+    const { [east.id]: _gone, ...walls } = b.walls;
+    const p = upperRiserPath({ ...doc, building: { ...b, walls } }, f2, { x: -1200, y: 3000, z: 3100 }, 300, []);
+    expect(p.at(-1)!.x).toBeCloseTo(135, 0);
+  });
+  it('いちばん近い壁の場所がほかの立て管で埋まっていれば、次に近い壁へ（部屋の中をまっすぐ下ろさない）', () => {
+    const { doc, f2 } = house();
+    const taken = Array.from({ length: 13 }, (_, i) => ({ x: 3880, y: 3000 + (i - 6) * 120 }));
+    const p = upperRiserPath(doc, f2, { x: 3300, y: 3000, z: 3100 }, 300, taken);
+    expect(p).toHaveLength(4);
+    expect(p.at(-1)!.x).toBeCloseTo(3300, 0);
+    expect([135, 5865].some((y) => Math.abs(p.at(-1)!.y - y) < 1)).toBe(true);
+  });
+  it('排水は横の管に勾配（slope）を付けて下げる', () => {
+    const { doc, f2 } = house();
+    const p = upperRiserPath(doc, f2, { x: 3300, y: 3000, z: 3100 }, 300, [], { slope: 0.02 });
+    expect(p[1].z).toBe(2600);
+    expect(p[2].z).toBeCloseTo(2600 - 580 * 0.02, 1);
+    expect(p[3].z).toBe(-300);
   });
 });

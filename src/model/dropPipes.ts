@@ -5,13 +5,15 @@
 import { floorById, type Vec2 } from './building';
 import type { Doc } from './doc';
 import { FIXTURE_CATALOG, groundZ, portNodes, type FixtureType } from './fixtures';
-import { addPolyline, addRiser, deleteSegment, segmentsAt, type SystemType } from './network';
+import { addPolyline, addRiser, deleteSegment, segmentsAt, type SegmentAttrs, type SystemType } from './network';
 import { upperRiserPath } from './upperRiser';
 
 /** 床下へ落とす深さの初期値（床からの mm） */
 export const DEFAULT_DROP_DEPTH = 300;
 /** 屋外の器具を地中へ落とす深さ（GL からの mm） */
 export const OUTDOOR_DROP_DEPTH = 300;
+/** 上の階の器具の排水の、その階の床下の横の管の勾配（2%。φ100 の 1/100・小口径の 1/50 を満たす） */
+export const UPPER_SLOPE = 0.02;
 /** 上限は 1000: それより下は「その階の配管」として扱われない（下の階の配管になる） */
 export const DROP_MIN = 50, DROP_MAX = 1000;
 
@@ -57,15 +59,20 @@ export function dropFixturePipes(doc: Doc, depthIn = DEFAULT_DROP_DEPTH, fixture
       if (up) {
         const segs = segmentsAt(net, n.id);
         if (segs.length > 1) continue;
+        // 排水は横の管を下りに（その階の床下で勾配 UPPER_SLOPE）
+        const drain = port.system === 'drain' || port.system === 'sewage';
+        const path = upperRiserPath({ ...doc, network: net }, f.floorId, net.nodes[n.id].pos, depth, taken, drain ? { slope: UPPER_SLOPE } : {});
+        let attrs: SegmentAttrs = { system: port.system, diameter: port.diameter };
         if (segs.length === 1) {
-          // 前にその階の床下まで落とした短い立て管（先が空いている）だけ引き直す。ほかの管がつながっていれば触らない
+          // 前にその階の床下まで落とした短い立て管（先が空いている）だけ引き直す。ほかの管がつながっていれば触らない。管種などの指定は引き継ぐ
           const o = net.nodes[segs[0].a === n.id ? segs[0].b : segs[0].a];
           const stub = !o.fixtureId && segmentsAt(net, o.id).length === 1 && Math.hypot(o.pos.x - n.pos.x, o.pos.y - n.pos.y) < 1 && o.pos.z < n.pos.z && o.pos.z > lowest.elevation;
           if (!stub) continue;
+          const { id: _id, a: _a, b: _b, ...keep } = segs[0];
+          attrs = { ...keep, system: port.system };
           net = deleteSegment(net, segs[0].id);
         }
-        const path = upperRiserPath({ ...doc, network: net }, f.floorId, net.nodes[n.id].pos, depth, taken);
-        const r = addPolyline(net, path, { system: port.system, diameter: port.diameter }, { startNodeId: n.id });
+        const r = addPolyline(net, path, attrs, { startNodeId: n.id });
         if (!r.segmentIds.length) continue;
         net = r.net;
         const bottom = path.at(-1)!;

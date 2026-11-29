@@ -7,6 +7,7 @@ import { dropFixturePipes } from './dropPipes';
 import { addPolyline, segmentsAt, type Network } from './network';
 import { closestPoints } from './clash';
 import { supplyHouse } from './testSupplyHouse';
+import { routeSupplies } from './supplyRoute';
 import { testSite } from './drainSolve/testSite';
 import { addFloor, addWall, emptyBuilding, updateFloor, type Building } from './building';
 import { emptyDoc } from '../state/store';
@@ -388,6 +389,23 @@ describe('2 階の器具（2026-11-29 実物: 2 階のトイレがつながっ�
     const xs = Object.values(net.segments).map((s) => [net.nodes[s.a].pos, net.nodes[s.b].pos]).filter(([p, q]) => Math.hypot(p.x - q.x, p.y - q.y) < 1 && Math.min(p.z, q.z) < 100 && Math.max(p.z, q.z) > 2800).map(([p]) => p);
     expect(xs.length).toBeGreaterThanOrEqual(2);
     for (let i = 0; i < xs.length; i++) for (let j = i + 1; j < xs.length; j++) expect(Math.hypot(xs[i].x - xs[j].x, xs[i].y - xs[j].y)).toBeGreaterThanOrEqual(99);
+  });
+
+  test('前の版の短い立て管を引き直すとき、管種などの指定は引き継ぐ', () => {
+    const t = twoStory();
+    let old = dropFixturePipes(t.doc).doc;
+    const stub = segmentsAt(old.network, port(old, t.toilet2, 'sewage'))[0];
+    old = { ...old, network: { ...old.network, segments: { ...old.network.segments, [stub.id]: { ...stub, material: 'VP' } } } };
+    const d = dropFixturePipes(old, 300, undefined, { toLowest: true });
+    expect(segmentsAt(d.doc.network, port(d.doc, t.toilet2, 'sewage'))[0].material).toBe('VP');
+  });
+
+  test('「給水・給湯をつなぐ」だけを押したとき、立て管の無い 2 階のバルコニーの水栓は今まで通り地中の給水管から', () => {
+    const t = twoStory();
+    const fa = placeFixture(t.doc, t.doc.building.floors[1].id, 'outdoorFaucet', { x: 3000, y: -1200 });
+    const r = routeSupplies(fa.doc);
+    expect(r.notes.join()).not.toContain('建物の外の器具');
+    expect(reachOf(r.doc, port(r.doc, t.meter, 'out'), 'water').has(port(r.doc, fa.fixtureId!, 'water'))).toBe(true);
   });
 
   test('知らせは階の名前で（1 階を「地下1階」と名付けていれば、その名前の床下）', () => {

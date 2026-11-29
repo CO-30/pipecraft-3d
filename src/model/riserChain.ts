@@ -1,12 +1,13 @@
 /**
  * 器具の口から下ろした立て管の形を見分ける（純粋関数）。
- * 「まっすぐ下」（1 本）と、上の階の器具の「下・横・下」（その階の床下で横に引いて壁ぎわで下ろす。upperRiser.ts）の 2 つだけ。
+ * 「まっすぐ下」（1 本）と、上の階の器具の「下・横・下」（その階の床下で横に引いて壁ぎわで下ろす。横は排水なら勾配付き。upperRiser.ts）の 2 つだけ。
  * 使う人が途中まで描いた管は、この形でなければ立て管とみなさない（床下の本管・ヘッダーが勝手につながない）。
  */
 import { segmentsAt, type Network, type PipeNode, type Segment } from './network';
 
 const vertical = (p: PipeNode, q: PipeNode) => Math.hypot(p.pos.x - q.pos.x, p.pos.y - q.pos.y) < 1;
-const level = (p: PipeNode, q: PipeNode) => Math.abs(p.pos.z - q.pos.z) < 1;
+/** 横の管（排水は勾配付き。1/10 より緩い） */
+const gentle = (p: PipeNode, q: PipeNode) => { const h = Math.hypot(p.pos.x - q.pos.x, p.pos.y - q.pos.y); return h >= 1 && Math.abs(p.pos.z - q.pos.z) <= h * 0.1; };
 const other = (s: Segment, id: string) => (s.a === id ? s.b : s.a);
 /** 器具でない、2 本の管がつながる中継の点 */
 const relay = (net: Network, n: PipeNode) => !n.fixtureId && segmentsAt(net, n.id).length === 2;
@@ -27,7 +28,7 @@ export function riserTop(net: Network, endId: string): { port: PipeNode; last: S
   if (!relay(net, o)) return null;
   const h = segmentsAt(net, o.id).find((s) => s.id !== last.id)!;
   const q = net.nodes[other(h, o.id)];
-  if (h.system !== last.system || !level(o, q) || !relay(net, q)) return null;
+  if (h.system !== last.system || !gentle(o, q) || !relay(net, q)) return null;
   const v = segmentsAt(net, q.id).find((s) => s.id !== h.id)!;
   const port = net.nodes[other(v, q.id)];
   if (v.system !== last.system || !port.fixtureId || !vertical(port, q) || port.pos.z <= q.pos.z) return null;

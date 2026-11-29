@@ -409,7 +409,8 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
     // （床が地面から高い家では、真下に落とした管の下の端が床から 1m より深くなるため、ここで外すとつながらなかった）
     // 上の階（バルコニー）の水栓は、ほかの上の階の器具と同じく、建物の中へ引き込んだ立て管から床下のヘッダーでつなぐ
     const upperFloor = f.floorId !== base.id;
-    if (f.type === 'outdoorFaucet' && !upperFloor) { faucets.push(f); continue; }
+    // （まだ立て管を下ろしていない上の階の水栓は今まで通り地中の給水管から。「給水・給湯をつなぐ」だけを押したとき）
+    if (f.type === 'outdoorFaucet' && (!upperFloor || !portNodes(cur.network, f.id).some((n) => droppedEnd(cur.network, n.id)))) { faucets.push(f); continue; }
     if (!SUPPLY_TYPES.has(f.type) && f.type !== 'outdoorFaucet') continue;
     const ports = portNodes(cur.network, f.id).filter((n) => { const sys = FIXTURE_CATALOG[f.type].ports.find((p) => p.id === n.portId)?.system; return sys === 'water' || sys === 'hotWater'; });
     const states = ports.map((n) => ({ n, st: portState(n) }));

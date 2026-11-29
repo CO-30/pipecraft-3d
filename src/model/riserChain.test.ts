@@ -22,6 +22,11 @@ describe('器具から下ろした立て管の形（まっすぐ・下・横・�
     expect(riserTop(r.net, end)?.port.id).toBe(p.id);
     expect(droppedEnd(r.net, p.id)?.end.id).toBe(end);
   });
+  it('横の管に勾配が付いていても（排水）立て管', () => {
+    const { doc, p } = house();
+    const r = addPolyline(doc.network, [p.pos, { ...p.pos, z: 2600 }, { x: 3880, y: p.pos.y, z: 2570 }, { x: 3880, y: p.pos.y, z: -300 }], attrs, { startNodeId: p.id });
+    expect(droppedEnd(r.net, p.id)?.end.id).toBe(r.nodeIds.at(-1));
+  });
   it('使う人が描いた別の形（横から始まる・横が 2 本・上へ戻る）は立て管とみなさない', () => {
     const { doc, p } = house();
     const shapes = [

@@ -28,59 +28,72 @@ function insideBy(ext: W[], p: Vec2): boolean {
   return n % 2 === 1;
 }
 
+/** 外壁が 1 周つながっているか（どの角も外壁がちょうど偶数本集まる） */
+function closed(ext: W[]): boolean {
+  if (ext.length < 3) return false;
+  const deg = new Map<string, number>();
+  for (const w of ext) for (const p of [w.a, w.b]) { const k = `${Math.round(p.x)},${Math.round(p.y)}`; deg.set(k, (deg.get(k) ?? 0) + 1); }
+  return [...deg.values()].every((n) => n >= 2 && n % 2 === 0);
+}
+
+/** 壁を探す数（いちばん近い壁の場所が埋まっていれば、次に近い壁へ） */
+const WALL_TRIES = 4;
+
 /**
  * floorId の階の器具の口 port から、いちばん下の階の床下（床 − depth）までの道（port から始まる点の列）。
- * taken: もうある立て管の位置（平面）。いちばん下の階に壁が無い・3000mm 以内に壁が無いときは、まっすぐ下ろす
+ * taken: もうある立て管の位置（平面）。opts.slope: 横の管の勾配（排水は下りにする。例 0.02）。
+ * いちばん下の階に壁が無い・3000mm 以内の壁に空いた場所が無いときは、まっすぐ下ろす
  */
-export function upperRiserPath(doc: Doc, floorId: string, port: Vec3, depth: number, taken: Vec2[]): Vec3[] {
+export function upperRiserPath(doc: Doc, floorId: string, port: Vec3, depth: number, taken: Vec2[], opts: { slope?: number } = {}): Vec3[] {
   const b = doc.building;
   const floors = [...b.floors].sort((p, q) => p.elevation - q.elevation);
   const base = floors[0], floor = floorById(b, floorId);
   const bottom = base.elevation - depth;
   const straight = [port, { ...port, z: bottom }];
-  if (!floor) return straight;
+  const zc = floor ? floor.elevation - depth : 0;
+  if (!floor || port.z - zc < 10) return straight;
   const walls: W[] = wallsOnFloor(b, base.id).map((w) => ({ a: b.corners[w.a], b: b.corners[w.b], t: w.thickness, exterior: w.kind === 'exterior' }));
   if (!walls.length) return straight;
   const ext = walls.filter((w) => w.exterior);
+  const isClosed = closed(ext);
   const cx = (Math.min(...walls.flatMap((w) => [w.a.x, w.b.x])) + Math.max(...walls.flatMap((w) => [w.a.x, w.b.x]))) / 2;
   const cy = (Math.min(...walls.flatMap((w) => [w.a.y, w.b.y])) + Math.max(...walls.flatMap((w) => [w.a.y, w.b.y]))) / 2;
-  const inside = (p: Vec2) => (ext.length >= 3 ? insideBy(ext, p) : false);
   const clear = (p: Vec2) => taken.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= RISER_CLEAR);
 
-  // いちばん近い壁（壁の端から WALL_END は使わない）
-  let best: { w: W; t: number; d: number } | null = null;
+  // 近い壁から（壁の端から WALL_END は使わない）
+  const near: { w: W; t: number; d: number }[] = [];
   for (const w of walls) {
     const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
     if (L < 2 * WALL_END) continue;
     const ux = (w.b.x - w.a.x) / L, uy = (w.b.y - w.a.y) / L;
     const t = Math.max(WALL_END, Math.min(L - WALL_END, (port.x - w.a.x) * ux + (port.y - w.a.y) * uy));
     const d = Math.hypot(port.x - (w.a.x + ux * t), port.y - (w.a.y + uy * t));
-    if (d <= RISER_REACH && (!best || d < best.d)) best = { w, t, d };
+    if (d <= RISER_REACH) near.push({ w, t, d });
   }
-  if (!best) return straight;
-  const { w } = best;
-  const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
-  const ux = (w.b.x - w.a.x) / L, uy = (w.b.y - w.a.y) / L, nx = -uy, ny = ux;
-  const off = w.t / 2 + RISER_GAP;
-  const at = (t: number, s: number) => ({ x: w.a.x + ux * t + nx * off * s, y: w.a.y + uy * t + ny * off * s });
-  // 面の向き: 外壁は家の内側（内外が分からなければ建物の中心の側）、間仕切りは器具の側
-  const w0 = at(best.t, 0);
-  let side: 1 | -1;
-  if (w.exterior) {
-    const i1 = inside(at(best.t, 1)), i2 = inside(at(best.t, -1));
-    side = i1 !== i2 ? (i1 ? 1 : -1) : (cx - w0.x) * nx + (cy - w0.y) * ny >= 0 ? 1 : -1;
-  } else side = (port.x - w0.x) * nx + (port.y - w0.y) * ny >= 0 ? 1 : -1;
-  // もう壁ぎわ（その面の点から RISER_AT_WALL 以内）で、ほかの立て管と重ならなければまっすぐ
-  const face = at(best.t, side);
-  if (Math.hypot(port.x - face.x, port.y - face.y) <= RISER_AT_WALL && clear(port)) return straight;
-  // ほかの立て管と重ならない所まで、壁に沿って RISER_STEP ずつずらす（+、−、+2、−2…）
-  let p = face;
-  for (let k = 1; !clear(p) && k <= 12; k++) {
-    const t = best.t + RISER_STEP * Math.ceil(k / 2) * (k % 2 ? 1 : -1);
-    if (t < WALL_END || t > L - WALL_END) continue;
-    p = at(t, side);
+  near.sort((p, q) => p.d - q.d);
+  for (const { w, t: t0 } of near.slice(0, WALL_TRIES)) {
+    const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+    const ux = (w.b.x - w.a.x) / L, uy = (w.b.y - w.a.y) / L, nx = -uy, ny = ux;
+    const off = w.t / 2 + RISER_GAP;
+    const at = (t: number, s: number) => ({ x: w.a.x + ux * t + nx * off * s, y: w.a.y + uy * t + ny * off * s });
+    // 面の向き: 外壁は家の内側（外壁が 1 周つながっていなければ建物の中心の側）、間仕切りは器具の側
+    const w0 = at(t0, 0);
+    let side: 1 | -1;
+    if (w.exterior && isClosed) side = insideBy(ext, at(t0, 1)) ? 1 : -1;
+    else if (w.exterior) side = (cx - w0.x) * nx + (cy - w0.y) * ny >= 0 ? 1 : -1;
+    else side = (port.x - w0.x) * nx + (port.y - w0.y) * ny >= 0 ? 1 : -1;
+    // もう壁ぎわ（その面の点から RISER_AT_WALL 以内）で、ほかの立て管と重ならなければまっすぐ
+    const face = at(t0, side);
+    if (Math.hypot(port.x - face.x, port.y - face.y) <= RISER_AT_WALL && clear(port)) return straight;
+    // ほかの立て管と重ならない所まで、壁に沿って RISER_STEP ずつずらす（+、−、+2、−2…）
+    for (let k = 0; k <= 12; k++) {
+      const t = t0 + RISER_STEP * Math.ceil(k / 2) * (k % 2 ? 1 : -1);
+      if (t < WALL_END || t > L - WALL_END) continue;
+      const p = at(t, side);
+      if (!clear(p) || Math.hypot(p.x - port.x, p.y - port.y) < 5) continue;
+      const z2 = zc - Math.hypot(p.x - port.x, p.y - port.y) * (opts.slope ?? 0);
+      return [port, { x: port.x, y: port.y, z: zc }, { x: p.x, y: p.y, z: z2 }, { x: p.x, y: p.y, z: bottom }];
+    }
   }
-  if (!clear(p)) return straight;
-  const zc = floor.elevation - depth;
-  return [port, { x: port.x, y: port.y, z: zc }, { x: p.x, y: p.y, z: zc }, { x: p.x, y: p.y, z: bottom }];
+  return straight;
 }
