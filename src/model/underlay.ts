@@ -82,6 +82,20 @@ export function paperScaleOf(u: Pick<Underlay, 'mmPerPx' | 'paperMmPerPx'>): num
   return PAPER_SCALES.find((n) => Math.abs(r - n) / n < 0.002);
 }
 
+/**
+ * 下絵を描くときの濃さ。「配管だけ」「設備だけ」など建物（外壁・内壁・床のどれか）を
+ * 薄く（ghost）・非表示（hide）にしているときは、下絵（図面 PDF）も 1/4 に淡くして、
+ * 配管・設備を読みやすくする。下絵は消さず、位置の手がかりとして淡く残す。
+ * 事務担当の「Jww で不要なものを消して清書する」見た目に 1 タップで近づけるため。
+ */
+export function underlayDrawOpacity(
+  opacity: number,
+  vis: { exteriorWall: 'show' | 'ghost' | 'hide'; interiorWall: 'show' | 'ghost' | 'hide'; floor: 'show' | 'ghost' | 'hide' },
+): number {
+  const buildingShown = vis.exteriorWall === 'show' && vis.interiorWall === 'show' && vis.floor === 'show';
+  return buildingShown ? opacity : opacity * 0.25;
+}
+
 /** 下敷き画像の data URL の上限（文字数） */
 export const MAX_UNDERLAY_SRC = 4_000_000;
 /** 取り込み時に目指す上限（保存形式の上限より余裕をもたせる） */
