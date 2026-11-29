@@ -62,7 +62,7 @@ export function ElevationDialog({ wallId, onClose }: { wallId: string | null; on
   };
 
   return (
-    <div className="modal-back" ref={dlgRef} role="dialog" aria-modal="true" aria-label="立面図で配管を描く" onClick={onClose}>
+    <div className="modal-back" ref={dlgRef} role="dialog" aria-modal="true" aria-label={wall ? '立面図で配管を描く' : '立面図で配管を描く（壁を寸法で作成）'} onClick={onClose}>
       <div className="modal wide-modal" data-testid="elev-dialog" onClick={(e) => e.stopPropagation()}>
         <h2>立面図で配管を描く{wall ? '' : '（壁を寸法で作成）'}</h2>
         <p className="small muted">外壁の横幅と高さ（地面〜屋上など、写真に写す範囲）を測って入力します。</p>

@@ -48,8 +48,10 @@ describe('残りの窓も、開いたらフォーカスを中へ・閉じたら�
     s().newDoc(emptyDoc(), { id: 'p', name: 'テスト工事', createdAt: 1 });
     render(<Host dialog={(c) => <ElevationDialog wallId={null} onClose={c} />} />);
     openAndCheck('elev-dialog', /立面図で配管を描く/);
+    // 窓そのものから Shift+Tab → 窓の中の最後のボタンへ（後ろの図面へ出ない）
     fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true });
-    expect(screen.getByTestId('elev-dialog').parentElement!.contains(document.activeElement)).toBe(true);
+    const btns = screen.getByTestId('elev-dialog').querySelectorAll('button:not([disabled])');
+    expect(document.activeElement).toBe(btns[btns.length - 1]);
   });
 
   it('写真から窓・ドア', () => {
@@ -62,7 +64,8 @@ describe('残りの窓も、開いたらフォーカスを中へ・閉じたら�
 
   it('外壁の写真', () => {
     render(<Host dialog={(c) => <ElevPhotoDialog title="外壁の写真（1000×2000mm）" onClose={c}><button onClick={c}>閉じる</button></ElevPhotoDialog>} />);
-    const dlg = openAndCheck('elev-photo-dialog', /外壁の写真/);
+    const dlg = openAndCheck('elev-photo-dialog', /外壁の写真を敷く/);
+    expect(within(dlg).getByRole('heading').textContent).toBe('外壁の写真（1000×2000mm）');
     fireEvent.click(dlg.querySelector('button')!);
     expect(document.activeElement).toBe(screen.getByTestId('opener'));
   });

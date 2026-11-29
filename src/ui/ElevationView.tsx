@@ -454,7 +454,7 @@ export function ElevationView() {
 export function ElevPhotoDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const dlgRef = useDialogFocus();
   return (
-    <div className="modal-back" ref={dlgRef} role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
+    <div className="modal-back" ref={dlgRef} role="dialog" aria-modal="true" aria-label="外壁の写真を敷く" onClick={onClose}>
       <div className="modal wide-modal" data-testid="elev-photo-dialog" onClick={(e) => e.stopPropagation()}>
         <h2>{title}</h2>
         {children}
