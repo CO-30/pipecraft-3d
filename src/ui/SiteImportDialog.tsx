@@ -8,10 +8,12 @@ import { planSiteImport } from '../model/siteImport';
 import { fetchAerial, fetchFootprints, searchAddress, type Place } from '../import/site';
 import { PARCEL_ATTRIBUTION, PARCEL_NOTE } from '../model/parcels';
 import type { Underlay } from '../model/underlay';
+import { useDialogFocus } from './useDialogFocus';
 
 const LATLON = /^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/;
 
 export function SiteImportDialog({ onClose }: { onClose: () => void }) {
+  const dlgRef = useDialogFocus();
   const [q, setQ] = useState('');
   const [places, setPlaces] = useState<Place[] | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
@@ -96,7 +98,7 @@ export function SiteImportDialog({ onClose }: { onClose: () => void }) {
   });
 
   return (
-    <div className="modal-back" onClick={onClose}>
+    <div className="modal-back" ref={dlgRef} role="dialog" aria-modal="true" aria-label="航空写真・建物外形の取り込み" onClick={onClose}>
       <div className="modal" data-testid="site-dialog" onClick={(e) => e.stopPropagation()}>
         <h2>航空写真・建物外形の取り込み</h2>
         <div className="row">

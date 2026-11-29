@@ -9,10 +9,12 @@ import { clearHeight, wallLength } from '../model/building';
 import { openingToRect, rectToOpening, type FaceRect } from '../model/homography';
 import type { Vec2 } from '../model/building';
 import { PhotoRectify, svgPoint } from './PhotoRectify';
+import { useDialogFocus } from './useDialogFocus';
 
 type Box = FaceRect & { type: 'door' | 'window' };
 
 export function WallPhotoDialog({ wallId, onClose }: { wallId: string; onClose: () => void }) {
+  const dlgRef = useDialogFocus();
   const b = useStore((s) => s.doc.building);
   const wall = b.walls[wallId];
   const L = wall ? wallLength(b, wallId) : 0;
@@ -47,7 +49,7 @@ export function WallPhotoDialog({ wallId, onClose }: { wallId: string; onClose: 
   const leftEnd = flip ? side(cb, ca) : side(ca, cb);
 
   return (
-    <div className="modal-back" onClick={onClose}>
+    <div className="modal-back" ref={dlgRef} role="dialog" aria-modal="true" aria-label="写真から窓・ドア" onClick={onClose}>
       <div className="modal wide-modal" data-testid="wall-photo-dialog" onClick={(e) => e.stopPropagation()}>
         <h2>写真から窓・ドア（壁 {Math.round(L)}mm × 天井高 {Math.round(H)}mm）</h2>
         <PhotoRectify aspectW={L} aspectH={H} hidden={!!face}
