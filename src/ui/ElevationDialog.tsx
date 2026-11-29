@@ -7,6 +7,7 @@ import { useStore } from '../state/store';
 import { wallLength } from '../model/building';
 import { DEFAULT_MOUNT, elevationFromWall, elevationStandalone, facadeHeight, type MountType, type WallMount } from '../model/elevation';
 import { PhotoRectify, type Face } from './PhotoRectify';
+import { useDialogFocus } from './useDialogFocus';
 
 export function MountFields({ mount, onChange }: { mount: WallMount; onChange: (m: WallMount) => void }) {
   const [sd, setSd] = useState(String(mount.standoff));
@@ -36,6 +37,7 @@ export function MountFields({ mount, onChange }: { mount: WallMount; onChange: (
 }
 
 export function ElevationDialog({ wallId, onClose }: { wallId: string | null; onClose: () => void }) {
+  const dlgRef = useDialogFocus();
   const b = useStore((s) => s.doc.building);
   const floorId = useStore((s) => s.activeFloorId);
   const wall = wallId ? b.walls[wallId] : undefined;
@@ -60,7 +62,7 @@ export function ElevationDialog({ wallId, onClose }: { wallId: string | null; on
   };
 
   return (
-    <div className="modal-back" onClick={onClose}>
+    <div className="modal-back" ref={dlgRef} role="dialog" aria-modal="true" aria-label={wall ? '立面図で配管を描く' : '立面図で配管を描く（壁を寸法で作成）'} onClick={onClose}>
       <div className="modal wide-modal" data-testid="elev-dialog" onClick={(e) => e.stopPropagation()}>
         <h2>立面図で配管を描く{wall ? '' : '（壁を寸法で作成）'}</h2>
         <p className="small muted">外壁の横幅と高さ（地面〜屋上など、写真に写す範囲）を測って入力します。</p>

@@ -3,7 +3,8 @@
  * 1本指: 配管ツールでなぞって描く／選択ツールでタップ・ドラッグ／2本指・ホイール: 拡大縮小・移動。
  * 描いた配管は共通ストアの普通の配管（3D・平面図・積算にそのまま出る）。
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useDialogFocus } from './useDialogFocus';
 import { useStore } from '../state/store';
 import { orthoSnap, simplify } from '../model/geometry';
 import { segmentLength, segmentsAt, type Network } from '../model/network';
@@ -435,19 +436,29 @@ export function ElevationView() {
         </text>
       </svg>
       {photoOpen && (
-        <div className="modal-back" onClick={() => setPhotoOpen(false)}>
-          <div className="modal wide-modal" data-testid="elev-photo-dialog" onClick={(e) => e.stopPropagation()}>
-            <h2>外壁の写真（{Math.round(el.width)}×{Math.round(el.height)}mm）</h2>
-            <PhotoRectify aspectW={el.width} aspectH={el.height} maxPx={1600} quality={0.8} allowPartial
-              intro="外壁を撮った写真を選び、四隅を壁の角（横幅・高さの範囲）に合わせます。壁の端が写っていなければ、大きさの分かる四角（窓など）でも合わせられます。"
-              onDone={(f) => { const r = st.updateElevation(el.id, { photo: { src: f.url, w: f.w, h: f.h } }); if (r) setMsg(r); setPhotoOpen(false); }} />
-            <div className="modal-btns">
-              {el.photo && <button className="danger" onClick={() => { st.updateElevation(el.id, { photo: undefined }); setPhotoOpen(false); }}>写真を外す</button>}
-              <button onClick={() => setPhotoOpen(false)}>閉じる</button>
-            </div>
+        <ElevPhotoDialog title={`外壁の写真（${Math.round(el.width)}×${Math.round(el.height)}mm）`} onClose={() => setPhotoOpen(false)}>
+          <PhotoRectify aspectW={el.width} aspectH={el.height} maxPx={1600} quality={0.8} allowPartial
+            intro="外壁を撮った写真を選び、四隅を壁の角（横幅・高さの範囲）に合わせます。壁の端が写っていなければ、大きさの分かる四角（窓など）でも合わせられます。"
+            onDone={(f) => { const r = st.updateElevation(el.id, { photo: { src: f.url, w: f.w, h: f.h } }); if (r) setMsg(r); setPhotoOpen(false); }} />
+          <div className="modal-btns">
+            {el.photo && <button className="danger" onClick={() => { st.updateElevation(el.id, { photo: undefined }); setPhotoOpen(false); }}>写真を外す</button>}
+            <button onClick={() => setPhotoOpen(false)}>閉じる</button>
           </div>
-        </div>
+        </ElevPhotoDialog>
       )}
+    </div>
+  );
+}
+
+/** 外壁の写真を敷く窓（開いたらフォーカスを中へ・閉じたら「写真を敷く」へ戻す） */
+export function ElevPhotoDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const dlgRef = useDialogFocus();
+  return (
+    <div className="modal-back" ref={dlgRef} role="dialog" aria-modal="true" aria-label="外壁の写真を敷く" onClick={onClose}>
+      <div className="modal wide-modal" data-testid="elev-photo-dialog" onClick={(e) => e.stopPropagation()}>
+        <h2>{title}</h2>
+        {children}
+      </div>
     </div>
   );
 }
