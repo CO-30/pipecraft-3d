@@ -96,6 +96,8 @@ export function PlanView() {
   const net = useStore((s) => s.doc.network);
   const tool = useStore((s) => s.tool);
   const sel = useStore((s) => s.selection);
+  // 表示の切り替え（すべて／配管だけ／設備だけ／建物だけ）。3D と同じく 2D でも効かせる（ghost=薄く、hide=描かない。タップの判定は変えない）
+  const vis = useStore((s) => s.visibility);
   const trace = useTrace();
   const cmp = useCompare();
   const floorId = useStore((s) => s.activeFloorId);
@@ -607,6 +609,9 @@ export function PlanView() {
   const preferred = floorUnders.filter((u) => isFooting(u.label) === underFloor);
   const unders = preferred.length ? preferred : floorUnders;
   const dim = underFloor ? 0.35 : 1; // 床下では床上の壁・部屋・器具を薄く
+  const visOp = (m: 'show' | 'ghost' | 'hide') => (m === 'ghost' ? 0.25 : m === 'hide' ? 0 : 1);
+  // 引いて全体を見るときは点・立て管の輪を小さく（下の図面と管を隠さない）。寄れば通常の大きさ
+  const nk = Math.max(0.6, Math.min(1, vw.scale / 0.05));
   const attributions = [...new Set(unders.map((u) => u.attribution).filter(Boolean))] as string[];
   const walls = Object.values(building.walls).filter((w) => w.floorId === floorId);
 
@@ -640,11 +645,11 @@ export function PlanView() {
         return <g key={'sp' + i} pointerEvents="none"><circle cx={p.x} cy={p.y} r={7} fill="none" stroke="#dc2626" strokeWidth={2} /><line x1={p.x - 10} x2={p.x + 10} y1={p.y} y2={p.y} stroke="#dc2626" /><line y1={p.y - 10} y2={p.y + 10} x1={p.x} x2={p.x} stroke="#dc2626" /></g>;
       })}
       {scalePick?.pts.length === 2 && (() => { const a = toScreen(scalePick.pts[0]), b = toScreen(scalePick.pts[1]); return <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#dc2626" strokeWidth={2} pointerEvents="none" />; })()}
-      {rooms.map((r) => {
+      {rooms.filter((r) => vis.floor !== 'hide' || isSel('room', r.id)).map((r) => {
         const pts = r.polygon.map(toScreen);
         const cx = pts.reduce((a, p) => a + p.x, 0) / pts.length, cy = pts.reduce((a, p) => a + p.y, 0) / pts.length;
         return (
-          <g key={r.id} data-room={r.id} opacity={dim}>
+          <g key={r.id} data-room={r.id} opacity={dim * (isSel('room', r.id) ? 1 : visOp(vis.floor))}>
             <polygon points={pts.map((p) => `${p.x},${p.y}`).join(' ')} fill={isSel('room', r.id) ? '#fde68a' : '#f1f5f9'} fillOpacity={unders.length ? 0.35 : 1} stroke="#cbd5e1" strokeDasharray="4 3" />
             <text x={cx} y={cy} textAnchor="middle" fontSize={12} fill="#475569">{r.name}</text>
             <text x={cx} y={cy + 14} textAnchor="middle" fontSize={10} fill="#94a3b8">{roomArea(r).toFixed(2)}㎡</text>
@@ -652,10 +657,12 @@ export function PlanView() {
         );
       })}
       {walls.map((w) => {
+        const wv = vis[w.kind === 'exterior' ? 'exteriorWall' : 'interiorWall'];
+        if (wv === 'hide' && !isSel('wall', w.id)) return null;
         const a = toScreen(building.corners[w.a]), b = toScreen(building.corners[w.b]);
         const selected = isSel('wall', w.id);
         return (
-          <g key={w.id} data-wall={w.id} opacity={dim}>
+          <g key={w.id} data-wall={w.id} opacity={dim * (isSel('wall', w.id) ? 1 : visOp(wv))}>
             <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={selected ? SELECT_COLOR : w.kind === 'exterior' ? '#334155' : '#64748b'}
               strokeWidth={Math.max(3, w.thickness * vw.scale)} strokeLinecap="square" />
             {(selected || w.lengthSet === false || (dimFloor === floorId && w.kind === 'exterior')) && (() => {
@@ -672,13 +679,13 @@ export function PlanView() {
           </g>
         );
       })}
-      {membersOf(building).filter((m) => m.floorId === floorId).map((m) => {
+      {membersOf(building).filter((m) => m.floorId === floorId && (vis.member !== 'hide' || isSel('member', m.id))).map((m) => {
         const cs = memberCorners(m).map(toScreen);
         const color = m.kind === 'beam' ? '#57534e' : m.kind === 'eave' ? '#92400e' : m.kind === 'balcony' ? '#0f766e' : m.kind === 'footing' ? (underFloor ? '#1e293b' : '#64748b') : '#7c3aed';
         const selected = isSel('member', m.id);
         const steps = m.kind === 'stair' ? stairSteps(m) : 0;
         return (
-          <g key={m.id} data-member={m.id} data-kind={m.kind}>
+          <g key={m.id} data-member={m.id} data-kind={m.kind} opacity={isSel('member', m.id) ? 1 : visOp(vis.member)}>
             <polygon points={cs.map((q) => `${q.x},${q.y}`).join(' ')} fill={color} fillOpacity={m.kind === 'balcony' ? 0.15 : m.kind === 'footing' && underFloor ? 0.45 : 0.08} opacity={underFloor && m.kind !== 'footing' ? dim : 1}
               stroke={selected ? SELECT_COLOR : color} strokeWidth={selected ? 3 : 1.5} strokeDasharray={m.kind === 'beam' || m.kind === 'eave' ? '6 4' : undefined} />
             {Array.from({ length: Math.max(0, steps - 1) }, (_, i) => {
@@ -691,6 +698,8 @@ export function PlanView() {
         );
       })}
       {Object.values(building.openings).filter((o) => building.walls[o.wallId]?.floorId === floorId).map((o) => {
+        const ov = vis[o.type === 'door' ? 'door' : 'window'];
+        if (ov === 'hide' && !isSel('opening', o.id)) return null;
         const w = building.walls[o.wallId];
         const A = building.corners[w.a], B = building.corners[w.b];
         const L = wallLength(building, w.id);
@@ -698,12 +707,14 @@ export function PlanView() {
         const p0 = toScreen({ x: A.x + u.x * (o.offset - o.width / 2), y: A.y + u.y * (o.offset - o.width / 2) });
         const p1 = toScreen({ x: A.x + u.x * (o.offset + o.width / 2), y: A.y + u.y * (o.offset + o.width / 2) });
         return (
-          <line key={o.id} data-opening={o.id} data-type={o.type} opacity={dim} x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y}
+          <line key={o.id} data-opening={o.id} data-type={o.type} opacity={dim * (isSel('opening', o.id) ? 1 : visOp(ov))} x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y}
             stroke={isSel('opening', o.id) ? SELECT_COLOR : o.type === 'door' ? '#fff' : '#bae6fd'}
             strokeWidth={Math.max(3, w.thickness * vw.scale) - 1} strokeLinecap="butt" />
         );
       })}
-      {tool === 'select' && Object.values(building.corners).filter((c) => c.floorId === floorId).map((c) => {
+      {/* 角のつまみは選んだ壁・角だけに出す（全部に出すと下の図面が読めない。ヒットは hitTestBuilding なので見た目だけ） */}
+      {tool === 'select' && (sel?.kind === 'wall' || sel?.kind === 'corner') && Object.values(building.corners).filter((c) => c.floorId === floorId
+        && (sel.kind === 'corner' ? sel.id === c.id : building.walls[sel.id]?.a === c.id || building.walls[sel.id]?.b === c.id)).map((c) => {
         const p = toScreen(c);
         return <rect key={c.id} data-corner={c.id} x={p.x - 4} y={p.y - 4} width={8} height={8} fill={isSel('corner', c.id) ? SELECT_COLOR : '#fff'} stroke="#334155" />;
       })}
@@ -713,10 +724,10 @@ export function PlanView() {
         return <polygon key={'old' + f.id} data-diff-old={f.id} data-diff={gone ? 'removed' : 'from'} points={fixtureCorners(f).map(toScreen).map((p) => `${p.x},${p.y}`).join(' ')}
           fill={gone ? 'rgba(220,38,38,0.08)' : 'none'} stroke={gone ? DIFF_COLOR.removed : '#64748b'} strokeWidth={2} strokeDasharray="6 4" pointerEvents="none" />;
       })}
-      {Object.values(fixtures).filter((f) => f.floorId === floorId).map((f) => {
+      {Object.values(fixtures).filter((f) => f.floorId === floorId && (vis.fixtures !== 'hide' || isSel('fixture', f.id))).map((f) => {
         const pts = fixtureCorners(f).map(toScreen);
         const fd = cmp ? (cmp.addedFx.has(f.id) ? 'added' : cmp.movedFx.has(f.id) ? 'changed' : null) : null;
-        const fxOp = (base: number) => (cmp && !fd ? 0.35 : base);
+        const fxOp = (base: number) => (cmp && !fd ? 0.35 : base) * (isSel('fixture', f.id) ? 1 : visOp(vis.fixtures));
         const c = toScreen(f);
         const selected = isSel('fixture', f.id);
         if (isManhole(f.type)) {
@@ -754,10 +765,11 @@ export function PlanView() {
         const here = segHere(s.id);
         const a = toScreen(na), b = toScreen(nb);
         const selected = isSel('segment', s.id);
+        if (vis.pipes === 'hide' && !selected) return null;
         const drop = dropHit?.type === 'segment' && dropHit.id === s.id;
         const sd = cmp ? (cmp.addedSegs.has(s.id) ? 'added' : cmp.changedSegs.has(s.id) ? 'changed' : null) : null;
         return (
-          <g key={s.id} data-seg={s.id} data-trace={trace?.segs.has(s.id) ? '1' : undefined} data-diff={sd ?? undefined} opacity={!here ? 0.2 : (trace && !trace.segs.has(s.id)) || (cmp && !sd) ? 0.3 : 1}>
+          <g key={s.id} data-seg={s.id} data-trace={trace?.segs.has(s.id) ? '1' : undefined} data-diff={sd ?? undefined} opacity={(!here ? 0.2 : (trace && !trace.segs.has(s.id)) || (cmp && !sd) ? 0.3 : 1) * (selected ? 1 : visOp(vis.pipes))}>
             {sd && !selected && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={DIFF_COLOR[sd]} strokeWidth={13} strokeLinecap="round" opacity={0.5} />}
             {trace?.segs.has(s.id) && !selected && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={TRACE_COLOR} strokeWidth={13} strokeLinecap="round" opacity={0.45} />}
             {(selected || drop) && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={drop ? '#16a34a' : SELECT_COLOR} strokeWidth={14} strokeLinecap="round" opacity={0.6} />}
@@ -773,27 +785,39 @@ export function PlanView() {
         const s = net.segments[arc.segs[0]];
         const pts = arcPoints(arc).map(toScreen);
         const selected = arc.segs.some((id) => isSel('segment', id));
+        if (vis.pipes === 'hide' && !selected) return null;
         return (
           <path key={'bend' + arc.nodeId} data-bend={arc.nodeId} d={pts.map((q, i) => `${i ? 'L' : 'M'}${q.x},${q.y}`).join(' ')} fill="none" pointerEvents="none"
-            opacity={!segHere(arc.segs[0]) ? 0.2 : trace && !trace.segs.has(arc.segs[0]) ? 0.3 : 1} stroke={selected ? SELECT_COLOR : systemColor(s.system)} strokeWidth={Math.max(3, s.diameter * vw.scale * 3)} strokeLinecap="round" />
+            opacity={(!segHere(arc.segs[0]) ? 0.2 : trace && !trace.segs.has(arc.segs[0]) ? 0.3 : 1) * (selected ? 1 : visOp(vis.pipes))} stroke={selected ? SELECT_COLOR : systemColor(s.system)} strokeWidth={Math.max(3, s.diameter * vw.scale * 3)} strokeLinecap="round" />
         );
       })}
-      {Object.keys(net.segments).filter((id) => isVertical(net, id)).map((id) => {
-        // 立て管: 通っている階すべてで ◎ を表示
-        const s = net.segments[id];
-        const p = toScreen(net.nodes[s.a].pos);
-        const here = segHere(id);
-        const selected = isSel('segment', id);
-        return (
-          <g key={'r' + id} data-riser={id} data-trace={trace?.segs.has(id) ? '1' : undefined} opacity={!here ? 0.2 : trace && !trace.segs.has(id) ? 0.3 : 1} pointerEvents="none">
-            {trace?.segs.has(id) && <circle cx={p.x} cy={p.y} r={16} fill="none" stroke={TRACE_COLOR} strokeWidth={6} opacity={0.5} />}
-            <circle cx={p.x} cy={p.y} r={12} fill="none" stroke={selected ? SELECT_COLOR : systemColor(s.system)} strokeWidth={3} />
-            <text x={p.x + 14} y={p.y - 10} fontSize={10} fill="#334155">立管</text>
-          </g>
-        );
-      })}
+      {(() => {
+        // 立て管: 通っている階すべてで ◎ を表示。「立管」の文字は画面上で近い（40px 以内の）立て管どうしで 1 つだけ（ズームを引くほどまとまり、文字だらけで下の図面が読めなくならないように）
+        const labeled: { x: number; y: number }[] = [];
+        // 選択中・トレース中の立て管の文字が他に間引かれないよう先に
+        const ids = Object.keys(net.segments).filter((id) => isVertical(net, id))
+          .sort((a, b) => Number(isSel('segment', b) || !!trace?.segs.has(b)) - Number(isSel('segment', a) || !!trace?.segs.has(a)));
+        return ids.map((id) => {
+          const s = net.segments[id];
+          const pos = net.nodes[s.a].pos;
+          const p = toScreen(pos);
+          const here = segHere(id);
+          const selected = isSel('segment', id);
+          if (vis.pipes === 'hide' && !selected) return null;
+          const showLabel = here && !labeled.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 40);
+          if (showLabel) labeled.push(p);
+          return (
+            <g key={'r' + id} data-riser={id} data-trace={trace?.segs.has(id) ? '1' : undefined} opacity={(!here ? 0.2 : trace && !trace.segs.has(id) ? 0.3 : 1) * (selected ? 1 : visOp(vis.pipes))} pointerEvents="none">
+              {trace?.segs.has(id) && <circle cx={p.x} cy={p.y} r={16} fill="none" stroke={TRACE_COLOR} strokeWidth={6} opacity={0.5} />}
+              <circle cx={p.x} cy={p.y} r={9 * nk} fill="none" stroke={selected ? SELECT_COLOR : systemColor(s.system)} strokeWidth={2} />
+              {showLabel && <text x={p.x + 9 * nk + 2} y={p.y - 9 * nk} fontSize={10} fill="#334155" stroke="#fff" strokeWidth={3} paintOrder="stroke">立管</text>}
+            </g>
+          );
+        });
+      })()}
       {Object.values(net.nodes).map((n) => {
         const p = toScreen(n.pos);
+        if (vis.pipes === 'hide' && !isSel('node', n.id)) return null;
         const big = n.kind === 'tee' || n.kind === 'cross';
         const drop = dropHit?.type === 'node' && dropHit.id === n.id;
         // 継手なしで曲げる角は、曲線の邪魔をしない小さな点（選ぶ・動かすことはできる）
@@ -804,10 +828,15 @@ export function PlanView() {
         const port = !!n.fixtureId;
         // 器具の接続口は種類の色（給水=青・給湯=赤・排水=茶…）。床下では床上の接続口も始点にできるので少し濃く
         const op = onThisFloor(n.pos.z) ? 1 : port && underFloor ? 0.55 : 0.2;
+        // 通り道なだけの点（曲がり）は小さく薄く、管と下の図面の邪魔をしない（ヒットは hitTestPlan なのでタップできる大きさは変わらない）
+        const plain = !big && !port && n.kind !== 'valve' && !isSel('node', n.id) && !drop;
+        if (plain) {
+          return <circle key={n.id} data-node={n.id} data-kind={n.kind} cx={p.x} cy={p.y} r={3 * nk} opacity={(op === 1 ? 0.8 : op) * visOp(vis.pipes)} fill="#fff" stroke="#64748b" strokeWidth={1} />;
+        }
         return (
-          <circle key={n.id} data-node={n.id} data-kind={n.kind} data-port-system={portSys} cx={p.x} cy={p.y} r={drop ? 10 : big ? 7 : port ? 7 : 5} opacity={op}
+          <circle key={n.id} data-node={n.id} data-kind={n.kind} data-port-system={portSys} cx={p.x} cy={p.y} r={drop ? 9 : isSel('node', n.id) ? 6 : (big ? 4 : port ? 5 : 4) * nk} opacity={op * (isSel('node', n.id) || drop ? 1 : visOp(vis.pipes))}
             fill={isSel('node', n.id) ? SELECT_COLOR : drop ? '#16a34a' : n.kind === 'valve' ? '#f97316' : big ? '#111827' : portSys ? systemColor(portSys) : port ? '#0e7490' : '#fff'}
-            stroke="#111827" strokeWidth={port ? 1.5 : 2} />
+            stroke="#111827" strokeWidth={port ? 1.5 : 1} />
         );
       })}
       {/* 比較: 版にあって今は無い管（赤の破線） */}

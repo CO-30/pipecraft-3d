@@ -384,3 +384,25 @@ describe('1 階の外周（2026-11-29 実物: 基礎伏図が無く、窓の記�
     expect(r.report.check.join()).toContain('1 周つながっていません');
   });
 });
+
+describe('図面の見分け: 配置図の一種（2026-11-29 実物）', () => {
+  it('「平均GL算定図」「平均地盤算定図」は配置図として読む（OTHER_TITLE の「平均地盤」より優先）', () => {
+    expect(classifySheet([t('平均GL算定図')]).kind).toBe('site');
+    expect(classifySheet([t('平均地盤算定図')]).kind).toBe('site');
+    expect(classifySheet([t('平均地盤算定表')]).kind).not.toBe('site');
+  });
+});
+
+describe('配置図が 2 枚（配置図＋平均GL算定図など。2026-11-29 実物）', () => {
+  it('ます・メーターを上書きせず合わせる。同じ場所の同じ記号は 1 つにする', () => {
+    // 2 枚目: ます記号なし・高さだけの配置図（平均GL算定図のような図面）＋ 1 枚目と同じ位置の公共ます（重複）
+    const s2 = siteSheet();
+    s2.texts = s2.texts.filter((t) => !/桝|メーター|立水栓|WM/.test(t.s));
+    const r = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: siteSheet() }, { name: '平均GL算定図', page: s2 }]);
+    expect(r.site).toBeDefined();
+    // 1 枚目のます・メーターが消えない
+    expect(r.site!.items.filter((x) => x.type === 'publicSewage')).toHaveLength(1);
+    expect(r.site!.items.filter((x) => x.type === 'waterMeter')).toHaveLength(1);
+    expect(r.site!.items.filter((x) => x.type === 'manholeSewage')).toHaveLength(4);
+  });
+});
