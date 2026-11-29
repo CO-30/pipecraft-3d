@@ -261,7 +261,8 @@ export function autoConnect(doc: Doc, opts: { drainRules?: DrainRules; burial?: 
   // 給水・給湯は初期設定でヘッダー工法（2026-11-14 ユーザー指定: 実際の工事に多い、器具ごとに PB を引く形）
   const headers = opts.headers ?? 'use';
   const summary: string[] = [];
-  const d1 = dropFixturePipes(doc, opts.dropDepth);
+  // 上の階の器具も 1 階の床下まで立て管で下ろす（床下の本管・ヘッダーからつなぐ）
+  const d1 = dropFixturePipes(doc, opts.dropDepth, undefined, { toLowest: true });
   const rules = opts.drainRules ?? {};
   // 図面のますのうち本管でまとめると空になる上流の端のますへ、すぐ内側の器具を直接（組み合わせを先に決める）
   const plan = opts.directToDrawn === false ? [] : planDirectToDrawn(d1.doc, rules);
@@ -276,6 +277,7 @@ export function autoConnect(doc: Doc, opts: { drainRules?: DrainRules; burial?: 
   const d4 = s.error ? d3.doc : s.doc;
   const v = addVentValves(d4);
   if (d1.pipes) summary.push(`器具の真下に配管を ${d1.pipes} 本落としました`);
+  if (d1.upper) summary.push(`${[...d1.upper.keys()].sort((a, b) => a - b).join('・')} 階の器具 ${[...d1.upper.values()].reduce((a, b) => a + b, 0)} 個は、真下に 1 階の床下まで立て管で下ろしてつなぎました（実際はパイプスペース・壁の中を通すので、立て管の位置を確かめてください）`);
   if ((d2.main === 'new' || d2.main === 'joined') && d2.notes.length) summary.push(`${d2.notes.join('。')}${d2.manholes ? `（マスを新しく ${d2.manholes} 個）` : ''}${d2.sleeves ? `・基礎の貫通 ${d2.sleeves} か所` : ''}`);
   else if (d2.pipes) summary.push(`排水 ${d2.pipes} 本を床下から外の汚水マスへ出しました${d2.manholes ? `（マスを新しく ${d2.manholes} 個）` : ''}${d2.sleeves ? `・基礎の貫通 ${d2.sleeves} か所` : ''}`, ...d2.notes);
   if (dm.pairs.length) summary.push(`図面のますに合わせて、${dm.pairs.map((p) => FIXTURE_CATALOG[d1.doc.fixtures[p.fixtureId].type].label).join('・')}の排水は床下の本管に入れず、すぐ外の汚水マスへ基礎を抜いて直接つなぎました（本管にまとめると、そのますに何も流れ込まなくなるため）`);

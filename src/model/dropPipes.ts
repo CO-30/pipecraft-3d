@@ -19,20 +19,30 @@ const DROP_TYPES = new Set<FixtureType>(['toilet', 'washbasin', 'kitchen', 'bath
 const OUTDOOR = new Set<FixtureType>(['outdoorFaucet']);
 const DROP_SYSTEMS = new Set<SystemType>(['water', 'hotWater', 'drain', 'sewage']);
 
-export type DropResult = { doc: Doc; pipes: number; fixtures: number };
+/** upper: 上の階から 1 階の床下まで下ろした器具の、階の番号（1 始まり）ごとの数 */
+export type DropResult = { doc: Doc; pipes: number; fixtures: number; upper?: Map<number, number> };
 
-/** depth: 床から下へ何 mm。fixtureIds: 省略時はすべての器具 */
-export function dropFixturePipes(doc: Doc, depthIn = DEFAULT_DROP_DEPTH, fixtureIds?: string[]): DropResult {
+/**
+ * depth: 床から下へ何 mm。fixtureIds: 省略時はすべての器具。
+ * opts.toLowest: 上の階の器具も、いちばん下の階の床下まで 1 本の立て管で下ろす（「まとめてつなぐ」用。床下の本管・ヘッダーにつなぐため。
+ * 2026-11-29 実物: 2 階のトイレがその階の床下＝1 階の天井裏で止まり、つながらなかった）
+ */
+export function dropFixturePipes(doc: Doc, depthIn = DEFAULT_DROP_DEPTH, fixtureIds?: string[], opts: { toLowest?: boolean } = {}): DropResult {
   const depth = Math.max(DROP_MIN, Math.min(DROP_MAX, Number.isFinite(depthIn) ? depthIn : DEFAULT_DROP_DEPTH));
   let net = doc.network;
   let pipes = 0;
   const done = new Set<string>();
+  const floors = [...doc.building.floors].sort((a, b) => a.elevation - b.elevation);
+  const lowest = floors[0];
+  const upper = new Map<number, number>();
   for (const f of Object.values(doc.fixtures)) {
     if (fixtureIds && !fixtureIds.includes(f.id)) continue;
     if (!DROP_TYPES.has(f.type)) continue;
     const floor = floorById(doc.building, f.floorId);
     if (!floor) continue;
-    const z = OUTDOOR.has(f.type) ? groundZ(doc.building, doc.site) - OUTDOOR_DROP_DEPTH : floor.elevation - depth;
+    const up = !!opts.toLowest && !OUTDOOR.has(f.type) && floor.elevation > lowest.elevation;
+    const z = OUTDOOR.has(f.type) ? groundZ(doc.building, doc.site) - OUTDOOR_DROP_DEPTH : (up ? lowest.elevation : floor.elevation) - depth;
+    const before = pipes;
     for (const n of portNodes(net, f.id)) {
       const port = FIXTURE_CATALOG[f.type].ports.find((p) => p.id === n.portId);
       if (!port || !DROP_SYSTEMS.has(port.system)) continue;
@@ -43,6 +53,7 @@ export function dropFixturePipes(doc: Doc, depthIn = DEFAULT_DROP_DEPTH, fixture
       pipes++;
       done.add(f.id);
     }
+    if (up && pipes > before) { const n = floors.indexOf(floor) + 1; upper.set(n, (upper.get(n) ?? 0) + 1); }
   }
-  return pipes ? { doc: { ...doc, network: net }, pipes, fixtures: done.size } : { doc, pipes: 0, fixtures: 0 };
+  return pipes ? { doc: { ...doc, network: net }, pipes, fixtures: done.size, ...(upper.size ? { upper } : {}) } : { doc, pipes: 0, fixtures: 0 };
 }
