@@ -20,6 +20,8 @@ export type RiserEdge = { segId: string; diameter: number; system: RiserSystem; 
 export type RiserModel = { root: RiserNode; floors: { name: string; z: number }[]; columns: number; profile: MunicipalityProfile; title: string; warnings: string[] };
 
 const isSupply = (s: SystemType): s is RiserSystem => s === 'water' || s === 'hotWater';
+/** 中を通過できる器具（入口と出口が別の点）。末端の器具（水栓・洗面など）は通過しない */
+const PASS_THROUGH: ReadonlySet<FixtureType> = new Set<FixtureType>(['waterHeater', 'waterHeader', 'hotWaterHeader', 'pump', 'roofTank']);
 const supplySegmentsAt = (net: Network, id: string): Segment[] => Object.values(net.segments).filter((s) => isSupply(s.system) && (s.a === id || s.b === id));
 
 /** 起点候補: 水道メーターの出口 → 給水の止水栓（valve） → null */
@@ -73,16 +75,28 @@ export function buildRiser(doc: Doc, rootNodeId: string, profile: MunicipalityPr
     node.x = column;
     col = Math.max(col, column + 1);
     const n = net.nodes[id];
-    // この点から先へ続く区間（来た区間を除く）。給湯器の入口に来たら出口の区間も枝として続ける
+    // この点から先へ続く区間（来た区間を除く）。
     const outgoing: { s: Segment; from: string }[] = supplySegmentsAt(net, id).filter((s) => s.id !== viaSeg).map((s) => ({ s, from: id }));
-    if (n.fixtureId && doc.fixtures[n.fixtureId]?.type === 'waterHeater' && n.portId === 'in') {
-      const out = Object.values(net.nodes).find((x) => x.fixtureId === n.fixtureId && x.portId === 'out');
-      if (out && !seen.has(out.id)) { seen.add(out.id); outgoing.push(...supplySegmentsAt(net, out.id).map((s) => ({ s, from: out.id }))); }
+    // 給湯器・ヘッダー・ポンプ・受水槽は中を通過できる: 入口（in）に来たら他の口から先の区間も、この器具 1 ノードの枝として続ける
+    // （ヘッダーは in と out1〜outN が別の点なので、通過できないと立面図がヘッダーで途切れる）
+    // 出口側から入ってきたとき（起点が下流の止水栓など）は通過しない: 上流のメーター側が枝先に逆向きに伸びてしまう
+    if (n.fixtureId && n.portId === 'in' && PASS_THROUGH.has(doc.fixtures[n.fixtureId]?.type as FixtureType)) {
+      for (const other of Object.values(net.nodes)) {
+        if (other.fixtureId !== n.fixtureId || other.id === id || seen.has(other.id)) continue;
+        const segsAtOther = supplySegmentsAt(net, other.id).filter((s) => s.id !== viaSeg);
+        if (!segsAtOther.length) continue;
+        seen.add(other.id);
+        outgoing.push(...segsAtOther.map((s) => ({ s, from: other.id })));
+      }
     }
-    // 子の順: 配管の続き（器具でない点）を先に、器具は後。それぞれ 低い → 高い、同じ高さは給水 → 給湯
+    // 子の順: 配管の続き（器具でない点）を先に、器具は後。それぞれ 低い → 高い、同じ高さは給水 → 給湯 →
+    // ヘッダーの出口番号（out1→outN）→ 区間 id（同点でも順が実装任せにならないように）
     const isFx = (nodeId: string) => !!net.nodes[nodeId].fixtureId;
-    const edges = outgoing.map(({ s, from }) => ({ s, o: s.a === from ? s.b : s.a }))
-      .sort((p, q) => Number(isFx(p.o)) - Number(isFx(q.o)) || net.nodes[p.o].pos.z - net.nodes[q.o].pos.z || (p.s.system === 'water' ? -1 : 1));
+    const portNo = (nodeId: string) => { const mm = /^out(\d+)$/.exec(net.nodes[nodeId].portId ?? ''); return mm ? Number(mm[1]) : 0; };
+    const edges = outgoing.map(({ s, from }) => ({ s, from, o: s.a === from ? s.b : s.a }))
+      .sort((p, q) => Number(isFx(p.o)) - Number(isFx(q.o)) || net.nodes[p.o].pos.z - net.nodes[q.o].pos.z
+        || Number(q.s.system === 'water') - Number(p.s.system === 'water')
+        || portNo(p.from) - portNo(q.from) || p.s.id.localeCompare(q.s.id));
     // 最初の「配管の続き」は親と同じ列。器具は必ず新しい列（記号が重ならないように）
     let first = true;
     for (const { s, o } of edges) {

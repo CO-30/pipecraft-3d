@@ -29,9 +29,11 @@ export function renderRiserSheet(model: RiserModel, meta: SheetMeta): Sheet {
   const zs = nodes.map((n) => n.z).concat(model.floors.map((f) => f.z));
   const minZ = Math.min(...zs), maxZ = Math.max(...zs);
   const span = Math.max(1000, maxZ - minZ + 600);
-  let vS = profile.profileTable.vScale;
-  if (span / vS > bottom - top) vS = [vS, ...SCALES.filter((x) => x > vS)].find((n) => span / n <= bottom - top) ?? SCALES[SCALES.length - 1];
-  const Y = (z: number) => bottom - (z - minZ + 300) / vS;
+  // 縦の縮尺: 標準の縮尺の中から、用紙に収まる最も細かいものを選ぶ（紙の大半が余白のまま印刷されるのを防ぐ）
+  const vS = SCALES.find((n) => span / n <= bottom - top) ?? SCALES[SCALES.length - 1];
+  // 余りが出るときは上下中央に置く（下に寄せたままだと上半分が白紙になる）
+  const yBase = bottom - Math.max(0, (bottom - top - span / vS) / 2);
+  const Y = (z: number) => yBase - (z - minZ + 300) / vS;
   let colW = COL_W;
   if (left + model.columns * colW > right) colW = Math.max(12, (right - left) / model.columns);
   const X = (col: number) => left + col * colW + 5;
