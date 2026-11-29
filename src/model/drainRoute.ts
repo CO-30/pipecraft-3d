@@ -6,6 +6,7 @@
  *  - 近い出口どうしは 1 つのマスにまとめる（先につないだ配管に合流させる）。外壁の外に置いてあるマスが近ければそれを使う
  *  - 配管は 床下を水平に → マスの真上 → 立ち下げてマスへ。勾配と桝どうしの接続は使う人が決める（案なので）
  */
+import { riserTop } from './riserChain';
 import type { Vec2 } from './building';
 import { wallsOnFloor } from './building';
 import type { Doc } from './doc';
@@ -95,20 +96,19 @@ function segSeg(p: Vec2, q: Vec2, a: Vec2, b: Vec2): number {
 }
 
 /** 器具の排水・汚水の接続口から真下へ落とした立て管の、空いている下の端（1 階の床下） */
-export function openDrainEnds(doc: Doc): { node: PipeNode; seg: Segment }[] {
+export function openDrainEnds(doc: Doc): { node: PipeNode; seg: Segment; fixtureId: string }[] {
   const net = doc.network, base = doc.building.floors[0];
   if (!base) return [];
-  const out: { node: PipeNode; seg: Segment }[] = [];
+  const out: { node: PipeNode; seg: Segment; fixtureId: string }[] = [];
   for (const n of Object.values(net.nodes)) {
     if (n.fixtureId || n.pos.z >= base.elevation) continue;
     const segs = segmentsAt(net, n.id);
     if (segs.length !== 1 || (segs[0].system !== 'drain' && segs[0].system !== 'sewage')) continue;
-    const o = net.nodes[segs[0].a === n.id ? segs[0].b : segs[0].a];
-    // 器具の接続口から真下へ落とした立て管だけ（雨どいの立て管や、使う人が途中まで描いた配管はつながない）
-    const fx = o.fixtureId ? doc.fixtures[o.fixtureId] : undefined;
-    if (!fx || isManhole(fx.type)) continue;
-    if (Math.hypot(o.pos.x - n.pos.x, o.pos.y - n.pos.y) > 1 || o.pos.z <= n.pos.z) continue;
-    out.push({ node: n, seg: segs[0] });
+    // 器具の接続口から下ろした立て管だけ（まっすぐ、または上の階の器具の「下・横・下」。雨どいの立て管や、使う人が途中まで描いた配管はつながない）
+    const top = riserTop(net, n.id);
+    const fx = top?.port.fixtureId ? doc.fixtures[top.port.fixtureId] : undefined;
+    if (!top || !fx || isManhole(fx.type)) continue;
+    out.push({ node: n, seg: segs[0], fixtureId: fx.id });
   }
   return out;
 }

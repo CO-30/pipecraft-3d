@@ -7,6 +7,7 @@
  * 先に引いた給水・給湯の床下の管とは平行に重ねない（直角に横切るのはよい）。
  * つながっていない口だけをつなぐので、何度押しても増えない。床下の形の判定は drainRoute と同じ考え方の写し（排水の作業と衝突させないため）。
  */
+import { droppedEnd } from './riserChain';
 import type { Vec2 } from './building';
 import { wallsOnFloor } from './building';
 import type { Doc } from './doc';
@@ -379,11 +380,10 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
   const portState = (n: PipeNode): PortState => {
     const segs = segmentsAt(cur.network, n.id);
     if (!segs.length) return { kind: 'free' };
-    if (segs.length !== 1) return { kind: 'used' };
-    const o = cur.network.nodes[segs[0].a === n.id ? segs[0].b : segs[0].a];
-    const vertical = dist2(o.pos, n.pos) < 1 && o.pos.z < n.pos.z;
-    const under = o.pos.z < base.elevation && o.pos.z > base.elevation - 1000;
-    return !o.fixtureId && vertical && under && segmentsAt(cur.network, o.id).length === 1 ? { kind: 'riser', end: o } : { kind: 'used' };
+    // 下ろしてある立て管（まっすぐ、または上の階の器具の「下・横・下」）の下の端が床下にあれば、その端からつなぐ
+    const d = droppedEnd(cur.network, n.id);
+    const under = !!d && d.end.pos.z < base.elevation && d.end.pos.z > base.elevation - 1000;
+    return d && under ? { kind: 'riser', end: d.end } : { kind: 'used' };
   };
   /** 床下の高さの端（下ろしてある立て管の深さが違えば、床下の高さまで足す） */
   const underEnd = (n: PipeNode, st: PortState, system: SystemType, dia: number): PipeNode | null => {
@@ -407,12 +407,16 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
   for (const f of Object.values(cur.fixtures)) {
     // 立水栓は床下に入れない（下の「外回り」で地中の HI へ）。床下の立て管の深さで「つないである」と決めない
     // （床が地面から高い家では、真下に落とした管の下の端が床から 1m より深くなるため、ここで外すとつながらなかった）
-    if (f.type === 'outdoorFaucet') { faucets.push(f); continue; }
-    if (!SUPPLY_TYPES.has(f.type)) continue;
+    // 上の階（バルコニー）の水栓は、ほかの上の階の器具と同じく、建物の中へ引き込んだ立て管から床下のヘッダーでつなぐ
+    const upperFloor = f.floorId !== base.id;
+    if (f.type === 'outdoorFaucet' && !upperFloor) { faucets.push(f); continue; }
+    if (!SUPPLY_TYPES.has(f.type) && f.type !== 'outdoorFaucet') continue;
     const ports = portNodes(cur.network, f.id).filter((n) => { const sys = FIXTURE_CATALOG[f.type].ports.find((p) => p.id === n.portId)?.system; return sys === 'water' || sys === 'hotWater'; });
     const states = ports.map((n) => ({ n, st: portState(n) }));
-    if (states.every((x) => x.st.kind === 'used')) { if (inside(f)) indoorSeen++; continue; }
-    if (!inside(f)) { outdoor++; continue; }
+    // 上の階の器具は、1 階の外側に張り出していても、立て管の下の端が建物の中ならつなぐ
+    const riserIn = upperFloor && states.some((x) => x.st.kind === 'riser' && inside(x.st.end.pos));
+    if (states.every((x) => x.st.kind === 'used')) { if (inside(f) || riserIn) indoorSeen++; continue; }
+    if (!inside(f) && !riserIn) { outdoor++; continue; }
     indoorSeen++;
     // 2 階より上の器具も、1 階の床下まで下ろした立て管（無ければここで下ろす）の下の端からつなぐ（2026-11-29 実物: 2 階のトイレがつながっていなかった）
     for (const { n, st } of states) {
