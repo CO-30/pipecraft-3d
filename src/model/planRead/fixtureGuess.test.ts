@@ -31,6 +31,9 @@ describe('器具の候補（fixtureGuess）', () => {
     expect(k.y).toBe(3000 - 60 - FIXTURE_CATALOG.kitchen.size.d / 2);
     const [s] = guessFixtures([{ x: 2000, y: 400, s: 'UB' }], walls);
     expect(s).toMatchObject({ type: 'bathtub', rotation: 180 });
+    // 「U.B」「U・B」（2026-11-29 実物の平面詳細図）も浴室
+    expect(guessFixtures([{ x: 2000, y: 400, s: 'U.B' }], walls)[0]).toMatchObject({ type: 'bathtub' });
+    expect(guessFixtures([{ x: 2000, y: 400, s: 'U・B' }], walls)[0]).toMatchObject({ type: 'bathtub' });
     const [e] = guessFixtures([{ x: 3500, y: 1500, s: '便所' }], walls);
     expect(e.rotation).toBe(270);
   });

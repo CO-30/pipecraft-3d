@@ -7,7 +7,7 @@ import { PlanReadError, buildFromSheets, overlapLength } from './assemble';
 import { readHeights, readSlabOffset } from './heights';
 import { PT_TO_MM, alignTransform, baseTransform, classifySheet, gridWorld, readGrid, sheetScale, toWorldX, toWorldY, type PText } from './sheet';
 import { detectStrips, heavyWidth, subtract, type WSeg } from './strips';
-import { D, HEAVY, PITCH, THIN, W, elevationSheet, foundationSheet, planSheet, siteSheet } from './testHouse';
+import { D, HEAVY, PITCH, THIN, W, elevationSheet, foundationSheet, gridLabels, page, planSheet, siteSheet, sketch, text, wall } from './testHouse';
 import { buildingStrips, wallsFromStrips } from './walls';
 
 const t = (s: string, h = 8, x = 0, y = 0): PText => ({ x, y, h, s });
@@ -261,6 +261,10 @@ describe('図面一式 → 建物（assemble）', () => {
     expect(r.building.floors.map((f) => f.height)).toEqual([2900, 2900]);
     expect(r.report.check.filter((c) => c.includes('階の高さは立面図から読めなかった'))).toHaveLength(2);
     expect(validateBuilding(r.building)).toEqual([]);
+    // 立面図が 1 枚も無ければ、階ごとの注意は出さず 1 つにまとめる（2026-11-29）
+    const none = buildFromSheets(two).report.check;
+    expect(none.filter((c) => c.includes('階の高さは立面図から読めなかった'))).toHaveLength(0);
+    expect(none.filter((c) => c.includes('立面図が無いので'))).toEqual(['立面図が無いので、高さは標準値です（1階・2階とも 2,900mm。「階の設定」で直せます）']);
     expect(wallsOnFloor(r.building, r.building.floors[1].id)).toHaveLength(7);
     expect(r.plans.map((p) => p.floorId)).toEqual(r.building.floors.map((f) => f.id));
     expect(r.report.sheets.every((s) => s.used)).toBe(true);
@@ -307,10 +311,76 @@ describe('配置図（assemble）', () => {
     expect(r.report.found.join()).toContain('配置図: 汚水公共ます 1・汚水ます 4・雨水ます 2・立水栓 1・水道メーター 1');
     expect(r.report.found.join()).toContain('BM は GL−550');
   });
+  it('外壁で合わなくても、平面図にも描かれた敷地境界などの長い線で合わせる（2026-11-29 実物の平面詳細図）', () => {
+    // 平面図に敷地境界（配置図と同じ位置）を細い線で描く。配置図は家の外形を描かず軒の線だけ（外壁では合わない）
+    const plan = planSheet();
+    const k = PT_TO_MM * 100, X = (x: number) => 200 + x / k, Y = (y: number) => 600 - y / k;
+    for (const [x1, y1, x2, y2] of [[-4000, -2500, W + 1500, -2500], [W + 1500, -2500, W + 1500, D + 1200], [W + 1500, D + 1200, -4000, D + 1200], [-4000, D + 1200, -4000, -2500]]) plan.segs.push({ x1: X(x1), y1: Y(y1), x2: X(x2), y2: Y(y2), w: THIN });
+    const r = buildFromSheets([{ name: '1階平面図', page: plan }, { name: '配置図', page: siteSheet({ eavesOnly: true }) }]);
+    expect(r.site).toBeDefined();
+    const pub = r.site!.items.find((x) => x.type === 'publicSewage')!;
+    expect(Math.abs(pub.x - -1500)).toBeLessThan(15);
+    expect(Math.abs(pub.y - (D + 600))).toBeLessThan(15);
+    expect(r.report.found.join()).toContain('敷地境界などの線で位置を合わせました');
+  });
+  it('前面道路の向きと幅員を知らせ、道路の位置を図面座標で返す（建物と道路の関係が分かるように）', () => {
+    const site = siteSheet();
+    const k = PT_TO_MM * 100;
+    // 家の北（図面の上）3m に「前面道路」、その下に幅員
+    site.texts.push({ s: '前面道路', x: 420 + 3000 / k, y: 560 - (D + 3000) / k, h: 8 }, { s: '幅員：4.00ｍ', x: 420 + 3000 / k, y: 560 - (D + 2700) / k, h: 8 });
+    const r = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: site }]);
+    expect(r.report.found.join()).toContain('前面道路（幅員 4.0m）は家の上側');
+    expect(Math.abs(r.site!.road!.y - (D + 3000))).toBeLessThan(20);
+    expect(r.site!.road!.width).toBe(4000);
+  });
+  it('凡例の無い配置図: 「汚」と「既設汚水枡に接続」から公共ますを置き、文字から置いたことを知らせる', () => {
+    const s0 = siteSheet();
+    const k = PT_TO_MM * 100, X = (x: number) => 420 + x / k, Y = (y: number) => 560 - y / k;
+    const texts = s0.texts.filter((t) => !/桝|メーター|敷地レベル|立水栓/.test(t.s));
+    texts.push({ s: '汚', x: X(-1500), y: Y(D + 600), h: 8 }, { s: '既設汚水枡に接続', x: X(-1500), y: Y(D + 1500), h: 8 });
+    const r = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: { ...s0, texts } }]);
+    expect(r.site!.items.filter((i) => i.type === 'publicSewage')).toHaveLength(1);
+    expect(r.report.check.join()).toContain('凡例が無いので、ます・メーターは図面の文字（「汚」「量水器」）から置きました');
+    expect(r.report.check.join()).not.toContain('凡例（汚水桝・雨水桝の記号）が見つからなかった');
+  });
   it('家の外形と重ならなければ合わせない（読まない）と知らせる', () => {
     const bad = { ...siteSheet(), segs: siteSheet().segs.filter((s) => s.w < 0.2 || Math.hypot(s.x2 - s.x1, s.y2 - s.y1) < 20) }; // 家・軒・境界の長い線を消す
     const r = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: bad }]);
     expect(r.site).toBeUndefined();
     expect(r.report.check.join()).toContain('配置図は家の外形と重ならず、位置を合わせられませんでした');
+  });
+});
+
+describe('1 階の外周（2026-11-29 実物: 基礎伏図が無く、窓の記号の枠が外壁に混ざる）', () => {
+  /** 北東の角が窓で切れた家（北の壁は x = W−1500 まで、東の壁は y = D−1500 まで）。opts.tag: 家の外 900mm の窓の記号の枠 */
+  const openCorner = (opts: { tag?: boolean } = {}) => {
+    const s = sketch(100);
+    gridLabels(s, 9, 7);
+    wall(s, 0, D, W - 1500, D); wall(s, 0, 0, 0, D); wall(s, W, 0, W, D - 1500); wall(s, 0, 0, W, 0);
+    wall(s, 3640, 0, 3640, D);
+    // 窓の記号の表（実物: 3 段の行と右の縦の線が、帯の塊として読まれる）
+    if (opts.tag) { for (const y of [-900, -1060, -1220]) wall(s, 2000, y, 2700, y, 160); wall(s, 2700, -1220, 2700, -900, 160); }
+    text(s, 3000, -2600, '1階 平面図', 10); text(s, 5200, -2600, 'S:1/100', 10);
+    return page(s);
+  };
+  const ext = (r: ReturnType<typeof buildFromSheets>) => wallsOnFloor(r.building, r.building.floors[0].id).filter((w) => w.kind === 'exterior');
+  it('家から離れた短い独立の帯（窓の記号の枠）は壁にしない', () => {
+    const r = buildFromSheets([{ name: '1階平面図', page: openCorner({ tag: true }) }]);
+    const ys = wallsOnFloor(r.building, r.building.floors[0].id).map((w) => r.building.corners[w.a].y);
+    expect(ys.some((y) => y < -500)).toBe(false);
+  });
+  it('配置図が合えば、基礎伏図が無くても配置図の家の外形に沿って外周をつなぐ', () => {
+    const r = buildFromSheets([{ name: '1階平面図', page: openCorner() }, { name: '配置図', page: siteSheet() }]);
+    expect(r.site).toBeDefined();
+    expect(r.report.check.join()).not.toContain('1 周つながっていません');
+    expect(r.report.check.join()).toContain('配置図の家の外形に沿って');
+    // 外壁の角はどれも 2 本の外壁が集まる（1 周の輪）
+    const deg = new Map<string, number>();
+    for (const w of ext(r)) for (const c of [w.a, w.b]) deg.set(c, (deg.get(c) ?? 0) + 1);
+    expect([...deg.values()].every((n) => n === 2)).toBe(true);
+  });
+  it('配置図も基礎伏図も無ければ、今まで通り「つながっていません」と知らせる', () => {
+    const r = buildFromSheets([{ name: '1階平面図', page: openCorner() }]);
+    expect(r.report.check.join()).toContain('1 周つながっていません');
   });
 });

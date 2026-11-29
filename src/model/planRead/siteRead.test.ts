@@ -51,3 +51,32 @@ describe('配置図（siteRead）', () => {
     expect(alignSite(page, k, [{ a: { x: 0, y: 0 }, b: { x: 50000, y: 0 }, t: 120 }])).toBeNull();
   });
 });
+
+describe('凡例の無い配置図（2026-11-29 実物: 「汚」の丸と「既設汚水枡に接続」、「量水器(新設)」）', () => {
+  const pg = (texts: [string, number, number][]) => ({ widthPt: 1191, heightPt: 842, segs: [], texts: texts.map(([s, x, y]) => ({ s, x, y, h: 7 })) });
+  it('「汚」の近くに「既設汚水枡」の文字があれば汚水公共ます（つなぐ先）、「汚」だけなら汚水ます', () => {
+    const r = readSite(pg([['汚', 616, 198], ['既設汚水枡に接続', 587, 220], ['汚', 300, 300]]));
+    expect(r.legend).toBeNull();
+    expect(r.items).toContainEqual({ type: 'publicSewage', p: { x: 616, y: 198 } });
+    expect(r.items).toContainEqual({ type: 'manholeSewage', p: { x: 300, y: 300 } });
+  });
+  it('「量水器」→ 水道メーター。すぐ横に「W」の記号があればその位置', () => {
+    expect(readSite(pg([['量水器', 648, 284], ['(新設)', 649, 291], ['W', 662, 289]])).items).toEqual([{ type: 'waterMeter', p: { x: 662, y: 289 } }]);
+    expect(readSite(pg([['量水器(新設)', 500, 400]])).items).toEqual([{ type: 'waterMeter', p: { x: 500, y: 400 } }]);
+  });
+  it('「量水器」の横の記号が「WM」でも水道メーターは 1 つ', () => {
+    expect(readSite(pg([['量水器', 648, 284], ['WM', 662, 289]])).items).toEqual([{ type: 'waterMeter', p: { x: 662, y: 289 } }]);
+  });
+  it('前面道路の位置と幅員を読む', () => {
+    expect(readSite(pg([['前面道路', 756, 168], ['幅員：5.00ｍ', 757, 213]])).road).toEqual({ p: { x: 756, y: 168 }, width: 5000 });
+    expect(readSite(pg([['隣地', 10, 10]])).road).toBeUndefined();
+    // 「道路境界線」の文字（境界の線の上にある）があれば、その平均の位置を道路の位置にする
+    expect(readSite(pg([['前面道路', 756, 168], ['道路境界線', 509, 205], ['道路境界線', 593, 263]])).road).toEqual({ p: { x: 551, y: 234 } });
+  });
+  it('凡例のある配置図では、文字の「汚」「量水器」からは置かない（記号で読む）', () => {
+    const s = siteSheet();
+    const r = readSite({ ...s, texts: [...s.texts, { s: '汚', x: 100, y: 100, h: 7 }, { s: '量水器', x: 120, y: 100, h: 7 }] });
+    expect(r.items.filter((x) => x.type === 'manholeSewage')).toHaveLength(4);
+    expect(r.items.filter((x) => x.type === 'waterMeter')).toHaveLength(1);
+  });
+});

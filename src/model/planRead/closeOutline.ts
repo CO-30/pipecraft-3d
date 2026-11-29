@@ -47,7 +47,12 @@ function crossesInside(g: OSeg, h: OSeg): boolean {
   return o(g.a, g.b, h.a) * o(g.a, g.b, h.b) < 0 && o(h.a, h.b, g.a) * o(h.a, h.b, g.b) < 0;
 }
 
-export function closeOutline(ext: OSeg[], foot: OSeg[]): CloseResult | null {
+/**
+ * opts.near: つなぎが目安の線（基礎の立上り・配置図の家の外形）の上とみなす芯のずれ(mm)、opts.maxLeg: 目安の線があるときの 1 本のつなぎの長さの上限(mm)。
+ * 配置図の外形は壁芯か外面で描かれるので、基礎より少し広く見る（2026-11-29）
+ */
+export function closeOutline(ext: OSeg[], foot: OSeg[], opts: { near?: number; maxLeg?: number } = {}): CloseResult | null {
+  const near = opts.near ?? FOOT_NEAR, maxLeg = opts.maxLeg ?? MAX_LEG;
   if (ext.length < 2) return null;
   const pts = new Map<string, Vec2>();
   const deg = new Map<string, number>();
@@ -58,11 +63,11 @@ export function closeOutline(ext: OSeg[], foot: OSeg[]): CloseResult | null {
   /** つなぎの 1 本が使えるか（外壁と重ならない・交わらない・他の点を通らない・基礎の上を通る） */
   const legOk = (g: OSeg, ends: Vec2[]): boolean => {
     const L = len(g);
-    if (L < 1 || L > (foot.length ? MAX_LEG : OPEN_MAX)) return false;
+    if (L < 1 || L > (foot.length ? maxLeg : OPEN_MAX)) return false;
     if (ext.some((e) => overlap(g, e, 1) > 10 || crossesInside(g, e))) return false;
     if ([...pts.values()].some((p) => !ends.some((q) => key(q) === key(p)) && pointSeg(p, g) < 30)) return false;
     if (!foot.length) return true;
-    const on = foot.reduce((s, f) => s + overlap(g, f, FOOT_NEAR), 0);
+    const on = foot.reduce((s, f) => s + overlap(g, f, near), 0);
     return on >= L * FOOT_COVER;
   };
   /** u と v のつなぎ方（まっすぐ 1 本、または L 字 2 本） */

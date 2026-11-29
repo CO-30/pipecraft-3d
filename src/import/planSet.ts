@@ -11,6 +11,8 @@ import { openPdf } from './pdf';
 import { MAX_TEXT_PAGES, readVectorPages } from './pdfVector';
 
 export type PlanSetImport = { building: Building; designGL?: number; underlays: Record<string, Underlay>; fixtures: PlacedCandidate[]; report: ImportReport; site?: SiteResult };
+/** 配置図の下敷きの濃さ。平面図と乗算で重ねるので、道路・敷地境界が読める濃さにする（2026-11-29、以前は 0.3） */
+const SITE_UNDERLAY_OPACITY = 0.45;
 /** 一度に読む枚数の上限（ページ数の合計） */
 export const MAX_PLAN_PAGES = 40;
 
@@ -77,7 +79,7 @@ export async function importPlanSet(files: File[]): Promise<PlanSetImport> {
           id, floorId: p.floorId, kind: 'pdf', label: `${inputs[p.index].name}（1/${p.scale}）`,
           src: raster.src, widthPx: raster.widthPx, heightPx: raster.heightPx,
           center: { x: toWorldX(p.toWorld, widthPt / 2), y: toWorldY(p.toWorld, heightPt / 2) },
-          mmPerPx: (p.toWorld.k * widthPt) / raster.widthPx, rotation: 0, opacity: p.site ? 0.3 : 0.5, scaled: true, paperMmPerPx: raster.paperMmPerPx,
+          mmPerPx: (p.toWorld.k * widthPt) / raster.widthPx, rotation: 0, opacity: p.site ? SITE_UNDERLAY_OPACITY : 0.5, scaled: true, paperMmPerPx: raster.paperMmPerPx,
         };
       } finally {
         doc.destroy();
