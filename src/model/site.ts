@@ -115,3 +115,19 @@ export function rectAroundBuilding(b: Building, margin = 1000): Vec2[] | null {
 
 /** 辺の長さ(mm) */
 export const edgeLength = (pts: Vec2[], i: number) => { const a = pts[i], b = pts[(i + 1) % pts.length]; return Math.hypot(b.x - a.x, b.y - a.y); };
+
+/** 図面の点 p の近く（tol mm 以内）の境界の点・辺（点を優先）。無ければ null */
+export function hitSite(pts: Vec2[] | undefined, p: Vec2, tol: number): { kind: 'vertex' | 'edge'; i: number } | null {
+  if (!pts?.length) return null;
+  let bi = -1, bd = tol;
+  pts.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d <= bd) { bd = d; bi = i; } });
+  if (bi >= 0) return { kind: 'vertex', i: bi };
+  bd = tol;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length], dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+    const t = L2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L2)) : 0;
+    const d = Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+    if (d <= bd) { bd = d; bi = i; }
+  }
+  return bi >= 0 ? { kind: 'edge', i: bi } : null;
+}

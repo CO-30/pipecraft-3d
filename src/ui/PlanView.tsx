@@ -19,13 +19,15 @@ import { levelSummary, underfloorText } from '../model/levels';
 import { SELECT_COLOR, systemColor, useColors } from './colors';
 import { underlayBlend, underlayCorners, underlayDrawOpacity } from '../model/underlay';
 import { pointInRing } from '../model/geo';
+import { edgeLength, hitSite, roadLines } from '../model/site';
 import { memberCorners, membersOf, stairSteps } from '../model/members';
 import { findConnectCandidate } from '../model/connect';
 import { useTrace, TRACE_COLOR } from './useTrace';
 
 type ViewT = { scale: number; ox: number; oy: number }; // px/mm, 画面上の原点位置
 type Gesture =
-  | { kind: 'stroke'; tool: 'pipe' | 'wall' | 'outline'; startNodeId?: string; branchSegId?: string; portDownId?: string }
+  | { kind: 'stroke'; tool: 'pipe' | 'wall' | 'outline' | 'site'; startNodeId?: string; branchSegId?: string; portDownId?: string }
+  | { kind: 'dragSiteVertex'; i: number }
   | { kind: 'room'; start: Vec2 }
   | { kind: 'split'; start: Vec2 }
   | { kind: 'dragNode'; nodeId: string; startPx: Vec2 }
@@ -287,6 +289,26 @@ export function PlanView() {
       }
       return;
     }
+    if (st.tool === 'site') {
+      // 敷地: 点（ドラッグで動かす）> 辺（選ぶ）> 何もない所（境界が無ければなぞって描く、あれば図面を動かす）
+      const pts = st.doc.site?.boundary;
+      const h = hitSite(pts, w, tol);
+      if (h?.kind === 'vertex') {
+        st.select({ kind: 'siteVertex', id: String(h.i) });
+        st.beginDrag();
+        gesture.current = { kind: 'dragSiteVertex', i: h.i };
+      } else if (h?.kind === 'edge') {
+        st.select({ kind: 'siteEdge', id: String(h.i) });
+        gesture.current = { kind: 'pan', last: p };
+      } else if (!pts?.length) {
+        gesture.current = { kind: 'stroke', tool: 'site' };
+        setStroke([w]);
+      } else {
+        st.select(null);
+        gesture.current = { kind: 'pan', last: p };
+      }
+      return;
+    }
     if (st.tool === 'outline') {
       gesture.current = { kind: 'stroke', tool: 'outline' };
       setStroke([w]);
@@ -452,6 +474,9 @@ export function PlanView() {
     } else if (g.kind === 'dragUnderlay') {
       const w = toWorld(p);
       st.dragUnderlay(g.id, w.x - g.start.x, w.y - g.start.y);
+    } else if (g.kind === 'dragSiteVertex') {
+      const w = toWorld(p);
+      st.dragSiteVertex(g.i, { x: Math.round(w.x / 10) * 10, y: Math.round(w.y / 10) * 10 });
     } else if (g.kind === 'dragCorner') {
       st.dragCorner(g.cornerId, snapGrid(toWorld(p)));
     } else if (g.kind === 'dragWall') {
@@ -532,6 +557,14 @@ export function PlanView() {
     const st = useStore.getState();
     if (g.tool === 'outline') {
       st.sketchOutline(raw, 8 / vw.scale);
+      return;
+    }
+    if (g.tool === 'site') {
+      // なぞった線を整えて敷地境界に（1 周したら終わりの点は始めの点と同じとみなす）
+      let pts = orthoSnap(simplify(raw, 12 / vw.scale), st.orthoSnap ? 15 : 0);
+      if (pts.length > 3 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) * vw.scale < 40) pts = pts.slice(0, -1);
+      if (pts.length < 3) { useStore.setState({ notice: '敷地のまわりを 1 周なぞってください（角が 3 つ以上要ります）' }); return; }
+      st.setSiteBoundary(pts);
       return;
     }
     let pts = orthoSnap(simplify(raw, 8 / vw.scale), st.orthoSnap ? 15 : 0);
@@ -637,6 +670,55 @@ export function PlanView() {
         );
       })}
       {grid}
+      {/* 敷地境界・道路（いちばん下の階。「敷地」の道具のときはどの階でも濃く出して動かせる）。一点鎖線＝境界、道路は網かけ */}
+      {levelSite?.boundary && levelSite.boundary.length >= 3 && (tool === 'site' || building.floors[0]?.id === floorId) && (() => {
+        const pts = levelSite.boundary!;
+        const on = tool === 'site';
+        const sp = pts.map(toScreen);
+        const roads = levelSite.roads ?? [];
+        const k = (q: Vec2) => toScreen(q);
+        return (
+          <g data-testid="site-lines" opacity={on ? 1 : underFloor ? 0.35 : 0.75} pointerEvents="none">
+            {roads.map((r) => {
+              const g = roadLines(pts, r);
+              if (!g) return null;
+              const [a, b] = g.edge.map(k);
+              const far = g.far?.map(k), cen = g.center?.map(k);
+              // 道路の文字: 幅員があれば道路の真ん中、無ければ境界の外 1.5m
+              const lab = k({ x: (g.edge[0].x + g.edge[1].x) / 2 + g.out.x * (r.width ? r.width / 2 : 1500), y: (g.edge[0].y + g.edge[1].y) / 2 + g.out.y * (r.width ? r.width / 2 : 1500) });
+              return (
+                <g key={'road' + r.edge} data-road={r.edge}>
+                  {far && <polygon points={[a, b, far[1], far[0]].map((q) => `${q.x},${q.y}`).join(' ')} fill="#e5e7eb" fillOpacity={0.6} stroke="none" />}
+                  {far && <line x1={far[0].x} y1={far[0].y} x2={far[1].x} y2={far[1].y} stroke="#475569" strokeWidth={1.2} />}
+                  {cen && <line x1={cen[0].x} y1={cen[0].y} x2={cen[1].x} y2={cen[1].y} stroke="#64748b" strokeWidth={1} strokeDasharray="14 4 2 4" />}
+                  <text x={lab.x} y={lab.y} textAnchor="middle" fontSize={12} fill="#334155" stroke="#fff" strokeWidth={3} paintOrder="stroke">
+                    {r.name ? `${r.name} ` : ''}{r.width ? `道路幅員 ${r.width.toLocaleString()}` : '道路（幅員未入力）'}
+                  </text>
+                </g>
+              );
+            })}
+            {sp.map((a, i) => {
+              const b = sp[(i + 1) % sp.length];
+              const isRoad = roads.some((r) => r.edge === i);
+              const selE = sel?.kind === 'siteEdge' && sel.id === String(i);
+              return (
+                <g key={'be' + i} data-site-edge={i} data-road-edge={isRoad ? '1' : undefined}>
+                  <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={selE ? SELECT_COLOR : '#1f2937'} strokeWidth={selE ? 3 : isRoad ? 2 : 1.4} strokeDasharray="16 4 3 4" />
+                  {on && (() => {
+                    const len = edgeLength(pts, i);
+                    if (Math.hypot(b.x - a.x, b.y - a.y) < 70) return null;
+                    return <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 6} textAnchor="middle" fontSize={11} fill="#334155" stroke="#fff" strokeWidth={3} paintOrder="stroke" data-testid="site-edge-label">{isRoad ? '道路境界線' : '隣地境界線'} {(len / 1000).toFixed(3)}</text>;
+                  })()}
+                </g>
+              );
+            })}
+            {on && sp.map((q, i) => {
+              const selV = sel?.kind === 'siteVertex' && sel.id === String(i);
+              return <circle key={'bv' + i} data-site-vertex={i} cx={q.x} cy={q.y} r={selV ? 8 : 6} fill={selV ? SELECT_COLOR : '#fff'} stroke="#1f2937" strokeWidth={2} />;
+            })}
+          </g>
+        );
+      })()}
       {tool === 'underlay' && unders.filter((u) => u.id === activeUnderlayId).map((u) => (
         <polygon key={'uo' + u.id} points={underlayCorners(u).map(toScreen).map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#2563eb" strokeWidth={2} strokeDasharray="6 4" pointerEvents="none" />
       ))}

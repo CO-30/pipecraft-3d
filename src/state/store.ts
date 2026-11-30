@@ -10,7 +10,7 @@ import {
   setSegmentLength as setSegLen, translateNodes, validateNetwork, projectOnSegment, splitSegment, segmentsAt,
   detachSegmentEnd as detachSegEnd, type Network, type Segment, type SegmentAttrs, type SystemType, type Vec3,
 } from '../model/network';
-import type { Doc, SiteSettings } from '../model/doc';
+import type { Doc, SiteRoad, SiteSettings } from '../model/doc';
 import { DEFAULT_DROP_DEPTH, DROP_MAX, DROP_MIN, dropFixturePipes as dropPipes } from '../model/dropPipes';
 import { DEFAULT_COVER, type DrainRules } from '../model/drainRoute';
 import { routeDrainMain } from '../model/drainMain';
@@ -33,6 +33,7 @@ import { changeFixtureType as changeFixtureTypeOf, deleteFixture, FIXTURE_CATALO
 import { floorIndexForZ, followFloors, tagNodeFloors } from '../model/pipeFloors';
 import { assignAutoMaterials } from '../model/materials';
 import * as B from '../model/building';
+import * as S from '../model/site';
 import type { Building, OpeningType, Vec2 } from '../model/building';
 import { mergeRooms, splitRoom } from '../model/roomOps';
 import { clampSection, defaultSectionValue, type Section, type SectionMode } from '../model/section';
@@ -86,8 +87,8 @@ function touchedNodes(prev: Doc, next: Doc): Set<string> {
 const HEADER_PORT_DZ = 100;
 
 export type { Doc };
-export type Tool = 'select' | 'outline' | 'pipe' | 'wall' | 'room' | 'split' | 'door' | 'window' | 'fixture' | 'underlay' | 'note';
-export type SelKind = 'segment' | 'node' | 'wall' | 'corner' | 'opening' | 'room' | 'fixture' | 'member' | 'note';
+export type Tool = 'select' | 'outline' | 'pipe' | 'wall' | 'room' | 'split' | 'door' | 'window' | 'fixture' | 'underlay' | 'note' | 'site';
+export type SelKind = 'segment' | 'node' | 'wall' | 'corner' | 'opening' | 'room' | 'fixture' | 'member' | 'note' | 'siteVertex' | 'siteEdge';
 /** at: 区間をタップした位置（切断・バルブ挿入に使う） */
 /** 保存データ（工事・版）から編集データへ（階の無いメモは捨てる） */
 export function projectToDoc(p: ProjectData): Doc {
@@ -334,6 +335,17 @@ type State = {
   // 申請図面
   /** 現場設定（設計GL・自治体プロファイル）。履歴1件 */
   updateSite(patch: Partial<SiteSettings>): void;
+  // 敷地境界・道路（いちばん下の階に描く。選択は siteVertex / siteEdge、id は番号の文字）
+  /** 境界を入れる（null で消す）。入れられなければ理由 */
+  setSiteBoundary(pts: Vec2[] | null): string | null;
+  /** いちばん下の階の壁から 1m 離した四角で境界を作る。壁が無ければ理由 */
+  siteRectAroundBuilding(): string | null;
+  /** ドラッグ中（beginDrag 後）だけ: 境界の点 i を動かす。交わる位置では動かさずお知らせ */
+  dragSiteVertex(i: number, p: Vec2): void;
+  insertSiteVertex(edge: number): void;
+  removeSiteVertex(i: number): void;
+  /** 辺 edge を道路にする・幅員と道路名を直す（null で道路でなくする） */
+  setSiteRoad(edge: number, patch: Partial<Omit<SiteRoad, 'edge'>> | null): void;
   /** 区間の設計勾配 1/denominator を設定して固定し、下流端の高さを決める。だめならお知らせ */
   setSegmentSlope(segId: string, denominator: number): void;
   setSegmentSlopeLocked(segId: string, locked: boolean): void;
@@ -597,7 +609,7 @@ export const useStore = create<State>((set, get) => {
     },
     addNoteFromSelection: () => {
       const { selection: sel, doc, activeFloorId } = get();
-      if (!sel || sel.kind === 'note') return;
+      if (!sel || sel.kind === 'note' || sel.kind === 'siteVertex' || sel.kind === 'siteEdge') return;
       const target: NoteTarget = { kind: sel.kind, id: sel.id };
       const at = noteAnchor(doc, target, sel.at);
       const bp = at ? null : buildingNotePoint(doc.building, target);
@@ -998,6 +1010,36 @@ export const useStore = create<State>((set, get) => {
       const drain = segmentsAt(net, nodeId).some((x) => x.system === 'drain' || x.system === 'sewage');
       const next = drain && moved.nodes[nodeId] ? { ...moved, nodes: { ...moved.nodes, [nodeId]: { ...moved.nodes[nodeId], zPin: true } } } : moved;
       commit(withNet(next), lockedCount(next) < lockedCount(net) ? { notice: UNLOCK_NOTICE } : {});
+    },
+    setSiteBoundary: (pts) => {
+      const r = S.setBoundary(get().doc.site ?? {}, pts);
+      if (typeof r === 'string') { set({ notice: r }); return r; }
+      commit({ ...get().doc, site: r }, { selection: null });
+      return null;
+    },
+    siteRectAroundBuilding: () => {
+      const pts = S.rectAroundBuilding(get().doc.building);
+      if (!pts) return 'いちばん下の階に壁がありません（壁を描いてから作るか、指でなぞって描いてください）';
+      return get().setSiteBoundary(pts);
+    },
+    dragSiteVertex: (i, p) => {
+      if (!get().dragBase) return;
+      const r = S.moveVertex(get().doc.site ?? {}, i, p);
+      if (typeof r === 'string') { if (get().notice !== r) set({ notice: r }); return; }
+      set({ doc: { ...get().doc, site: r } });
+    },
+    insertSiteVertex: (edge) => {
+      const r = S.insertVertex(get().doc.site ?? {}, edge);
+      if (typeof r === 'string') { set({ notice: r }); return; }
+      commit({ ...get().doc, site: r }, { selection: { kind: 'siteVertex', id: String(edge + 1) } });
+    },
+    removeSiteVertex: (i) => {
+      const r = S.removeVertex(get().doc.site ?? {}, i);
+      if (typeof r === 'string') { set({ notice: r }); return; }
+      commit({ ...get().doc, site: r }, { selection: null });
+    },
+    setSiteRoad: (edge, patch) => {
+      commit({ ...get().doc, site: S.setRoad(get().doc.site ?? {}, edge, patch) });
     },
     updateSite: (patch) => {
       const doc = get().doc;

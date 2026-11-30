@@ -285,3 +285,16 @@ export function drawHeaderBlock(sheet: Sheet, fields: string[], values: Record<s
   });
   return top + h;
 }
+
+/** 一点鎖線（長い線・すき間・点・すき間をくり返す。用紙 mm）。PDF・SVG・DXF のどれでも同じに見えるよう短い線を並べる */
+export function chainLine(sheet: Sheet, x1: number, y1: number, x2: number, y2: number, opts: { w?: number; color?: string; dash?: number } = {}): void {
+  const L = Math.hypot(x2 - x1, y2 - y1);
+  if (L < 0.01) return;
+  const ux = (x2 - x1) / L, uy = (y2 - y1) / L, dash = opts.dash ?? 4, gap = 0.8, dot = 0.3;
+  const seg = (a: number, b: number) => sheet.ops.push({ t: 'line', x1: x1 + ux * a, y1: y1 + uy * a, x2: x1 + ux * b, y2: y1 + uy * b, w: opts.w ?? 0.18, ...(opts.color ? { color: opts.color } : {}) });
+  for (let t = 0; t < L; t += dash + gap + dot + gap) {
+    seg(t, Math.min(L, t + dash));
+    const d0 = t + dash + gap;
+    if (d0 < L) seg(d0, Math.min(L, d0 + dot));
+  }
+}

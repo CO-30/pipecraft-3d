@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { insertVertex, moveVertex, rectAroundBuilding, removeVertex, roadLines, setBoundary, setRoad, siteArea } from './site';
+import { hitSite, insertVertex, moveVertex, rectAroundBuilding, removeVertex, roadLines, setBoundary, setRoad, siteArea } from './site';
 import { addFloor, addWall, emptyBuilding } from './building';
 import type { SiteSettings } from './doc';
 
@@ -85,5 +85,11 @@ describe('敷地境界の編集（純関数）', () => {
     b = addWall(b, b.floors[0].id, { x: 0, y: 0 }, { x: 6000, y: 0 }).b;
     b = addWall(b, b.floors[0].id, { x: 6000, y: 0 }, { x: 6000, y: 4000 }).b;
     expect(rectAroundBuilding(b, 1000)).toEqual([{ x: -1000, y: -1000 }, { x: 7000, y: -1000 }, { x: 7000, y: 5000 }, { x: -1000, y: 5000 }]);
+  });
+  it('hitSite: 点を辺より優先し、どちらも遠ければ null', () => {
+    expect(hitSite(sq, { x: 10050, y: 7900 }, 200)).toEqual({ kind: 'vertex', i: 2 });
+    expect(hitSite(sq, { x: 10100, y: 4000 }, 200)).toEqual({ kind: 'edge', i: 1 });
+    expect(hitSite(sq, { x: 5000, y: 4000 }, 200)).toBeNull();
+    expect(hitSite(undefined, { x: 0, y: 0 }, 200)).toBeNull();
   });
 });

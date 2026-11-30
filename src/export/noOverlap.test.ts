@@ -76,6 +76,13 @@ export function crowdedWater() {
   return { doc: { ...doc, network: net }, out: out.id };
 }
 
+/** 器具・マスのすぐ外（800mm）に敷地境界を引き、下の辺を道路（幅員・道路名つき）、右の辺を幅員の無い道路にする（文字が混み合う形） */
+export function withLot<T extends { doc: Doc }>(c: T): T {
+  const ps = Object.values(c.doc.network.nodes).map((n) => n.pos);
+  const x0 = Math.min(...ps.map((p) => p.x)) - 800, x1 = Math.max(...ps.map((p) => p.x)) + 800, y0 = Math.min(...ps.map((p) => p.y)) - 800, y1 = Math.max(...ps.map((p) => p.y)) + 800;
+  return { ...c, doc: { ...c.doc, site: { ...c.doc.site, boundary: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], roads: [{ edge: 0, width: 4000, name: '町道292号' }, { edge: 1 }] } } };
+}
+
 /** 桝が 13 個続く現場（0.5〜6m の間隔） */
 export function manyManholes() {
   let doc: Doc = { building: addFloor(emptyBuilding(), { height: 3000 }).b, network: emptyNetwork(), fixtures: {}, site: { designGL: 0 } };
@@ -141,7 +148,7 @@ describe('全ての申請図面で文字が重ならない', () => {
       expect(findTextOverlaps(renderIsoSheet(iso, profile, { ...meta, title: '立面図（展開図）' }))).toEqual([]);
     });
     test(`排水平面図（${profile.name}）`, () => {
-      for (const { doc } of [crowdedDrain(), manyManholes()]) {
+      for (const { doc } of [crowdedDrain(), manyManholes(), withLot(crowdedDrain()), withLot(manyManholes())]) {
         const sheet = renderDrainPlanSheet(doc, profile, meta)!;
         expect(sheet).toBeDefined();
         expect(findTextOverlaps(sheet)).toEqual([]);

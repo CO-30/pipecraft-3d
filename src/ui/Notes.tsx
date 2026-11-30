@@ -8,7 +8,7 @@ import { noteTargetLabel } from './noteLabel';
 /** 選んでいるものにメモを付けるボタン（選択中の帯に出す） */
 export function AddNoteButton() {
   const sel = useStore((s) => s.selection);
-  if (!sel || sel.kind === 'note') return null;
+  if (!sel || sel.kind === 'note' || sel.kind === 'siteVertex' || sel.kind === 'siteEdge') return null;
   return <button data-testid="note-add-sel" aria-label="選んでいるものにメモを付ける" onClick={() => useStore.getState().addNoteFromSelection()}>📝 メモ</button>;
 }
 

@@ -7,7 +7,7 @@ import type { Doc } from '../model/doc';
 import { fbLog } from './feedback';
 
 const TOOL: Record<Tool, string> = { select: '選択', outline: '外形', pipe: '配管', wall: '壁', room: '部屋', split: '分ける', door: 'ドア',
-  window: '窓', fixture: '器具', underlay: '下敷き', note: 'メモ' };
+  window: '窓', fixture: '器具', underlay: '下敷き', note: 'メモ', site: '敷地' };
 const WAIT_MS = 800;
 
 export function counts(d: Doc): Record<string, number> {
