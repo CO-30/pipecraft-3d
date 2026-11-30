@@ -1,0 +1,222 @@
+/**
+ * 給水装置 平面図（申請用、A3 横）。南部水道企業団（南風原町）で受理された実物（2026-11-16 入手の給水平面図）の書き方に合わせる:
+ * - 各階の平面（壁・器具）を並べ（上の階を左）、給水＝実線・給湯＝一点鎖線（同じ色。白黒で刷っても見分けられる）で重ねる
+ * - 管の文字は「HI20×4.3」（管種口径×長さ m）、ポリブテン（PB）は「PB13」「4.1」の 2 段。曲がりは 1 本にまとめる
+ * - ヘッダーは「給水ヘッダー7P」「給湯ヘッダー3P」、メーターは「量水器20mm」を枠で囲んで図の上に書く
+ * - 敷地境界・道路・GL は排水平面図と同じ（planSite.ts）。凡例の箱と「※単位はmm 管長はm」、表題欄
+ * 配水管・分水栓・逆止弁などは工事データに無いので書かない（無いものを作って書かない）。
+ */
+import type { Doc } from '../model/doc';
+import type { Floor } from '../model/building';
+import { FIXTURE_CATALOG, fixtureCorners, isHeader, isManhole, type Fixture } from '../model/fixtures';
+import type { MunicipalityProfile } from '../model/municipality';
+import type { Segment } from '../model/network';
+import { planLength } from '../model/slope';
+import { drawingMaterial, isPB } from '../model/materials';
+import { groupRuns } from '../model/drainRuns';
+import { dateJa } from './report';
+import { SCALES } from './drawingPdf';
+import { around, LabelPlacer, textWidth, type LabelLine } from './labelLayout';
+import { drawGroundMarks, drawSiteLines, sitePoints } from './planSite';
+import { chainLine, drawFrame, drawSymbol, drawTitleBlock, GRAY, PAPER_MM, titleWidth, WARN, type Sheet } from './sheet';
+import type { SheetMeta } from './profileSheet';
+
+export type WaterPlanMeta = SheetMeta & {
+  /** 管の長さ(mm)。竣工図では実測長（無ければ図面の 3D の長さ） */
+  lengthOf?: (segId: string) => number;
+  title?: string;
+};
+
+const WALL = '#6b7280';
+const FIX = '#9ca3af';
+const isSupply = (s: string) => s === 'water' || s === 'hotWater';
+/** 給水・給湯の口がある器具だけ描く */
+const hasSupplyPort = (t: Fixture['type']) => !isManhole(t) && FIXTURE_CATALOG[t].ports.some((p) => isSupply(p.system));
+const onFloor = (b: Doc['building'], f: Floor, z: number) => {
+  if (!b.floors.length) return true; // 階が無い工事は全部を 1 枚に
+  const first = b.floors[0]?.id === f.id, last = b.floors.at(-1)?.id === f.id;
+  return (first || z >= f.elevation - 1) && (last || z < f.elevation + f.height - 1);
+};
+type Box = { minX: number; minY: number; maxX: number; maxY: number };
+
+/** 図の上の枠に書く行: ヘッダー（つないだ出口の数）と量水器の口径 */
+export function waterCallouts(doc: Doc): string[] {
+  const net = doc.network;
+  const connected = (nodeId: string) => Object.values(net.segments).some((s) => s.a === nodeId || s.b === nodeId);
+  const out: string[] = [];
+  const fx = Object.values(doc.fixtures);
+  for (const type of ['waterHeader', 'hotWaterHeader'] as const) {
+    for (const f of fx.filter((x) => x.type === type)) {
+      const n = Object.values(net.nodes).filter((m) => m.fixtureId === f.id && m.portId?.startsWith('out') && connected(m.id)).length;
+      if (n > 0) out.push(`${FIXTURE_CATALOG[type].label}${n}P`);
+    }
+  }
+  for (const f of fx.filter((x) => x.type === 'waterMeter')) {
+    const ids = new Set(Object.values(net.nodes).filter((m) => m.fixtureId === f.id).map((m) => m.id));
+    const ds = Object.values(net.segments).filter((s) => isSupply(s.system) && (ids.has(s.a) || ids.has(s.b))).map((s) => s.diameter);
+    if (ds.length) out.push(`量水器${Math.max(...ds)}mm`);
+  }
+  return out;
+}
+
+/** 図に何も無ければ undefined（給水・給湯の配管が無い） */
+export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, meta: WaterPlanMeta): Sheet | undefined {
+  const b = doc.building, net = doc.network;
+  const segs = Object.values(net.segments).filter((s) => isSupply(s.system) && net.nodes[s.a] && net.nodes[s.b]);
+  if (!segs.length) return undefined;
+  const [W, H] = PAPER_MM.A3;
+  const sheet: Sheet = { width: W, height: H, ops: [] };
+  drawFrame(sheet);
+  const colors = profile.colors;
+  const floors = b.floors.length ? b.floors : [{ id: '_', name: '1階', elevation: 0, height: 3000 } as Floor];
+  const title = meta.title ?? '給水平面図';
+
+  /** segs: この階に描く管（縦管はつながる階すべてに点を描く）。own: この階で長さを数える管（下の端がある階だけ。階をまたぐ縦管を 2 回数えない） */
+  type FloorPlan = { f: Floor; box: Box; segs: Segment[]; own: Segment[] };
+  const plans: FloorPlan[] = [];
+  for (const f of floors) {
+    const pts: { x: number; y: number }[] = [];
+    const own = segs.filter((s) => onFloor(b, f, Math.min(net.nodes[s.a].pos.z, net.nodes[s.b].pos.z)));
+    const fs = segs.filter((s) => own.includes(s) || (planLength(net, s) < 1 && (onFloor(b, f, net.nodes[s.a].pos.z) || onFloor(b, f, net.nodes[s.b].pos.z))));
+    const first = f.id === floors[0].id;
+    // 上の階は、給水・給湯があるときだけ描く
+    if (!first && !fs.length) continue;
+    for (const w of Object.values(b.walls)) if (w.floorId === f.id) pts.push(b.corners[w.a], b.corners[w.b]);
+    for (const x of Object.values(doc.fixtures)) if (x.floorId === f.id && hasSupplyPort(x.type)) pts.push(...fixtureCorners(x));
+    for (const s of fs) pts.push(net.nodes[s.a].pos, net.nodes[s.b].pos);
+    if (first) { for (const g of doc.site?.groundPoints ?? []) pts.push(g); pts.push(...sitePoints(doc)); }
+    if (!pts.length) continue;
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    plans.push({ f, box: { minX: Math.min(...xs) - 1200, minY: Math.min(...ys) - 1200, maxX: Math.max(...xs) + 1200, maxY: Math.max(...ys) + 1200 }, segs: fs, own });
+  }
+  if (!plans.length) return undefined;
+  plans.reverse(); // 上の階を左に（実物の並び）
+
+  // 図の上の枠（ヘッダー・量水器）。右上に置き、その下から図を描く
+  const notes = waterCallouts(doc);
+  const ROW = 5.2, NOTE = 3.2;
+  const noteW = notes.length ? Math.max(...notes.map((s) => textWidth(s, NOTE))) + 6 : 0;
+  const noteBottom = 12 + ROW * notes.length;
+  notes.forEach((s, i) => {
+    const x = W - 12 - noteW, y = 12 + ROW * i;
+    sheet.ops.push({ t: 'rect', x, y, w: noteW, h: ROW, lw: 0.25 });
+    sheet.ops.push({ t: 'text', x: x + noteW / 2, y: y + ROW * 0.72, s, size: NOTE, anchor: 'middle' });
+  });
+  const top = Math.max(30, noteBottom + 4);
+  const titleH = 7 * profile.paper.titleBlockFields.length + 6;
+  const area = { x: 20, y: top, w: W - 40, h: H - top - 12 - titleH - 4 };
+  const GAP = 12;
+  const totalW = plans.reduce((t, p) => t + (p.box.maxX - p.box.minX), 0);
+  const maxH = Math.max(...plans.map((p) => p.box.maxY - p.box.minY));
+  const scale = SCALES.find((n) => n >= 50 && totalW / n + GAP * (plans.length - 1) <= area.w && maxH / n <= area.h) ?? SCALES[SCALES.length - 1];
+  const used = totalW / scale + GAP * (plans.length - 1);
+  let cursor = area.x + Math.max(0, (area.w - used) / 2);
+  sheet.content = { x: cursor - 8, y: area.y + (area.h - maxH / scale) / 2 - 10, w: used + 16, h: maxH / scale + 20 };
+
+  sheet.ops.push({ t: 'text', x: 25, y: 22, s: title, size: 6, bold: true });
+  sheet.ops.push({ t: 'text', x: 25 + textWidth(title, 6) + 4, y: 22, s: `S=1/${scale}`, size: 3, color: GRAY });
+
+  const placer = new LabelPlacer(sheet, { x1: 11, y1: top - 4, x2: W - 11, y2: H - 11 });
+  const later: (() => void)[] = [];
+  const len3d = meta.lengthOf ?? ((id: string) => { const s = net.segments[id], A = net.nodes[s.a].pos, B = net.nodes[s.b].pos; return Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z); });
+  const lineColor = (s: Segment) => (s.existing ? colors.existing : colors.newWork);
+  let hasValve = false;
+  for (const p of plans) {
+    const ox = cursor, oy = area.y + (area.h - (p.box.maxY - p.box.minY) / scale) / 2;
+    cursor += (p.box.maxX - p.box.minX) / scale + GAP;
+    const X = (x: number) => ox + (x - p.box.minX) / scale, Y = (y: number) => oy + (y - p.box.minY) / scale;
+    const ctx = { sheet, placer, later, X, Y };
+    const first = p.f.id === floors[0].id;
+    later.push(() => placer.place(around((X(p.box.minX) + X(p.box.maxX)) / 2, Y(p.box.maxY) - 2, [{ s: p.f.name, size: 3.2 }], { gap: 0, prefer: [90, -90] })));
+    if (first) drawSiteLines(ctx, doc);
+    // 壁
+    for (const w of Object.values(b.walls)) {
+      if (w.floorId !== p.f.id) continue;
+      const A = b.corners[w.a], B = b.corners[w.b];
+      sheet.ops.push({ t: 'line', x1: X(A.x), y1: Y(A.y), x2: X(B.x), y2: Y(B.y), w: Math.max(0.25, Math.min(0.7, (w.thickness / scale) * 0.5)), color: WALL });
+      placer.blockSeg(X(A.x), Y(A.y), X(B.x), Y(B.y));
+    }
+    // 器具の外形と名前（ヘッダーは上の枠に書くので名前を書かない。メーターは「量水器」）
+    for (const x of Object.values(doc.fixtures)) {
+      if (x.floorId !== p.f.id || !hasSupplyPort(x.type)) continue;
+      const cs = fixtureCorners(x).map((c) => [X(c.x), Y(c.y)] as [number, number]);
+      sheet.ops.push({ t: 'poly', pts: [...cs, cs[0]], w: isHeader(x.type) ? 0.3 : 0.15, color: isHeader(x.type) ? (x.params?.existing ? colors.existing : colors.newWork) : FIX });
+      if (isHeader(x.type)) continue;
+      const cx = cs.reduce((t, c) => t + c[0], 0) / cs.length, cy = cs.reduce((t, c) => t + c[1], 0) / cs.length;
+      const name = x.type === 'waterMeter' ? '量水器' : FIXTURE_CATALOG[x.type].label;
+      later.push(() => placer.place(around(cx, cy, [{ s: name, size: 2, color: GRAY }], { gap: 0.5, maxDist: 10 })));
+    }
+    // 給水（実線）・給湯（一点鎖線）
+    for (const s of p.segs) {
+      const A = net.nodes[s.a].pos, B = net.nodes[s.b].pos;
+      const c = lineColor(s);
+      if (Math.hypot(B.x - A.x, B.y - A.y) < 1) {
+        // 縦管: 点（立ち上がり・立ち下がり）
+        sheet.ops.push({ t: 'circle', cx: X(A.x), cy: Y(A.y), r: 0.6, stroke: c, fill: '#ffffff', lw: 0.25 });
+        continue;
+      }
+      if (s.system === 'hotWater') chainLine(sheet, X(A.x), Y(A.y), X(B.x), Y(B.y), { w: 0.4, color: c, dash: 2.4 });
+      else sheet.ops.push({ t: 'line', x1: X(A.x), y1: Y(A.y), x2: X(B.x), y2: Y(B.y), w: 0.4, color: c });
+      placer.blockSeg(X(A.x), Y(A.y), X(B.x), Y(B.y), s.id);
+    }
+    if (first) drawGroundMarks(ctx, doc);
+    // 器具の口（赤い点）とバルブ（記号）
+    for (const n of Object.values(net.nodes)) {
+      if (!p.segs.some((s) => s.a === n.id || s.b === n.id)) continue;
+      const x = X(n.pos.x), y = Y(n.pos.y);
+      const fx = n.fixtureId ? doc.fixtures[n.fixtureId] : undefined;
+      if (n.kind === 'valve') {
+        hasValve = true;
+        drawSymbol(sheet, 'triangle', x, y, 1, colors.newWork);
+        placer.block({ x1: x - 1.3, y1: y - 1.3, x2: x + 1.3, y2: y + 1.3 });
+      } else if (fx && !isHeader(fx.type)) {
+        sheet.ops.push({ t: 'circle', cx: x, cy: y, r: 0.55, stroke: colors.newWork, fill: colors.newWork, lw: 0.2 });
+        placer.block({ x1: x - 0.8, y1: y - 0.8, x2: x + 0.8, y2: y + 0.8 });
+      }
+    }
+    // 管の文字（曲がりは 1 本にまとめる。器具・バルブ・分かれ目で切る）
+    const degree = new Map<string, number>();
+    for (const s of p.own) for (const n of [s.a, s.b]) degree.set(n, (degree.get(n) ?? 0) + 1);
+    const stops = new Set(Object.values(net.nodes).filter((n) => n.fixtureId || n.kind === 'valve').map((n) => n.id));
+    const spec = (s: Segment) => `${drawingMaterial(s.material) || 'HI'}${s.diameter}`;
+    const runs = groupRuns(p.own.map((s) => ({ id: s.id, a: s.a, b: s.b, key: `${s.system}|${s.existing ? 'e' : 'n'}|${spec(s)}`, lengthMm: len3d(s.id) })), degree, stops);
+    const segById = new Map(p.own.map((s) => [s.id, s]));
+    for (const r of runs) {
+      const ss = r.ids.map((id) => segById.get(id)!).filter((s) => planLength(net, s) >= 1);
+      // 縦管だけ・全長 0.3m に満たない管（器具への立ち上がりなど）は立面図に書く
+      if (!ss.length || r.lengthMm < 300) continue;
+      const rep = ss.reduce((a, s) => (planLength(net, s) > planLength(net, a) ? s : a));
+      const m = { x: (X(net.nodes[rep.a].pos.x) + X(net.nodes[rep.b].pos.x)) / 2, y: (Y(net.nodes[rep.a].pos.y) + Y(net.nodes[rep.b].pos.y)) / 2 };
+      const c = lineColor(rep), len = (r.lengthMm / 1000).toFixed(1);
+      const lines: LabelLine[] = isPB(rep.material) ? [{ s: spec(rep), size: 2.3, color: c }, { s: len, size: 2.3, color: c }] : [{ s: `${spec(rep)}×${len}`, size: 2.4, color: c }];
+      // 文字は管の横（管と直角の側）に置く。自分の管の上には載せない
+      const A = net.nodes[rep.a].pos, B = net.nodes[rep.b].pos;
+      const prefer = Math.abs(B.y - A.y) > Math.abs(B.x - A.x) ? [0, 180, -45, 135] : [-90, 90, -45, 135];
+      later.push(() => placer.place([...around(m.x, m.y, lines, { gap: 1.2, prefer }), ...around(m.x, m.y, lines, { gap: 3, leaderAlways: true, leaderColor: GRAY }).map((cd) => ({ ...cd, penalty: cd.penalty + 50 }))]));
+    }
+  }
+  // 凡例（図に出ているものだけ）
+  const hasHot = segs.some((s) => s.system === 'hotWater'), hasWater = segs.some((s) => s.system === 'water'), hasExisting = segs.some((s) => s.existing);
+  const rows: { label: string; draw: (x1: number, x2: number, y: number) => void }[] = [];
+  if (hasWater) rows.push({ label: '給水', draw: (x1, x2, y) => { sheet.ops.push({ t: 'line', x1, y1: y, x2, y2: y, color: colors.newWork, w: 0.5 }); } });
+  if (hasHot) rows.push({ label: '給湯', draw: (x1, x2, y) => chainLine(sheet, x1, y, x2, y, { w: 0.5, color: colors.newWork, dash: 2.4 }) });
+  if (hasExisting) rows.push({ label: '既設', draw: (x1, x2, y) => { sheet.ops.push({ t: 'line', x1, y1: y, x2, y2: y, color: colors.existing, w: 0.5 }); } });
+  if (hasValve) rows.push({ label: 'バルブ（止水栓）', draw: (x1, x2, y) => drawSymbol(sheet, 'triangle', (x1 + x2) / 2, y, 1.2, colors.newWork) });
+  const lx = W - 10 - titleWidth(W) - 50, ly = H - 10 - 4 * rows.length - 10;
+  placer.block({ x1: lx - 1, y1: ly - 4, x2: lx + 42, y2: H - 10 }); // 管の文字を凡例に重ねない
+  sheet.ops.push({ t: 'text', x: lx, y: ly - 1, s: '凡例', size: 2.4 });
+  sheet.ops.push({ t: 'rect', x: lx, y: ly, w: 40, h: 4 * rows.length + 2, lw: 0.3 });
+  rows.forEach((r, i) => {
+    const yy = ly + 3 + 4 * i;
+    r.draw(lx + 2, lx + 18, yy);
+    sheet.ops.push({ t: 'text', x: lx + 20, y: yy + 0.9, s: r.label, size: 2.4 });
+  });
+  sheet.ops.push({ t: 'text', x: lx, y: ly + 4 * rows.length + 5.5, s: '※単位はmm　管長はm', size: 2.4 });
+  // 文字は図形を全部描いてから
+  for (const f of later) f();
+
+  if (placer.collisions > 0) sheet.ops.push({ t: 'text', x: 25, y: H - 14, s: '※ 文字が混み合っています。必要なら手で位置を直してください', size: 2.6, color: WARN });
+  const values: Record<string, string> = { '工事名': meta.siteName, '申請地': meta.siteName, '図面名': '給水装置 平面図', '縮尺': `1/${scale}`, '作成日': dateJa(meta.date), ...(meta.titleValues ?? {}) };
+  drawTitleBlock(sheet, profile.paper.titleBlockFields.map((f) => ({ label: f, value: values[f] ?? '' })));
+  return sheet;
+}

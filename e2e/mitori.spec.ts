@@ -106,7 +106,8 @@ test.describe('見取図（案内図）', () => {
     const box2 = (await svg.boundingBox())!; // 注意の行が出て地図が下がるので取り直す
     await page.mouse.click(box2.x + box2.width * 0.5, box2.y + box2.height * ((40 + 226 * 0.3) / 297)); // まだ古い地図 → 同じ所を指したのだから同じ点
     await page.waitForTimeout(300);
-    expect(Number((await app(page))['mitori.lat'])).toBeCloseTo(first, 6);
+    // 注意の行の高さが端数だと、同じ所でもタップが 1 画素ずれる（スマホの幅で約 2m ＝ 緯度 0.00002）。二重に動けば 0.0026 ずれるので 4 桁で見分けられる
+    expect(Number((await app(page))['mitori.lat'])).toBeCloseTo(first, 4);
   });
 
   test('地図が取れないとき（オフライン）は枠だけの見取図と注意', async ({ page }) => {

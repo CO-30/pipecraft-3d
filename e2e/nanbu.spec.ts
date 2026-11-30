@@ -81,5 +81,11 @@ test.describe('南部水道企業団の給水申請', () => {
     await page.getByTestId('shinsei-kind-plan').click();
     await expect(page.getByTestId('shinsei-preview').locator('svg').first()).toBeVisible();
     await page.screenshot({ path: evidence('haebaru-sewer-01-plan') });
+    // 「給水平面図」タブ（実物の給水平面図の書き方: 管種口径×長さ、凡例に給水・給湯）
+    await page.getByTestId('shinsei-kind-wplan').click();
+    const wplan = page.getByTestId('shinsei-preview').locator('svg').first();
+    await expect(wplan).toContainText('給水平面図');
+    await expect(wplan).toContainText('管長はm');
+    await page.screenshot({ path: evidence('nanbu-02-water-plan') });
   });
 });

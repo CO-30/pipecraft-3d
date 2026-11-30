@@ -9,6 +9,7 @@ import { buildProfile, extractRoute } from '../model/profileDrawing';
 import { drawIsometric, renderIsoSheet, renderIsoSvg } from './isoSheet';
 import { renderProfileSheet, renderProfileSvg } from './profileSheet';
 import { sheetToSvg, type Sheet } from './sheet';
+import { headerHouse } from './testWaterHouse';
 
 const v = (x: number, y: number, z = 0) => ({ x, y, z });
 const meta = { siteName: 'テスト工事', date: new Date(2026, 10, 10) };
@@ -109,5 +110,14 @@ describe('アイソメ図の描画', () => {
     const iso = buildIsometric(waterDoc(), 'water', STANDARD_PROFILE);
     const sheet = renderIsoSheet(iso, STANDARD_PROFILE, { ...meta, title: 't' });
     expect(sheetToSvg(sheet)).toContain('viewBox="0 0 420 297"');
+  });
+});
+
+describe('給湯の線（実物の凡例: 給水＝実線・給湯＝一点鎖線）', () => {
+  test('給湯は給水と同じ色の一点鎖線で描き、青（既設の色）を使わない', () => {
+    const sheet = renderIsoSheet(buildIsometric(headerHouse(), 'water', STANDARD_PROFILE), STANDARD_PROFILE, { siteName: 't', date: new Date(2026, 11, 1), title: '立面図（展開図）' });
+    const lines = sheet.ops.filter((o) => o.t === 'line') as { x1: number; y1: number; x2: number; y2: number; color?: string }[];
+    expect(lines.some((l) => l.color === STANDARD_PROFILE.colors.existing)).toBe(false);
+    expect(lines.filter((l) => l.color === STANDARD_PROFILE.colors.newWork && Math.abs(Math.hypot(l.x2 - l.x1, l.y2 - l.y1) - 0.3) < 0.01).length).toBeGreaterThan(5);
   });
 });

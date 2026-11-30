@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { BUILTIN_PROFILES, STANDARD_PROFILE } from '../model/municipality';
+import { renderWaterPlanSheet } from './waterPlanSheet';
+import { renderDrainPlanSheet } from './drainPlanSheet';
+import type { Doc } from '../model/doc';
+import { addFloor, emptyBuilding } from '../model/building';
+import { addPolyline, emptyNetwork } from '../model/network';
+import { findTextOutside, findTextOverlaps } from './labelLayout';
+import { crowdedWater } from './noOverlap.test';
+import { headerHouse } from './testWaterHouse';
+
+const meta = { siteName: 'テスト工事', date: new Date(2026, 11, 1) };
+const lot = [{ x: -3000, y: -3000 }, { x: 12000, y: -3000 }, { x: 12000, y: 8000 }, { x: -3000, y: 8000 }];
+
+const textsOf = (doc: Doc, p = STANDARD_PROFILE) => renderWaterPlanSheet(doc, p, meta)!.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
+
+describe('給水平面図（実物の書き方: 南部水道企業団で受理された給水平面図）', () => {
+  it('給水・給湯の配管が無ければ作らない', () => {
+    const doc: Doc = { building: addFloor(emptyBuilding(), { height: 3000 }).b, network: emptyNetwork(), fixtures: {}, site: { designGL: 0 } };
+    expect(renderWaterPlanSheet(doc, STANDARD_PROFILE, meta)).toBeUndefined();
+  });
+
+  it('管に「HI20×長さ」、PB は「PB13」「長さ」の 2 段。ヘッダーは出口の数（給水ヘッダー3P）と量水器の口径を箱に書く', () => {
+    const ts = textsOf(headerHouse());
+    expect(ts.some((s) => /^HI20×\d+\.\d$/.test(s))).toBe(true);
+    expect(ts).toContain('PB13');
+    expect(ts).toContain('給水ヘッダー3P');
+    expect(ts).toContain('給湯ヘッダー1P');
+    expect(ts.some((s) => /^量水器\d+mm$/.test(s))).toBe(true);
+    expect(ts).toContain('給水平面図');
+  });
+
+  it('給湯は一点鎖線（白黒でも給水と見分けられる）。凡例に給水・給湯と「※単位はmm 管長はm」', () => {
+    const doc = headerHouse();
+    const sheet = renderWaterPlanSheet(doc, STANDARD_PROFILE, meta)!;
+    const red = STANDARD_PROFILE.colors.newWork;
+    const lines = sheet.ops.filter((o) => o.t === 'line' && o.color === red) as { x1: number; y1: number; x2: number; y2: number }[];
+    // 一点鎖線は 0.3mm の点を並べる
+    expect(lines.filter((l) => Math.abs(Math.hypot(l.x2 - l.x1, l.y2 - l.y1) - 0.3) < 0.01).length).toBeGreaterThan(5);
+    const ts = sheet.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
+    expect(ts).toEqual(expect.arrayContaining(['凡例', '給水', '給湯']));
+    expect(ts.some((s) => s.includes('管長はm'))).toBe(true);
+  });
+
+  it('敷地境界・道路・GL を排水平面図と同じ書き方で描く', () => {
+    const doc = headerHouse();
+    const d: Doc = { ...doc, site: { ...doc.site, boundary: lot, roads: [{ edge: 0, width: 5000, name: '町道292号' }] } };
+    const ts = textsOf(d);
+    expect(ts).toContain('道路境界線 15.000');
+    expect(ts).toContain('道路幅員 5,000');
+    expect(ts).toContain('町道292号');
+    expect(ts).toContain('道路中心線');
+    expect(ts).toContain('GL±0');
+    expect(ts).toContain('GL−900');
+    expect(textsOf(doc).some((s) => /境界線/.test(s))).toBe(false);
+  });
+
+  it('全自治体で文字が重ならず、用紙からはみ出さない', () => {
+    for (const profile of BUILTIN_PROFILES) {
+      for (const base of [headerHouse(), crowdedWater().doc]) {
+        for (const doc of [base, { ...base, site: { ...base.site, boundary: lot, roads: [{ edge: 0, width: 5000, name: '町道292号' }] } }]) {
+          const sheet = renderWaterPlanSheet(doc, profile, meta)!;
+          expect(findTextOverlaps(sheet), profile.name).toEqual([]);
+          expect(findTextOutside(sheet).filter((s) => !s.startsWith('本図は')), profile.name).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it('排水平面図の敷地の描き方は変わらない（共通化の確認）', () => {
+    const doc = headerHouse();
+    expect(renderDrainPlanSheet(doc, STANDARD_PROFILE, meta)).toBeUndefined();
+  });
+
+  it('階をまたぐ縦管の長さは 1 回だけ数える（下の階の管にだけ足す）。上の階には点だけ描く', () => {
+    let b = addFloor(emptyBuilding(), { height: 3000 }).b;
+    b = addFloor(b, { height: 2800 }).b;
+    const z2 = b.floors[1].elevation + 500;
+    // 1 階を 2m → 2 階まで立ち上げ → 2 階を 2m
+    const pts = [{ x: 0, y: 0, z: 200 }, { x: 2000, y: 0, z: 200 }, { x: 2000, y: 0, z: z2 }, { x: 4000, y: 0, z: z2 }];
+    const doc: Doc = { building: b, network: addPolyline(emptyNetwork(), pts, { system: 'water', diameter: 20, material: 'HI' }).net, fixtures: {}, site: { designGL: 0 } };
+    const ts = renderWaterPlanSheet(doc, STANDARD_PROFILE, meta)!.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s).filter((s) => s.startsWith('HI20×'));
+    const rise = (z2 - 200) / 1000;
+    expect(ts.sort()).toEqual([`HI20×${(2 + rise).toFixed(1)}`, 'HI20×2.0'].sort());
+  });
+
+  it('階が無い工事でも、地中の管を落とさない', () => {
+    const doc: Doc = { building: emptyBuilding(), network: addPolyline(emptyNetwork(), [{ x: 0, y: 0, z: -600 }, { x: 5000, y: 0, z: -600 }], { system: 'water', diameter: 20, material: 'HI' }).net, fixtures: {}, site: { designGL: 0 } };
+    expect(textsOf(doc)).toContain('HI20×5.0');
+  });
+});
