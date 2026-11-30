@@ -15,7 +15,8 @@ import { isoOf } from '../road/draw';
 const fontBytes = () => fetch(`${import.meta.env.BASE_URL}fonts/NotoSansJP-JIS.ttf`).then((r) => { if (!r.ok) throw new Error('フォントを読み込めません'); return r.arrayBuffer(); });
 const tid = (f: FormField) => `road-${f.id.slice(5)}`;
 
-export function RoadPermitPanel({ contractor, siteName, date }: { contractor: Contractor; siteName: string; date: Date }) {
+/** locked: 確認申請書の読み込み中など、書類を出してはいけないとき（読み込んだ道路の値が入らない書類になるため） */
+export function RoadPermitPanel({ contractor, siteName, date, locked = false }: { contractor: Contractor; siteName: string; date: Date; locked?: boolean }) {
   const doc = useStore((s) => s.doc);
   const meta = useStore((s) => s.meta);
   const updateSite = useStore((s) => s.updateSite);
@@ -96,7 +97,7 @@ export function RoadPermitPanel({ contractor, siteName, date }: { contractor: Co
           <p className="muted small">日数の目安は一般的な例です（申請から許可まで 1〜3 週間かかることが多い）。窓口で確かめてください</p>
           {warnings.length > 0 && <ul className="small warn road-warnings" data-testid="road-warnings">{warnings.map((w) => <li key={w}>⚠ {w}</li>)}</ul>}
           <div className="shinsei-forms-actions">
-            <button className="primary" data-testid="road-pdf" disabled={busy || !canMake} onClick={make}>{busy ? '作成中…' : '道路の申請書類一式 (PDF)'}</button>
+            <button className="primary" data-testid="road-pdf" disabled={busy || locked || !canMake} onClick={make}>{busy ? '作成中…' : '道路の申請書類一式 (PDF)'}</button>
             <span className="muted small">{values['road.roadKind'] === '私道' ? '道路使用許可申請書・位置図・平面図・横断図・交通規制図・工程表・占用内訳調書（私道なので占用許可と届は入れません）' : '占用許可申請書・道路使用許可申請書・位置図・平面図・横断図・交通規制図・工程表・占用内訳調書・着手届・完了届'}</span>
           </div>
           {err && <p className="est-provisional" role="alert">{err}</p>}

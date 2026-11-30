@@ -8,11 +8,17 @@ import { applyKakunin, parseKakunin, roadFromKakunin } from '../forms/kakunin';
 import type { FormSet } from '../forms/types';
 import { ROAD_FIELDS } from '../road/fields';
 
-export function KakuninImport({ set, onMessage }: { set?: FormSet; onMessage: (msg: string, error?: boolean) => void }) {
+/**
+ * disabled: ほかの書類を作成中など、読み込みを始めてはいけないとき。
+ * onBusy: 読み込みの始まり・終わり（読み込み中はほかの保存・出力を止めてもらう。遅れて終わった知らせが新しい知らせを上書きしない・読み込んだ値の無い書類を出さないため）
+ */
+export function KakuninImport({ set, onMessage, disabled = false, onBusy }: { set?: FormSet; onMessage: (msg: string, error?: boolean) => void; disabled?: boolean; onBusy?: (busy: boolean) => void }) {
   const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusyState] = useState(false);
+  const setBusy = (b: boolean) => { setBusyState(b); onBusy?.(b); };
   const run = async (files: FileList | null) => {
     if (!files?.length) return;
+    if (disabled) { if (input.current) input.current.value = ''; return; }
     setBusy(true);
     try {
       const { pdfTextLines } = await import('../import/pdfText');
@@ -38,7 +44,7 @@ export function KakuninImport({ set, onMessage }: { set?: FormSet; onMessage: (m
   };
   return (
     <>
-      <button data-testid="forms-kakunin" disabled={busy} title="建築確認の書類（確認申請書・確認済証の PDF）から、建築主・設置場所・確認番号・面積・階数・構造・道路の幅員などを空欄に入れます" onClick={() => input.current?.click()}>{busy ? '読み込み中…' : '📄 確認申請書から入れる'}</button>
+      <button data-testid="forms-kakunin" disabled={busy || disabled} title="建築確認の書類（確認申請書・確認済証の PDF）から、建築主・設置場所・確認番号・面積・階数・構造・道路の幅員などを空欄に入れます" onClick={() => input.current?.click()}>{busy ? '読み込み中…' : '📄 確認申請書から入れる'}</button>
       <input ref={input} data-testid="forms-kakunin-file" type="file" accept="application/pdf,.pdf" multiple hidden onChange={(e) => void run(e.target.files)} />
     </>
   );
