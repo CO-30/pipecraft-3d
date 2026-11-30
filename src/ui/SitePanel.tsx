@@ -1,21 +1,36 @@
 /** 「建物 ▸ 敷地」の設定: 敷地境界を作る・点を消す・辺を道路にする・幅員と道路名を入れる */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../state/store';
 import { edgeLength, siteArea } from '../model/site';
-import { OptNumField } from './Panels';
 
 const m3 = (mm: number) => (mm / 1000).toFixed(3);
 
-function RoadName({ edge, name }: { edge: number; name?: string }) {
-  const [v, setV] = useState(name ?? '');
-  useEffect(() => setV(name ?? ''), [name]);
-  const commit = () => { const t = v.trim(); if (t !== (name ?? '')) useStore.getState().setSiteRoad(edge, { name: t || undefined }); };
-  return (
-    <label className="field inline">道路名
-      <input data-testid="site-road-name" value={v} placeholder="例: 町道292号" onChange={(e) => setV(e.target.value)} onBlur={commit}
-        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
-    </label>
+/**
+ * 道路の辺の入力欄（道路名・幅員）。辺ごとに作り直し（key）、欄が消えるとき（図面の別の辺をタップした等。blur が起きない）にも
+ * 打ちかけの値をその辺に保存する
+ */
+function EdgeField({ edge, value, label, testId, placeholder, numeric, unit }: { edge: number; value: string; label: string; testId: string; placeholder: string; numeric?: boolean; unit?: string }) {
+  const [v, setV] = useState(value);
+  const typed = useRef(value), saved = useRef(value);
+  useEffect(() => { setV(value); typed.current = value; saved.current = value; }, [value]);
+  const commit = (text: string) => {
+    const t = text.trim();
+    if (t === saved.current.trim()) return;
+    if (numeric) {
+      const n = Number(t);
+      if (t !== '' && !(Number.isFinite(n) && n > 0 && n <= 60000)) { setV(saved.current); typed.current = saved.current; return; }
+      useStore.getState().setSiteRoad(edge, { width: t === '' ? undefined : Math.round(n) });
+    } else useStore.getState().setSiteRoad(edge, { name: t || undefined });
+    saved.current = t;
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (useStore.getState().doc.site?.roads?.some((r) => r.edge === edge)) commit(typed.current); }, []);
+  const input = (
+    <input data-testid={testId} value={v} placeholder={placeholder} {...(numeric ? { type: 'number', inputMode: 'decimal' as const } : {})}
+      onChange={(e) => { setV(e.target.value); typed.current = e.target.value; }} onBlur={() => commit(v)}
+      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
   );
+  return <label className="field inline">{label}{unit ? <span className="unit-input">{input}<span>{unit}</span></span> : input}</label>;
 }
 
 export function SitePanel() {
@@ -57,8 +72,12 @@ export function SitePanel() {
           <label className="field inline"><input type="checkbox" data-testid="site-edge-road" checked={!!road} onChange={(e) => st.setSiteRoad(ei, e.target.checked ? {} : null)} /> 道路に面する（道路境界線）</label>
           {road && (
             <>
-              <OptNumField label="道路幅員" value={road.width} positive max={60000} testId="site-road-width" placeholder="例: 5000" onCommit={(v) => st.setSiteRoad(ei, { width: v === undefined ? undefined : Math.round(v) })} />
-              <RoadName edge={ei} name={road.name} />
+              <EdgeField key={'w' + ei} edge={ei} value={road.width ? String(road.width) : ''} label="道路幅員" unit="mm" numeric testId="site-road-width" placeholder="例: 5000" />
+              {!road.width && road.widthGuess && (
+                <p className="small" data-testid="site-width-guess">図面の線の間隔からは約 {road.widthGuess.toLocaleString('en-US')}mm（目安）。図面の数字と合っていれば
+                  <button data-testid="site-width-guess-use" onClick={() => st.setSiteRoad(ei, { width: road.widthGuess })}>この値を使う</button></p>
+              )}
+              <EdgeField key={'n' + ei} edge={ei} value={road.name ?? ''} label="道路名" testId="site-road-name" placeholder="例: 町道292号" />
             </>
           )}
           <button data-testid="site-edge-split" onClick={() => st.insertSiteVertex(ei)}>この辺の真ん中に点を足す</button>

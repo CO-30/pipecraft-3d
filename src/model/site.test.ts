@@ -63,6 +63,8 @@ describe('敷地境界の編集（純関数）', () => {
     const c = setRoad(b, 0, { width: undefined });
     expect(c.roads).toEqual([{ edge: 0, name: '市道' }]);
     expect(setRoad(b, 0, null).roads).toEqual([]);
+    // 道路を手で直したら、読み込み直しで上書きしない印（hand）
+    expect(setRoad(base(), 1, { width: 4000 }).boundaryFrom).toBe('hand');
   });
 
   it('roadLines: 道路は敷地の外向きに。中心線は幅員の半分、向こう側は幅員の所。幅員が無ければ中心線・向こう側は無い', () => {

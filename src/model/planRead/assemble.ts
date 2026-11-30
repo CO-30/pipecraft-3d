@@ -472,18 +472,20 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
   // 配置図から読めなければ、敷地の描かれた 1 階平面図（「隣地境界線」などの文字がある）から敷地境界・道路を読む
   if (!site?.boundary && first.page.texts.some((x) => /境界/.test(x.s.normalize('NFKC')))) {
     const bd = boundaryFrom(first.page, firstT);
-    if (bd) site = { ...(site ?? { items: [], levels: [] }), boundary: bd };
+    // 平面図は寸法の枠・通り芯などの線が多いので、境界の文字の付いた辺が 2 辺以上あるときだけ使う
+    if (bd && bd.labeledEdges >= 2) site = { ...(site ?? { items: [], levels: [] }), boundary: bd };
   }
   if (site?.boundary) {
     const bd = site.boundary;
     const a = Math.round(Math.abs(bd.pts.reduce((s, p, i) => { const q = bd.pts[(i + 1) % bd.pts.length]; return s + p.x * q.y - q.x * p.y; }, 0) / 2) / 1e4) / 100;
     const rw = (w?: number) => (w ? `幅員 ${(w / 1000).toFixed(2)}m` : '幅員は不明');
     found.push(`敷地境界 ${bd.pts.length} 辺（約 ${a}㎡）${bd.roads.length ? `・道路に面する辺 ${bd.roads.length}（${bd.roads.map((x) => [rw(x.width), x.name].filter(Boolean).join('・')).join('／')}）` : ''}`);
-    ask('敷地境界・道路は図面の線から読みました。図面と合っているか確かめてください（「建物 ▸ 敷地」で点を動かす・道路の辺や幅員を直せます）', 'info');
+    if (bd.byText) ask('敷地境界・道路は図面の線から読みました。図面と合っているか確かめてください（「建物 ▸ 敷地」で点を動かす・道路の辺や幅員を直せます）', 'info');
+    else ask('配置図に「隣地境界線」などの文字が無いので、敷地境界は家を囲む線から読みました。図面の敷地境界と合っているか必ず確かめてください（「建物 ▸ 敷地」で直せます）');
     if (bd.areaRead && Math.abs(a - bd.areaRead) / bd.areaRead > 0.05) ask(`図面の敷地面積（${bd.areaRead}㎡）と、読んだ敷地境界の面積（約 ${a}㎡）が合いません。境界の点を確かめてください`, 'low');
     if (!bd.roads.length) ask('道路に面する辺が分かりませんでした。「建物 ▸ 敷地」で道路の辺を選んでください', 'low');
-    else if (bd.roads.some((x) => !x.width)) ask('道路の幅員が読めませんでした。「建物 ▸ 敷地」で道路の辺を選んで幅員を入れてください', 'low');
-    if (bd.widthFromLines) ask('道路の幅員は図面の線の間隔から測りました。図面の数字と合っているか確かめてください');
+    else if (bd.roads.some((x) => !x.width && !x.widthGuess)) ask('道路の幅員が読めませんでした。「建物 ▸ 敷地」で道路の辺を選んで幅員を入れてください', 'low');
+    if (bd.widthFromLines) ask(`道路の幅員の数字が読めなかったので、図面の線の間隔から目安（${bd.roads.filter((x) => x.widthGuess).map((x) => `${(x.widthGuess! / 1000).toFixed(2)}m`).join('・')}）だけ測りました。図面には書いていません。「建物 ▸ 敷地」で道路の辺を選んで確かめてください`);
   }
   if (!reads.some((r) => r.kind === 'foundation')) ask('基礎伏図が無いので、基礎は入っていません', 'low');
   if (!hasElevation) ask(`立面図が無いので、高さは標準値です（${b.floors.map((_, i) => `${i + 1}階`).join('・')}${b.floors.length > 1 ? 'とも' : ''} ${mm(DEFAULT_FLOOR_HEIGHT)}mm。「階の設定」で直せます）`);

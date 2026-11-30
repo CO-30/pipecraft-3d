@@ -22,8 +22,10 @@ export type BoundaryRead = {
   areaRead?: number;
   /** 境界の文字（隣地境界線など）の付いた線で読んだ */
   byText: boolean;
-  /** 幅員を文字でなく線の間隔から測った道路がある */
+  /** 幅員を文字でなく線の間隔から測った（目安。幅員には入れない）道路がある */
   widthFromLines?: boolean;
+  /** 境界の文字（隣地境界線・道路境界線など）の付いた辺の数 */
+  labeledEdges: number;
 };
 
 type Line = { th: number; c: number; s0: number; s1: number; ink: number; labeled?: boolean; road?: boolean };
@@ -47,14 +49,23 @@ export function mergeLines(segs: WSeg[]): Line[] {
     if (th >= Math.PI - 1e-3) th -= Math.PI;
     ps.push({ th, a: { x: g.x1, y: g.y1 }, b: { x: g.x2, y: g.y2 }, len });
   }
-  ps.sort((p, q) => p.th - q.th);
+  // 向きのまとめ: 長い線から順に、その向き ±ANG_TOL の線だけを集める（隣どうしをつなぐと、円弧・文字の線で
+  // いろいろな向きが 1 つにつながってしまうので、連鎖はしない）。π と 0 の境目もまたぐ
+  const byTh = ps.map((p, i) => ({ th: p.th, i })).sort((a, b) => a.th - b.th);
+  const lower = (v: number) => { let lo = 0, hi = byTh.length; while (lo < hi) { const m = (lo + hi) >> 1; if (byTh[m].th < v) lo = m + 1; else hi = m; } return lo; };
+  const used = new Uint8Array(ps.length);
+  const groups: { th: number; items: P[] }[] = [];
+  for (const seed of ps.map((_, i) => i).sort((a, b) => ps[b].len - ps[a].len)) {
+    if (used[seed]) continue;
+    const th0 = ps[seed].th, items: P[] = [];
+    const take = (lo: number, hi: number) => { for (let k = lower(lo); k < byTh.length && byTh[k].th <= hi; k++) { const i = byTh[k].i; if (!used[i]) { used[i] = 1; items.push(ps[i]); } } };
+    take(th0 - ANG_TOL, th0 + ANG_TOL);
+    if (th0 - ANG_TOL < 0) take(th0 - ANG_TOL + Math.PI, Math.PI);
+    if (th0 + ANG_TOL >= Math.PI) take(-1, th0 + ANG_TOL - Math.PI);
+    groups.push({ th: th0, items });
+  }
   const out: Line[] = [];
-  for (let i = 0; i < ps.length;) {
-    let j = i + 1;
-    while (j < ps.length && ps[j].th - ps[j - 1].th <= ANG_TOL) j++;
-    const grp = ps.slice(i, j);
-    i = j;
-    const th = grp.reduce((t, p) => t + p.th * p.len, 0) / grp.reduce((t, p) => t + p.len, 0);
+  for (const { th, items: grp } of groups) {
     const d = u(th);
     const items = grp.map((p) => {
       const sa = p.a.x * d.x + p.a.y * d.y, sb = p.b.x * d.x + p.b.y * d.y;
@@ -217,7 +228,7 @@ export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2
   }
   const P = pts.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
   const area = Math.abs(P.reduce((t, a, i) => { const b = P[(i + 1) % P.length]; return t + a.x * b.y - b.x * a.y; }, 0) / 2);
-  if (!isSimplePolygon(P) || area > 2e10 || area < (hb.x1 - hb.x0) * (hb.y1 - hb.y0)) return null;
+  if (!isSimplePolygon(P) || area > 5e9 || area < (hb.x1 - hb.x0) * (hb.y1 - hb.y0)) return null;
   if (!houseWalls.every((w) => pointInRing(w.a, P) && pointInRing(w.b, P))) return null;
 
   // 道路
@@ -235,12 +246,16 @@ export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2
   }
   const ccw = P.reduce((t, a, i) => { const b = P[(i + 1) % P.length]; return t + a.x * b.y - b.x * a.y; }, 0) > 0;
   let fromLines = false;
+  const nearestEdge = (t: Vec2) => { let bk = -1, bd = Infinity; for (let k = 0; k < P.length; k++) { const [a, b] = edge(k); const d = distSeg(t, a, b); if (d < bd) { bd = d; bk = k; } } return bk; };
   const roads: SiteRoad[] = roadEdges.map((k) => {
     const [a, b] = edge(k);
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     const near = (t: WText) => distSeg(t, a, b);
-    const wt = texts.map((t) => ({ t, w: parseWidth(t.s) })).filter((x) => x.w && near(x.t) <= 20000).sort((p, q) => near(p.t) - near(q.t))[0];
-    let width = wt?.w;
+    // 幅員・道路名の文字は、敷地の外で いちばん近い辺がこの道路の辺のものだけ（角地で別の道路のものを使わない）
+    const mine = (t: WText) => !pointInRing(t, P) && nearestEdge(t) === k && near(t) <= 20000;
+    const wt = texts.map((t) => ({ t, w: parseWidth(t.s) })).filter((x) => x.w && mine(x.t)).sort((p, q) => near(p.t) - near(q.t))[0];
+    const width = wt?.w;
+    let widthGuess: number | undefined;
     if (!width) {
       // 道路の向こう側の平行な線（辺の長さの 3 割以上重なる）
       const L = Math.hypot(b.x - a.x, b.y - a.y), ex = (b.x - a.x) / L, ey = (b.y - a.y) / L;
@@ -258,15 +273,15 @@ export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2
       if (ds.length) {
         const twice = ds.find((d) => Math.abs(d.dist - 2 * ds[0].dist) <= 0.1 * d.dist);
         // 中心線（一点鎖線）とその 2 倍の所の線 → 2 倍の所。1 本だけなら、実線は向こう側、鎖線は中心線とみる
-        width = twice ? twice.dist : ds[0].solid ? ds[0].dist : 2 * ds[0].dist;
-        width = Math.round(width / 10) * 10;
+        const w = twice ? twice.dist : ds[0].solid ? ds[0].dist : 2 * ds[0].dist;
+        widthGuess = Math.round(w / 10) * 10;
         fromLines = true;
       }
     }
-    const nm = texts.map((t) => ({ t, m: ROAD_NAME.exec(norm(t.s)) })).filter((x) => x.m && near(x.t) <= 20000).sort((p, q) => near(p.t) - near(q.t))[0];
-    return { edge: k, ...(width ? { width } : {}), ...(nm ? { name: nm.m![0] } : {}) };
+    const nm = texts.map((t) => ({ t, m: ROAD_NAME.exec(norm(t.s)) })).filter((x) => x.m && mine(x.t)).sort((p, q) => near(p.t) - near(q.t))[0];
+    return { edge: k, ...(width ? { width } : {}), ...(widthGuess ? { widthGuess } : {}), ...(nm ? { name: nm.m![0] } : {}) };
   });
   const am = texts.map((t) => /敷地面積[:：]?([\d,]+(?:\.\d+)?)(?:m2|m²)/.exec(norm(t.s))).find(Boolean);
   const areaRead = am ? Number(am[1].replace(/,/g, '')) : undefined;
-  return { pts: P, roads, ...(areaRead && areaRead > 0 ? { areaRead } : {}), byText: edgeLine.some((l) => l.labeled), ...(fromLines ? { widthFromLines: true } : {}) };
+  return { pts: P, roads, ...(areaRead && areaRead > 0 ? { areaRead } : {}), byText: edgeLine.some((l) => l.labeled), labeledEdges: edgeLine.filter((l) => l.labeled).length, ...(fromLines ? { widthFromLines: true } : {}) };
 }

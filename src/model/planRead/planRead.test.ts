@@ -343,6 +343,14 @@ describe('配置図（assemble）', () => {
     expect(bd.roads[0].width).toBe(5000);
     expect(r.report.found.join()).toContain('道路に面する辺 1（幅員 5.00m）');
   });
+  it('1 階平面図に「境界」の字が 1 か所あるだけ（注記）なら、寸法の枠などを敷地境界にしない', () => {
+    const plan = planSheet();
+    const k = PT_TO_MM * 100, X = (x: number) => 200 + x / k, Y = (y: number) => 600 - y / k;
+    for (const [x1, y1, x2, y2] of [[-4000, -2500, W + 1500, -2500], [W + 1500, -2500, W + 1500, D + 2500], [W + 1500, D + 2500, -4000, D + 2500], [-4000, D + 2500, -4000, -2500]]) plan.segs.push({ x1: X(x1), y1: Y(y1), x2: X(x2), y2: Y(y2), w: THIN });
+    plan.texts.push({ s: '隣地境界線から1m以上離す', x: X(2000), y: Y(-2700), h: 8 });
+    const r = buildFromSheets([{ name: '1階平面図', page: plan }]);
+    expect(r.site?.boundary).toBeUndefined();
+  });
   it('前面道路の向きと幅員を知らせ、道路の位置を図面座標で返す（建物と道路の関係が分かるように）', () => {
     const site = siteSheet();
     const k = PT_TO_MM * 100;

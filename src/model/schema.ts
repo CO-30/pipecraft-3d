@@ -172,7 +172,7 @@ export const siteSchema = z.object({
   application: z.record(z.string(), z.string()).optional(),
   /** 敷地境界・道路（2026-11-30 追加。省略可） */
   boundary: z.array(z.object({ x: z.number().finite(), y: z.number().finite() })).optional(),
-  roads: z.array(z.object({ edge: z.number().int().min(0), width: z.number().finite().positive().optional(), name: z.string().optional() })).optional(),
+  roads: z.array(z.object({ edge: z.number().int().min(0), width: z.number().finite().positive().optional(), name: z.string().optional(), widthGuess: z.number().finite().positive().optional() })).optional(),
   boundaryFrom: z.enum(['drawing', 'hand']).optional(),
   siteAreaRead: z.number().finite().positive().optional(),
 });

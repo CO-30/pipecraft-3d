@@ -168,19 +168,24 @@ export function PlanView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [underlays]);
 
-  // 「敷地」の道具のとき、敷地境界（道路の向こう側まで）が画面の端にかかる・はみ出すなら、建物と敷地の全体が余白つきで見えるように合わせる
-  // （スマホで角のつまみを指で押せるように。点をドラッグしている間は動かさない）
+  // 「敷地」の道具に切り替えたとき・敷地境界ができたときだけ、敷地境界（道路の向こう側まで）が画面の端にかかる・はみ出すなら
+  // 建物と敷地の全体が余白つきで見えるように合わせる（スマホで角のつまみを指で押せるように）。編集のたびには動かさない
   const siteBnd = levelSite?.boundary, siteRoads = levelSite?.roads;
-  const dragging = useStore((s) => !!s.dragBase);
+  const hasSite = !!siteBnd && siteBnd.length >= 3;
+  const siteFitKey = useRef('');
   useEffect(() => {
-    if (tool !== 'site' || !siteBnd || siteBnd.length < 3 || !view || dragging || !(size.w > 0 && size.h > 0)) return;
-    const ps = [...siteBnd, ...(siteRoads ?? []).flatMap((r) => roadLines(siteBnd, r)?.far ?? []), ...Object.values(useStore.getState().doc.building.corners)];
+    if (!view || !(size.w > 0 && size.h > 0)) return;
+    const key = `${tool === 'site'}|${hasSite}`;
+    const prev = siteFitKey.current;
+    siteFitKey.current = key;
+    if (prev === key || tool !== 'site' || !hasSite) return;
+    const ps = [...siteBnd!, ...(siteRoads ?? []).flatMap((r) => roadLines(siteBnd!, r)?.far ?? []), ...Object.values(useStore.getState().doc.building.corners)];
     const b = { x0: Math.min(...ps.map((c) => c.x)), y0: Math.min(...ps.map((c) => c.y)), x1: Math.max(...ps.map((c) => c.x)), y1: Math.max(...ps.map((c) => c.y)) };
     const sx = (x: number) => x * view.scale + view.ox, sy = (y: number) => -y * view.scale + view.oy, m = 24;
     if (sx(b.x0) >= m && sx(b.x1) <= size.w - m && sy(b.y1) >= m && sy(b.y0) <= size.h - m) return;
     setView(fitView(size.w, size.h, b));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [siteBnd, siteRoads, tool, dragging, size.w, size.h]);
+  }, [tool, hasSite, !!view, size.w, size.h]);
 
   const vw = view ?? { scale: 0.08, ox: 40, oy: 400 };
   // 選んだ点・区間が（下のパネルが伸びるなどで）画面の外に出たら、見える位置まで表示を寄せる

@@ -63,6 +63,13 @@ test('敷地境界を四角で作り、道路の辺・幅員・道路名を入�
   await expect(page.locator('[data-site-vertex]')).toHaveCount(4);
   await expect(page.locator('[data-road-edge="1"]')).toHaveCount(1);
 
+  // 道路名を打ちかけのまま（Enter を押さずに）別の辺をタップしても、打った辺に入る
+  await tap(page, await planToScreen(page, mid(p0, 0).x, mid(p0, 0).y), touch);
+  await page.getByTestId('site-road-name').fill('県道5号');
+  await tap(page, await planToScreen(page, mid(p0, 2).x, mid(p0, 2).y), touch);
+  await expect(page.getByTestId('sel-bar')).toContainText('敷地境界の辺 3');
+  await expect.poll(async () => (await site(page)).roads).toEqual([{ edge: 0, width: 5000, name: '県道5号' }]);
+
   // 消して、指で 1 周なぞって描き直す
   await page.getByTestId('site-clear').click();
   await expect(page.locator('[data-site-vertex]')).toHaveCount(0);

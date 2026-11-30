@@ -83,11 +83,12 @@ export function removeVertex(site: SiteSettings, i: number): SiteSettings | stri
 /** 辺 edge を道路にする・幅員や名前を直す（patch の undefined はその項目を消す）。null で道路でなくする */
 export function setRoad(site: SiteSettings, edge: number, patch: Partial<Omit<SiteRoad, 'edge'>> | null): SiteSettings {
   const roads = site.roads ?? [];
-  if (patch === null) return { ...site, roads: roads.filter((r) => r.edge !== edge) };
+  // 道路を手で直したら hand（図面を読み込み直しても上書きしない）
+  if (patch === null) return { ...site, roads: roads.filter((r) => r.edge !== edge), boundaryFrom: 'hand' };
   const cur = roads.find((r) => r.edge === edge) ?? { edge };
   const merged: SiteRoad = { ...cur, ...patch, edge };
   for (const k of Object.keys(merged) as (keyof SiteRoad)[]) if (merged[k] === undefined) delete merged[k];
-  return { ...site, roads: roads.some((r) => r.edge === edge) ? roads.map((r) => (r.edge === edge ? merged : r)) : [...roads, merged].sort((p, q) => p.edge - q.edge) };
+  return { ...site, roads: roads.some((r) => r.edge === edge) ? roads.map((r) => (r.edge === edge ? merged : r)) : [...roads, merged].sort((p, q) => p.edge - q.edge), boundaryFrom: 'hand' };
 }
 
 /** 道路の線: 境界の辺・外向きの向き・中心線（幅員の半分）・向こう側の線（幅員）。幅員が無ければ中心線・向こう側は無い */

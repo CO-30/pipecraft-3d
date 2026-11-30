@@ -12,7 +12,8 @@ export function applySite(doc: Doc, floorId: string, site: SiteResult): { doc: D
   // 敷地境界・道路（手で描いた・直した境界は上書きしない）
   const bd = site.boundary;
   if (bd && cur.site?.boundaryFrom !== 'hand') {
-    cur = { ...cur, site: { ...cur.site, boundary: bd.pts.map((p) => ({ x: p.x, y: p.y })), roads: bd.roads.map((r) => ({ ...r })), boundaryFrom: 'drawing', ...(bd.areaRead ? { siteAreaRead: bd.areaRead } : {}) } };
+    const { siteAreaRead: _old, ...rest } = cur.site ?? {};
+    cur = { ...cur, site: { ...rest, boundary: bd.pts.map((p) => ({ x: p.x, y: p.y })), roads: bd.roads.map((r) => ({ ...r })), boundaryFrom: 'drawing', ...(bd.areaRead ? { siteAreaRead: bd.areaRead } : {}) } };
   }
   let placed = 0;
   const ids: string[] = [];

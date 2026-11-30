@@ -17,8 +17,9 @@ export type SiteSettings = { designGL?: number; municipalityProfileId?: string; 
   /** 境界をどうやって入れたか（drawing: 図面から読んだまま、hand: 手で描いた・直した） */ boundaryFrom?: 'drawing' | 'hand';
   /** 図面に書かれた敷地面積（㎡。読めたときだけ。手で直した境界と比べる） */ siteAreaRead?: number };
 
-/** 道路に面する境界の辺。edge: 境界の辺の番号、width: 幅員(mm)、name: 道路名（町道292号 など） */
-export type SiteRoad = { edge: number; width?: number; name?: string };
+/** 道路に面する境界の辺。edge: 境界の辺の番号、width: 幅員(mm)、name: 道路名（町道292号 など）、
+ * widthGuess: 図面の線の間隔から測った幅員の目安(mm。確かめるまで図面には書かない） */
+export type SiteRoad = { edge: number; width?: number; name?: string; widthGuess?: number };
 
 /** estimate: 積算設定（単価・余長・税など）。古いテスト等で省略時は既定値として扱う */
 export type Doc = { building: Building; network: Network; fixtures: Record<string, Fixture>; estimate?: EstimateSettings; underlays?: Record<string, Underlay>; elevations?: Record<string, Elevation>; site?: SiteSettings; /** 図面・3D のメモ（省略可） */ notes?: Record<string, Note> };

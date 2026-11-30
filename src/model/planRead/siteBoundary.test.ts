@@ -92,12 +92,14 @@ describe('配置図から敷地境界・道路を読む（readBoundary）', () =
     expect(near(r.pts, lot)).toBe(true);
   });
 
-  it('幅員の文字が無いとき: 「前面道路」の側の辺を道路にし、道路の向こう側の平行な線（中心線の 2 倍の所）から幅員を測る', () => {
+  it('幅員の文字が無いとき: 「前面道路」の側の辺を道路にし、道路の向こう側の平行な線（中心線の 2 倍の所）から幅員の目安を測る', () => {
     const lot = [[-3000, -2000], [HW + 3000, -2000], [HW + 3000, HD + 2000], [-3000, HD + 2000]];
     const segs = [...houseClutter(), ...ring(lot), ...chain(-9000, HD + 2000 + 2500, HW + 9000, HD + 2000 + 2500), seg(-9000, HD + 2000 + 5000, HW + 9000, HD + 2000 + 5000)];
     const r = readBoundary(segs, [{ x: 4000, y: HD + 3500, s: '前面道路' }], houseWalls)!;
     expect(r.roads).toHaveLength(1);
-    expect(r.roads[0].width).toBe(5000);
+    // 線の間隔からは目安だけ（確定の幅員にはしない）
+    expect(r.roads[0].width).toBeUndefined();
+    expect(r.roads[0].widthGuess).toBe(5000);
     expect(r.widthFromLines).toBe(true);
   });
 
@@ -111,5 +113,46 @@ describe('配置図から敷地境界・道路を読む（readBoundary）', () =
   it('境界の線が無ければ null（家・軒の線だけで多角形を作らない）', () => {
     expect(readBoundary(houseClutter(), [], houseWalls)).toBeNull();
     expect(readBoundary([], [], houseWalls)).toBeNull();
+  });
+
+  it('円や曲線（ドアの開き・文字の線）がたくさんあっても境界を読む（線のまとめが連鎖しない）', () => {
+    const lot = [[-4000, -2500], [HW + 2000, -2500], [HW + 2000, HD + 2000], [-4000, HD + 2000]];
+    const noise: WSeg[] = [];
+    for (let k = 0; k < 200; k++) {
+      const cx = -3500 + (k % 20) * 900, cy = -2000 + Math.floor(k / 20) * 900, r = 300;
+      // 円ごとに少しずつ回す（いろいろな向きの短い線が混ざる。実物の図面の円弧・文字と同じ）
+      const rot = k * 0.00523;
+      for (let i = 0; i < 60; i++) { const a = rot + (2 * Math.PI * i) / 60, b = rot + (2 * Math.PI * (i + 1)) / 60; noise.push(seg(cx + r * Math.cos(a), cy + r * Math.sin(a), cx + r * Math.cos(b), cy + r * Math.sin(b))); }
+    }
+    const r = readBoundary([...houseClutter(), ...ring(lot), ...noise], [], houseWalls)!;
+    expect(r).not.toBeNull();
+    expect(near(r.pts, lot)).toBe(true);
+  });
+
+  it('幅員を線の間隔からしか測れないときは、確定の幅員にせず「線からの目安」として返す（図面に書かない）', () => {
+    const lot = [[-3000, -2000], [HW + 3000, -2000], [HW + 3000, HD + 2000], [-3000, HD + 2000]];
+    const segs = [...houseClutter(), ...ring(lot), seg(-9000, HD + 2000 + 5000, HW + 9000, HD + 2000 + 5000)];
+    const r = readBoundary(segs, [{ x: 4000, y: HD + 2300, s: '道路境界線' }], houseWalls)!;
+    expect(r.roads[0].width).toBeUndefined();
+    expect(r.roads[0].widthGuess).toBe(5000);
+  });
+
+  it('角地: 幅員・道路名の文字は、いちばん近い道路の辺にだけ付ける（もう一方の道路に流用しない）', () => {
+    const lot = [[-3000, -2000], [HW + 3000, -2000], [HW + 3000, HD + 2000], [-3000, HD + 2000]];
+    const texts: WText[] = [{ x: 4000, y: HD + 2300, s: '道路境界線' }, { x: HW + 3300, y: 3000, s: '道路境界線' }, { x: 4000, y: HD + 4500, s: '道路幅員6,000' }, { x: 2000, y: HD + 4500, s: '市道1号' }];
+    const r = readBoundary([...houseClutter(), ...ring(lot)], texts, houseWalls)!;
+    expect(r.roads).toHaveLength(2);
+    const north = r.roads.find((x) => Math.abs(r.pts[x.edge].y - (HD + 2000)) < 30 && Math.abs(r.pts[(x.edge + 1) % 4].y - (HD + 2000)) < 30)!;
+    const east = r.roads.find((x) => x !== north)!;
+    expect(north.width).toBe(6000);
+    expect(north.name).toBe('市道1号');
+    expect(east.width).toBeUndefined();
+    expect(east.name).toBeUndefined();
+  });
+
+  it('境界の文字の付いた辺の数を返す（平面図から読むときは 2 辺以上の文字を条件にする）', () => {
+    const lot = [[-3000, -2000], [HW + 3000, -2000], [HW + 3000, HD + 2000], [-3000, HD + 2000]];
+    const r = readBoundary([...houseClutter(), ...ring(lot)], [{ x: 4000, y: HD + 2300, s: '隣地境界線から1m' }], houseWalls)!;
+    expect(r.labeledEdges).toBe(1);
   });
 });
