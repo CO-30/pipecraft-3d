@@ -33,6 +33,7 @@ const isSupply = (s: string) => s === 'water' || s === 'hotWater';
 /** 給水・給湯の口がある器具だけ描く */
 const hasSupplyPort = (t: Fixture['type']) => !isManhole(t) && FIXTURE_CATALOG[t].ports.some((p) => isSupply(p.system));
 const onFloor = (b: Doc['building'], f: Floor, z: number) => {
+  if (!b.floors.length) return true; // 階が無い工事は全部を 1 枚に
   const first = b.floors[0]?.id === f.id, last = b.floors.at(-1)?.id === f.id;
   return (first || z >= f.elevation - 1) && (last || z < f.elevation + f.height - 1);
 };
@@ -70,11 +71,13 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   const floors = b.floors.length ? b.floors : [{ id: '_', name: '1階', elevation: 0, height: 3000 } as Floor];
   const title = meta.title ?? '給水平面図';
 
-  type FloorPlan = { f: Floor; box: Box; segs: Segment[] };
+  /** segs: この階に描く管（縦管はつながる階すべてに点を描く）。own: この階で長さを数える管（下の端がある階だけ。階をまたぐ縦管を 2 回数えない） */
+  type FloorPlan = { f: Floor; box: Box; segs: Segment[]; own: Segment[] };
   const plans: FloorPlan[] = [];
   for (const f of floors) {
     const pts: { x: number; y: number }[] = [];
-    const fs = segs.filter((s) => onFloor(b, f, net.nodes[s.a].pos.z) || onFloor(b, f, net.nodes[s.b].pos.z));
+    const own = segs.filter((s) => onFloor(b, f, Math.min(net.nodes[s.a].pos.z, net.nodes[s.b].pos.z)));
+    const fs = segs.filter((s) => own.includes(s) || (planLength(net, s) < 1 && (onFloor(b, f, net.nodes[s.a].pos.z) || onFloor(b, f, net.nodes[s.b].pos.z))));
     const first = f.id === floors[0].id;
     // 上の階は、給水・給湯があるときだけ描く
     if (!first && !fs.length) continue;
@@ -84,7 +87,7 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     if (first) { for (const g of doc.site?.groundPoints ?? []) pts.push(g); pts.push(...sitePoints(doc)); }
     if (!pts.length) continue;
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-    plans.push({ f, box: { minX: Math.min(...xs) - 1200, minY: Math.min(...ys) - 1200, maxX: Math.max(...xs) + 1200, maxY: Math.max(...ys) + 1200 }, segs: fs });
+    plans.push({ f, box: { minX: Math.min(...xs) - 1200, minY: Math.min(...ys) - 1200, maxX: Math.max(...xs) + 1200, maxY: Math.max(...ys) + 1200 }, segs: fs, own });
   }
   if (!plans.length) return undefined;
   plans.reverse(); // 上の階を左に（実物の並び）
@@ -173,15 +176,15 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     }
     // 管の文字（曲がりは 1 本にまとめる。器具・バルブ・分かれ目で切る）
     const degree = new Map<string, number>();
-    for (const s of p.segs) for (const n of [s.a, s.b]) degree.set(n, (degree.get(n) ?? 0) + 1);
+    for (const s of p.own) for (const n of [s.a, s.b]) degree.set(n, (degree.get(n) ?? 0) + 1);
     const stops = new Set(Object.values(net.nodes).filter((n) => n.fixtureId || n.kind === 'valve').map((n) => n.id));
     const spec = (s: Segment) => `${drawingMaterial(s.material) || 'HI'}${s.diameter}`;
-    const runs = groupRuns(p.segs.map((s) => ({ id: s.id, a: s.a, b: s.b, key: `${s.system}|${s.existing ? 'e' : 'n'}|${spec(s)}`, lengthMm: len3d(s.id) })), degree, stops);
-    const segById = new Map(p.segs.map((s) => [s.id, s]));
+    const runs = groupRuns(p.own.map((s) => ({ id: s.id, a: s.a, b: s.b, key: `${s.system}|${s.existing ? 'e' : 'n'}|${spec(s)}`, lengthMm: len3d(s.id) })), degree, stops);
+    const segById = new Map(p.own.map((s) => [s.id, s]));
     for (const r of runs) {
       const ss = r.ids.map((id) => segById.get(id)!).filter((s) => planLength(net, s) >= 1);
-      // 平面で 0.3m に満たない管（器具への立ち上がりなど）は立面図に書く
-      if (!ss.length || ss.reduce((t, s) => t + planLength(net, s), 0) < 300) continue;
+      // 縦管だけ・全長 0.3m に満たない管（器具への立ち上がりなど）は立面図に書く
+      if (!ss.length || r.lengthMm < 300) continue;
       const rep = ss.reduce((a, s) => (planLength(net, s) > planLength(net, a) ? s : a));
       const m = { x: (X(net.nodes[rep.a].pos.x) + X(net.nodes[rep.b].pos.x)) / 2, y: (Y(net.nodes[rep.a].pos.y) + Y(net.nodes[rep.b].pos.y)) / 2 };
       const c = lineColor(rep), len = (r.lengthMm / 1000).toFixed(1);
@@ -192,9 +195,6 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
       later.push(() => placer.place([...around(m.x, m.y, lines, { gap: 1.2, prefer }), ...around(m.x, m.y, lines, { gap: 3, leaderAlways: true, leaderColor: GRAY }).map((cd) => ({ ...cd, penalty: cd.penalty + 50 }))]));
     }
   }
-  // 文字は図形を全部描いてから
-  for (const f of later) f();
-
   // 凡例（図に出ているものだけ）
   const hasHot = segs.some((s) => s.system === 'hotWater'), hasWater = segs.some((s) => s.system === 'water'), hasExisting = segs.some((s) => s.existing);
   const rows: { label: string; draw: (x1: number, x2: number, y: number) => void }[] = [];
@@ -203,6 +203,7 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   if (hasExisting) rows.push({ label: '既設', draw: (x1, x2, y) => { sheet.ops.push({ t: 'line', x1, y1: y, x2, y2: y, color: colors.existing, w: 0.5 }); } });
   if (hasValve) rows.push({ label: 'バルブ（止水栓）', draw: (x1, x2, y) => drawSymbol(sheet, 'triangle', (x1 + x2) / 2, y, 1.2, colors.newWork) });
   const lx = W - 10 - titleWidth(W) - 50, ly = H - 10 - 4 * rows.length - 10;
+  placer.block({ x1: lx - 1, y1: ly - 4, x2: lx + 42, y2: H - 10 }); // 管の文字を凡例に重ねない
   sheet.ops.push({ t: 'text', x: lx, y: ly - 1, s: '凡例', size: 2.4 });
   sheet.ops.push({ t: 'rect', x: lx, y: ly, w: 40, h: 4 * rows.length + 2, lw: 0.3 });
   rows.forEach((r, i) => {
@@ -211,6 +212,9 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     sheet.ops.push({ t: 'text', x: lx + 20, y: yy + 0.9, s: r.label, size: 2.4 });
   });
   sheet.ops.push({ t: 'text', x: lx, y: ly + 4 * rows.length + 5.5, s: '※単位はmm　管長はm', size: 2.4 });
+  // 文字は図形を全部描いてから
+  for (const f of later) f();
+
   if (placer.collisions > 0) sheet.ops.push({ t: 'text', x: 25, y: H - 14, s: '※ 文字が混み合っています。必要なら手で位置を直してください', size: 2.6, color: WARN });
   const values: Record<string, string> = { '工事名': meta.siteName, '申請地': meta.siteName, '図面名': '給水装置 平面図', '縮尺': `1/${scale}`, '作成日': dateJa(meta.date), ...(meta.titleValues ?? {}) };
   drawTitleBlock(sheet, profile.paper.titleBlockFields.map((f) => ({ label: f, value: values[f] ?? '' })));

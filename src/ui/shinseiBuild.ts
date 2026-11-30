@@ -103,7 +103,16 @@ export function buildShinsei(kind: Kind, c: ShinseiCtx): ShinseiBuild {
     if (!sheet) return { sheets: [], svg: '', warnings: [], error: '給水の配管がありません。水道メーターを置き、給水の配管をつないでください', kind };
     const warnings: string[] = [];
     if (profileMissing) warnings.unshift(`現場の自治体プロファイル（${profileId}）がこの端末に見つからないため、標準で描いています`);
-    if (asBuilt.on) return { sheets: [sheet], svg: '', warnings, error: null, kind, asBuilt: { segIds: [], unmeasured: 0, modelLen: {}, labels: {}, noLengths: true } };
+    if (asBuilt.on) {
+      // 実測長の入力・未入力の知らせは給水立面図と同じ（長さを書く図なので）
+      const ids = Object.values(doc.network.segments).filter((s) => (s.system === 'water' || s.system === 'hotWater') && doc.network.nodes[s.a] && doc.network.nodes[s.b]).map((s) => s.id);
+      const un = unmeasuredSegments(doc, ids);
+      const geo = geometricLength(doc);
+      const modelLen = Object.fromEntries(ids.map((id) => [id, geo(id)]));
+      const labels = Object.fromEntries(ids.map((id, i) => { const g = doc.network.segments[id]; return [id, `区間${i + 1} ${g.material ?? ''}${g.diameter}`]; }));
+      warnings.push(...asBuiltNotes(doc, ids, modelLen, labels, un.length));
+      return { sheets: [sheet], svg: '', warnings, error: null, kind, asBuilt: { segIds: ids, unmeasured: un.length, modelLen, labels } };
+    }
     return { sheets: [sheet], svg: sheetToSvg(sheet), warnings, error: null, kind };
   }
   if (kind === 'material') {

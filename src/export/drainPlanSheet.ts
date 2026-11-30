@@ -31,6 +31,7 @@ const hasDrainPort = (t: Fixture['type']) => !isManhole(t) && FIXTURE_CATALOG[t]
 const FIX = '#9ca3af';
 /** z がこの階か（最下階より下＝床下・地中は最下階に含める） */
 const onFloor = (b: Doc['building'], f: Floor, z: number) => {
+  if (!b.floors.length) return true; // 階が無い工事は全部を 1 枚に
   const first = b.floors[0]?.id === f.id, last = b.floors.at(-1)?.id === f.id;
   return (first || z >= f.elevation - 1) && (last || z < f.elevation + f.height - 1);
 };

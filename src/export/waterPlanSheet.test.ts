@@ -4,7 +4,7 @@ import { renderWaterPlanSheet } from './waterPlanSheet';
 import { renderDrainPlanSheet } from './drainPlanSheet';
 import type { Doc } from '../model/doc';
 import { addFloor, emptyBuilding } from '../model/building';
-import { emptyNetwork } from '../model/network';
+import { addPolyline, emptyNetwork } from '../model/network';
 import { findTextOutside, findTextOverlaps } from './labelLayout';
 import { crowdedWater } from './noOverlap.test';
 import { headerHouse } from './testWaterHouse';
@@ -70,5 +70,22 @@ describe('給水平面図（実物の書き方: 南部水道企業団で受理�
   it('排水平面図の敷地の描き方は変わらない（共通化の確認）', () => {
     const doc = headerHouse();
     expect(renderDrainPlanSheet(doc, STANDARD_PROFILE, meta)).toBeUndefined();
+  });
+
+  it('階をまたぐ縦管の長さは 1 回だけ数える（下の階の管にだけ足す）。上の階には点だけ描く', () => {
+    let b = addFloor(emptyBuilding(), { height: 3000 }).b;
+    b = addFloor(b, { height: 2800 }).b;
+    const z2 = b.floors[1].elevation + 500;
+    // 1 階を 2m → 2 階まで立ち上げ → 2 階を 2m
+    const pts = [{ x: 0, y: 0, z: 200 }, { x: 2000, y: 0, z: 200 }, { x: 2000, y: 0, z: z2 }, { x: 4000, y: 0, z: z2 }];
+    const doc: Doc = { building: b, network: addPolyline(emptyNetwork(), pts, { system: 'water', diameter: 20, material: 'HI' }).net, fixtures: {}, site: { designGL: 0 } };
+    const ts = renderWaterPlanSheet(doc, STANDARD_PROFILE, meta)!.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s).filter((s) => s.startsWith('HI20×'));
+    const rise = (z2 - 200) / 1000;
+    expect(ts.sort()).toEqual([`HI20×${(2 + rise).toFixed(1)}`, 'HI20×2.0'].sort());
+  });
+
+  it('階が無い工事でも、地中の管を落とさない', () => {
+    const doc: Doc = { building: emptyBuilding(), network: addPolyline(emptyNetwork(), [{ x: 0, y: 0, z: -600 }, { x: 5000, y: 0, z: -600 }], { system: 'water', diameter: 20, material: 'HI' }).net, fixtures: {}, site: { designGL: 0 } };
+    expect(textsOf(doc)).toContain('HI20×5.0');
   });
 });

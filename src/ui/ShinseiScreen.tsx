@@ -301,7 +301,7 @@ export function ShinseiScreen({ onClose, initialDocs = false }: {
         ) : kind === 'suiri' ? (
           <SuiriPanel calc={suiri && !('error' in suiri) ? suiri : null} rules={suiriRules} settings={suiriSettings} onChange={setSuiri} suggestion={suiriSuggest}
             onApply={() => suiriSuggest && updateSegments(Object.fromEntries(suiriSuggest.changes.map((c) => [c.segId, { diameter: c.to }])))} />
-        ) : kind === 'profile' || kind === 'masu' ? (
+        ) : kind === 'plan' || kind === 'wplan' ? null : kind === 'profile' || kind === 'masu' ? (
           <>
             <label className="field inline">下流端（公共マスなど）
               <select data-testid="shinsei-outlet" data-fb-skip value={outletId} onChange={(e) => { setOutlet(e.target.value); setChoice({}); }}>
@@ -327,7 +327,7 @@ export function ShinseiScreen({ onClose, initialDocs = false }: {
             </select>
           </label>
         )}
-        {(kind === 'profile' || kind === 'riser') && (
+        {(kind === 'profile' || kind === 'riser' || kind === 'wplan') && (
           <AsBuiltPanel settings={asBuilt} onChange={setAsBuilt} segIds={built.asBuilt?.segIds ?? []} unmeasured={built.asBuilt?.unmeasured ?? 0} modelLength={(id) => built.asBuilt?.modelLen[id] ?? 0} labels={built.asBuilt?.labels ?? {}} noLengths={!!built.asBuilt?.noLengths} />
         )}
         {kind !== 'forms' && <div className="seg-btns small">
