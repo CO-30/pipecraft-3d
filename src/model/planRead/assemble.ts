@@ -11,6 +11,7 @@ import { FIXTURE_CATALOG } from '../fixtures';
 import { guessFixtures, type FixtureCandidate } from './fixtureGuess';
 import { siteLabelItems } from './equipment';
 import { alignSite, alignSiteByLines, readSite, type SiteItem } from './siteRead';
+import { readBoundary, type BoundaryRead } from './siteBoundary';
 import { DEFAULT_SLAB_BELOW_FOOTING, readHeights, readSlabOffset, slabMarks, type Heights } from './heights';
 import {
   PT_TO_MM, SHEET_LABEL, alignTransform, baseTransform, classifySheet, gridWorld, planRank, readGrid, sheetScale, toWorldX, toWorldY,
@@ -33,7 +34,7 @@ export type CheckLevel = 'low' | 'mid' | 'info';
 /** 下敷きにする平面図: sheets の番号と、紙の座標 → 図面座標の変換 */
 export type PlanPlacement = { index: number; floorId: string; toWorld: ToWorld; scale: number; /** 配置図（下に薄く敷く） */ site?: boolean };
 /** 配置図から読んだもの（図面座標 mm）。levels: 敷地の高さ（設計 GL からの mm）、bm: BM から GL±0 までの高さ(mm) */
-export type SiteResult = { items: { type: SiteItem['type']; x: number; y: number }[]; levels: { x: number; y: number; gl: number }[]; bm?: number; /** 「下水引込へ」の文字の位置（公共ますの記号が無いときの下流端の手がかり） */ sewerOut?: { x: number; y: number }; /** 「前面道路」の文字の位置（図面座標）と幅員(mm) */ road?: { x: number; y: number; width?: number } };
+export type SiteResult = { items: { type: SiteItem['type']; x: number; y: number }[]; levels: { x: number; y: number; gl: number }[]; bm?: number; /** 「下水引込へ」の文字の位置（公共ますの記号が無いときの下流端の手がかり） */ sewerOut?: { x: number; y: number }; /** 「前面道路」の文字の位置（図面座標）と幅員(mm) */ road?: { x: number; y: number; width?: number }; /** 敷地境界と道路（図面座標 mm。読めたときだけ） */ boundary?: BoundaryRead };
 /** 器具の候補（どの階か付き）。使う人が確認してから置く */
 export type PlacedCandidate = FixtureCandidate & { floorId: string };
 export type PlanSetResult = { building: Building; designGL?: number; plans: PlanPlacement[]; fixtures: PlacedCandidate[]; report: ImportReport; site?: SiteResult };
@@ -377,6 +378,12 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
   };
   const footings = membersOf(b).filter((m) => m.kind === 'footing' && m.floorId === floor1).map((m) => ({ a: m.a, b: m.b }));
   let closed = closeFloor1(footings, footings.length ? '基礎の立上りに沿って' : '同じ線上で');
+  /** 図面（紙の座標 pt）を図面座標に直して、1 階の外壁を囲む敷地境界・道路を読む */
+  const boundaryFrom = (pg: VectorPage, tw: ToWorld) => {
+    const ext = wallsOnFloor(b, floor1).filter((w) => w.kind === 'exterior').map((w) => ({ a: b.corners[w.a], b: b.corners[w.b] }));
+    const X = (x: number) => toWorldX(tw, x), Y = (y: number) => toWorldY(tw, y);
+    return readBoundary(pg.segs.map((g) => ({ x1: X(g.x1), y1: Y(g.y1), x2: X(g.x2), y2: Y(g.y2) })), pg.texts.map((x) => ({ x: X(x.x), y: Y(x.y), s: x.s })), ext);
+  };
   // 配置図: 家の外形（1 階の外壁）で位置を合わせ、ます・メーター・敷地の高さを読む
   let site: SiteResult | undefined;
   /** 合わせた配置図の、家のまわりの縦横の線（外周をつなぐ目安） */
@@ -413,8 +420,14 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     // 配置図が 2 枚あるとき（配置図＋平均GL算定図など）は上書きせず合わせる: items・levels は連結、bm・sewerOut・road は先に読めた値を使う
     const read1: SiteResult = { items: sr.items.map((i) => ({ type: i.type, ...at(i.p) })), levels, ...(sr.bm !== undefined ? { bm: sr.bm } : {}), ...(sr.sewerOut ? { sewerOut: at(sr.sewerOut) } : {}), ...(sr.road ? { road: { ...at(sr.road.p), ...(sr.road.width ? { width: sr.road.width } : {}) } } : {}) };
     const dup = (i: SiteResult['items'][number]) => site!.items.some((e) => e.type === i.type && Math.hypot(e.x - i.x, e.y - i.y) < 800);
-    site = site ? { items: [...site.items, ...read1.items.filter((i) => !dup(i))], levels: [...site.levels, ...read1.levels], ...(site.bm !== undefined ? { bm: site.bm } : read1.bm !== undefined ? { bm: read1.bm } : {}), ...(site.sewerOut ? { sewerOut: site.sewerOut } : read1.sewerOut ? { sewerOut: read1.sewerOut } : {}), ...(site.road ? { road: site.road } : read1.road ? { road: read1.road } : {}) } : read1;
+    site = site ? { items: [...site.items, ...read1.items.filter((i) => !dup(i))], levels: [...site.levels, ...read1.levels], ...(site.bm !== undefined ? { bm: site.bm } : read1.bm !== undefined ? { bm: read1.bm } : {}), ...(site.sewerOut ? { sewerOut: site.sewerOut } : read1.sewerOut ? { sewerOut: read1.sewerOut } : {}), ...(site.road ? { road: site.road } : read1.road ? { road: read1.road } : {}), ...(site.boundary ? { boundary: site.boundary } : {}) } : read1;
     placements.push({ index: r.index, floorId: floor1, toWorld: t, scale, site: true });
+    // 敷地境界・道路（先に読めた配置図のものを使う）
+    if (!site.boundary) {
+      const bd = boundaryFrom(r.page, t);
+      if (bd) site = { ...site, boundary: bd };
+      else ask('配置図から敷地境界を読み取れませんでした。「建物 ▸ 敷地」で描けます（建物のまわりの四角から始めて点を動かす・指でなぞる）', 'low');
+    }
     const n = (type: SiteItem['type']) => site!.items.filter((x) => x.type === type).length;
     const parts = ([['publicSewage', '汚水公共ます'], ['manholeSewage', '汚水ます'], ['manholeRain', '雨水ます'], ['outdoorFaucet', '立水栓'], ['waterMeter', '水道メーター']] as const).filter(([k]) => n(k)).map(([k, l]) => `${l} ${n(k)}`);
     const gls = levels.map((l) => l.gl);
@@ -455,6 +468,22 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
       found.push(`平面図の文字から: ${[['waterMeter', '水道メーター'], ['publicSewage', '汚水公共ます'], ['manholeSewage', '汚水ます']].filter(([k]) => c(k)).map(([k, l]) => `${l} ${c(k)}`).join('・')}`);
       ask(`水道メーター・公共ます・ますは、平面図${same.length ? `（${[first, ...same].map((r) => r.name).join('・')}）` : ''}の文字の位置に置きました（記号の位置と少しずれます。動かして合わせてください）`);
     }
+  }
+  // 配置図から読めなければ、敷地の描かれた 1 階平面図（「隣地境界線」などの文字がある）から敷地境界・道路を読む
+  if (!site?.boundary && first.page.texts.some((x) => /境界/.test(x.s.normalize('NFKC')))) {
+    const bd = boundaryFrom(first.page, firstT);
+    if (bd) site = { ...(site ?? { items: [], levels: [] }), boundary: bd };
+  }
+  if (site?.boundary) {
+    const bd = site.boundary;
+    const a = Math.round(Math.abs(bd.pts.reduce((s, p, i) => { const q = bd.pts[(i + 1) % bd.pts.length]; return s + p.x * q.y - q.x * p.y; }, 0) / 2) / 1e4) / 100;
+    const rw = (w?: number) => (w ? `幅員 ${(w / 1000).toFixed(2)}m` : '幅員は不明');
+    found.push(`敷地境界 ${bd.pts.length} 辺（約 ${a}㎡）${bd.roads.length ? `・道路に面する辺 ${bd.roads.length}（${bd.roads.map((x) => [rw(x.width), x.name].filter(Boolean).join('・')).join('／')}）` : ''}`);
+    ask('敷地境界・道路は図面の線から読みました。図面と合っているか確かめてください（「建物 ▸ 敷地」で点を動かす・道路の辺や幅員を直せます）', 'info');
+    if (bd.areaRead && Math.abs(a - bd.areaRead) / bd.areaRead > 0.05) ask(`図面の敷地面積（${bd.areaRead}㎡）と、読んだ敷地境界の面積（約 ${a}㎡）が合いません。境界の点を確かめてください`, 'low');
+    if (!bd.roads.length) ask('道路に面する辺が分かりませんでした。「建物 ▸ 敷地」で道路の辺を選んでください', 'low');
+    else if (bd.roads.some((x) => !x.width)) ask('道路の幅員が読めませんでした。「建物 ▸ 敷地」で道路の辺を選んで幅員を入れてください', 'low');
+    if (bd.widthFromLines) ask('道路の幅員は図面の線の間隔から測りました。図面の数字と合っているか確かめてください');
   }
   if (!reads.some((r) => r.kind === 'foundation')) ask('基礎伏図が無いので、基礎は入っていません', 'low');
   if (!hasElevation) ask(`立面図が無いので、高さは標準値です（${b.floors.map((_, i) => `${i + 1}階`).join('・')}${b.floors.length > 1 ? 'とも' : ''} ${mm(DEFAULT_FLOOR_HEIGHT)}mm。「階の設定」で直せます）`);

@@ -323,6 +323,26 @@ describe('配置図（assemble）', () => {
     expect(Math.abs(pub.y - (D + 600))).toBeLessThan(15);
     expect(r.report.found.join()).toContain('敷地境界などの線で位置を合わせました');
   });
+  it('配置図の敷地境界を読んで返し、知らせる（軒の線・家の外形は境界にしない）', () => {
+    const r = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: siteSheet() }]);
+    const bd = r.site!.boundary!;
+    expect(bd).toBeDefined();
+    for (const [x, y] of [[-4000, -2500], [W + 1500, -2500], [W + 1500, D + 1200], [-4000, D + 1200]]) expect(bd.pts.some((p) => Math.abs(p.x - x) < 30 && Math.abs(p.y - y) < 30)).toBe(true);
+    expect(bd.pts).toHaveLength(4);
+    expect(r.report.found.join()).toContain('敷地境界 4 辺');
+    expect(r.report.check.join()).toContain('道路に面する辺が分かりませんでした');
+  });
+  it('配置図が無くても、境界の文字のある 1 階平面図から敷地境界と道路（幅員）を読む', () => {
+    const plan = planSheet();
+    const k = PT_TO_MM * 100, X = (x: number) => 200 + x / k, Y = (y: number) => 600 - y / k;
+    for (const [x1, y1, x2, y2] of [[-4000, -2500, W + 1500, -2500], [W + 1500, -2500, W + 1500, D + 2500], [W + 1500, D + 2500, -4000, D + 2500], [-4000, D + 2500, -4000, -2500]]) plan.segs.push({ x1: X(x1), y1: Y(y1), x2: X(x2), y2: Y(y2), w: THIN });
+    plan.texts.push({ s: '道路境界線', x: X(2000), y: Y(D + 2700), h: 8 }, { s: '隣地境界線', x: X(2000), y: Y(-2700), h: 8 }, { s: '道路幅員 5,000', x: X(2000), y: Y(D + 5000), h: 8 });
+    const r = buildFromSheets([{ name: '1階平面図', page: plan }]);
+    const bd = r.site!.boundary!;
+    expect(bd.roads).toHaveLength(1);
+    expect(bd.roads[0].width).toBe(5000);
+    expect(r.report.found.join()).toContain('道路に面する辺 1（幅員 5.00m）');
+  });
   it('前面道路の向きと幅員を知らせ、道路の位置を図面座標で返す（建物と道路の関係が分かるように）', () => {
     const site = siteSheet();
     const k = PT_TO_MM * 100;

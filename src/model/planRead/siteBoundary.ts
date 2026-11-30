@@ -1,0 +1,272 @@
+/**
+ * 配置図（または敷地の描かれた 1 階平面図）から敷地境界と道路を読む（純関数、図面座標 mm）。
+ *
+ * 1. 破線・一点鎖線の切れ端を、同じ向き・同じ位置の線どうしでつないで長い線にする
+ * 2. 境界の候補から除く線: 家を横切る線（屋根・通り芯）、外壁と平行で外壁の長さ程度の近い線（軒・家の外形）
+ * 3. 家の中心から外へ 0.5° おきに線を出し、家の外で最初に当たる線を拾う（「隣地境界線」「道路境界線」などの文字が
+ *    添えられた線は、その手前 1.5m 以内のフェンス・ブロックの線より優先）。拾った線を角の順に並べ、隣どうしの交点を角にする
+ * 4. 道路: 「道路境界線」の文字の辺。無ければ「前面道路」「幅員」の文字がある側の辺。
+ *    幅員は「道路幅員6,070」「幅員：5.00ｍ」の文字、無ければ道路の向こう側の平行な線から測る。道路名は「町道292号」など
+ * 読めないとき（家を囲む線が無い・形がおかしい）は null（作り物の境界を入れない）。
+ */
+import { isSimplePolygon, type Vec2 } from '../building';
+import { pointInRing } from '../geo';
+import type { SiteRoad } from '../doc';
+
+export type WSeg = { x1: number; y1: number; x2: number; y2: number };
+export type WText = { x: number; y: number; s: string };
+export type BoundaryRead = {
+  pts: Vec2[];
+  roads: SiteRoad[];
+  /** 図面の「敷地面積」(㎡) */
+  areaRead?: number;
+  /** 境界の文字（隣地境界線など）の付いた線で読んだ */
+  byText: boolean;
+  /** 幅員を文字でなく線の間隔から測った道路がある */
+  widthFromLines?: boolean;
+};
+
+type Line = { th: number; c: number; s0: number; s1: number; ink: number; labeled?: boolean; road?: boolean };
+const norm = (s: string) => s.normalize('NFKC').replace(/\s+/g, '');
+const ANG_TOL = 0.01; // rad（約 0.6°）
+const OFF_TOL = 40; // mm
+const GAP = 600; // 破線・一点鎖線のすき間(mm)
+const MIN_LINE = 1500;
+const u = (th: number) => ({ x: Math.cos(th), y: Math.sin(th) });
+const pt = (l: Line, s: number): Vec2 => { const d = u(l.th); return { x: d.x * s - d.y * l.c, y: d.y * s + d.x * l.c }; };
+
+/** 切れ端をつないだ長い線 */
+export function mergeLines(segs: WSeg[]): Line[] {
+  type P = { th: number; a: Vec2; b: Vec2; len: number };
+  const ps: P[] = [];
+  for (const g of segs) {
+    const len = Math.hypot(g.x2 - g.x1, g.y2 - g.y1);
+    if (len < 20) continue;
+    let th = Math.atan2(g.y2 - g.y1, g.x2 - g.x1);
+    if (th < 0) th += Math.PI;
+    if (th >= Math.PI - 1e-3) th -= Math.PI;
+    ps.push({ th, a: { x: g.x1, y: g.y1 }, b: { x: g.x2, y: g.y2 }, len });
+  }
+  ps.sort((p, q) => p.th - q.th);
+  const out: Line[] = [];
+  for (let i = 0; i < ps.length;) {
+    let j = i + 1;
+    while (j < ps.length && ps[j].th - ps[j - 1].th <= ANG_TOL) j++;
+    const grp = ps.slice(i, j);
+    i = j;
+    const th = grp.reduce((t, p) => t + p.th * p.len, 0) / grp.reduce((t, p) => t + p.len, 0);
+    const d = u(th);
+    const items = grp.map((p) => {
+      const sa = p.a.x * d.x + p.a.y * d.y, sb = p.b.x * d.x + p.b.y * d.y;
+      return { c: (-d.y * p.a.x + d.x * p.a.y + -d.y * p.b.x + d.x * p.b.y) / 2, s0: Math.min(sa, sb), s1: Math.max(sa, sb), len: p.len };
+    }).sort((p, q) => p.c - q.c);
+    for (let k = 0; k < items.length;) {
+      let m = k + 1;
+      while (m < items.length && items[m].c - items[m - 1].c <= OFF_TOL) m++;
+      const row = items.slice(k, m).sort((p, q) => p.s0 - q.s0);
+      k = m;
+      const c = row.reduce((t, p) => t + p.c * p.len, 0) / row.reduce((t, p) => t + p.len, 0);
+      let cur: Line | null = null;
+      for (const r of row) {
+        if (cur && r.s0 <= cur.s1 + GAP) { cur.s1 = Math.max(cur.s1, r.s1); cur.ink += r.len; continue; }
+        if (cur) out.push(cur);
+        cur = { th, c, s0: r.s0, s1: r.s1, ink: r.len };
+      }
+      if (cur) out.push(cur);
+    }
+  }
+  return out.filter((l) => l.s1 - l.s0 >= MIN_LINE && l.ink / (l.s1 - l.s0) >= 0.3);
+}
+
+/** 線分と線分の交差（端を ext だけ延ばす） */
+function segHitsBox(l: Line, box: { x0: number; y0: number; x1: number; y1: number }): boolean {
+  const a = pt(l, l.s0), b = pt(l, l.s1);
+  // 線分を箱で切り取る（Liang–Barsky）
+  let t0 = 0, t1 = 1;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  for (const [p, q] of [[-dx, a.x - box.x0], [dx, box.x1 - a.x], [-dy, a.y - box.y0], [dy, box.y1 - a.y]]) {
+    if (Math.abs(p) < 1e-9) { if (q < 0) return false; continue; }
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+  }
+  return t0 <= t1;
+}
+
+const parseWidth = (s: string): number | undefined => {
+  const m = /幅員[:：]?([\d,]+(?:\.\d+)?)(mm|m)?/.exec(norm(s));
+  if (!m) return undefined;
+  const raw = m[1];
+  const v = Number(raw.replace(/,/g, ''));
+  if (!Number.isFinite(v) || v <= 0) return undefined;
+  const mm = raw.includes(',') || m[2] === 'mm' || (v >= 100 && m[2] !== 'm') ? v : v * 1000;
+  return mm >= 1000 && mm <= 60000 ? Math.round(mm) : undefined;
+};
+const ROAD_NAME = /(国道|県道|府道|都道|道道|市道|町道|村道|区道|私道)[0-9A-Za-z\-一-龥ぁ-んァ-ン]*?号|(国道|県道|府道|都道|道道|市道|町道|村道|区道|私道)/;
+
+/** 点から線分までの距離 */
+function distSeg(p: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+  const t = L2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L2)) : 0;
+  return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+}
+
+export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2; b: Vec2 }[]): BoundaryRead | null {
+  if (!houseWalls.length) return null;
+  const hx = houseWalls.flatMap((w) => [w.a.x, w.b.x]), hy = houseWalls.flatMap((w) => [w.a.y, w.b.y]);
+  const hb = { x0: Math.min(...hx), y0: Math.min(...hy), x1: Math.max(...hx), y1: Math.max(...hy) };
+  const c0 = { x: (hb.x0 + hb.x1) / 2, y: (hb.y0 + hb.y1) / 2 };
+  const all = mergeLines(segs);
+  const lines = all.filter((l) => {
+    // 家を横切る線（屋根・通り芯・間取り）
+    if (segHitsBox(l, { x0: hb.x0 + 200, y0: hb.y0 + 200, x1: hb.x1 - 200, y1: hb.y1 - 200 })) return false;
+    return true;
+  });
+  // 境界の文字を、いちばん近い（向きに沿った）線に付ける
+  for (const t of texts) {
+    const s = norm(t.s);
+    if (!/境界/.test(s)) continue;
+    let best: Line | null = null, bd = 1200;
+    for (const l of lines) {
+      const d = u(l.th);
+      const along = t.x * d.x + t.y * d.y, off = Math.abs(-d.y * t.x + d.x * t.y - l.c);
+      if (along < l.s0 - 500 || along > l.s1 + 500 || off > bd) continue;
+      best = l; bd = off;
+    }
+    if (best) { best.labeled = true; if (/道路境界/.test(s)) best.road = true; }
+  }
+  // 軒・家の外形: 外壁と平行で 1.5m 以内、家の幅程度（家の両端から 1.6m 以内）に収まる線（文字の付いた線は残す）。
+  // 外壁は窓・出入口で切れているので、1 本の外壁ではなく家全体の幅と比べる
+  const corners = houseWalls.flatMap((w) => [w.a, w.b]);
+  const eaveLike = (l: Line) => {
+    const d = u(l.th);
+    const near = houseWalls.some((w) => {
+      const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+      if (L < 1) return false;
+      const wx = (w.b.x - w.a.x) / L, wy = (w.b.y - w.a.y) / L;
+      return Math.abs(d.x * wy - d.y * wx) <= 0.02 && Math.abs(-d.y * w.a.x + d.x * w.a.y - l.c) <= 1500;
+    });
+    if (!near) return false;
+    const ss = corners.map((p) => p.x * d.x + p.y * d.y);
+    return l.s0 >= Math.min(...ss) - 1600 && l.s1 <= Math.max(...ss) + 1600;
+  };
+  const cand = lines.filter((l) => l.labeled || !eaveLike(l));
+  if (cand.length < 3) return null;
+
+  // 家の中心から外へ線を出す
+  const N = 720, EXT = 300, SIN_MIN = Math.sin((15 * Math.PI) / 180);
+  const hits: (number | null)[] = [];
+  for (let k = 0; k < N; k++) {
+    const a = (2 * Math.PI * k) / N, r = { x: Math.cos(a), y: Math.sin(a) };
+    // 家の箱から出るまでの距離
+    const tx = r.x > 1e-9 ? (hb.x1 - c0.x) / r.x : r.x < -1e-9 ? (hb.x0 - c0.x) / r.x : Infinity;
+    const ty = r.y > 1e-9 ? (hb.y1 - c0.y) / r.y : r.y < -1e-9 ? (hb.y0 - c0.y) / r.y : Infinity;
+    const tHouse = Math.min(tx, ty);
+    const hs: { i: number; t: number }[] = [];
+    cand.forEach((l, i) => {
+      const d = u(l.th);
+      const cr = r.x * d.y - r.y * d.x;
+      if (Math.abs(cr) < SIN_MIN) return;
+      // c0 + r t が線の上: -d.y (c0.x + r.x t) + d.x (c0.y + r.y t) = c
+      const t = (l.c - (-d.y * c0.x + d.x * c0.y)) / (-d.y * r.x + d.x * r.y);
+      if (!(t > tHouse + 150)) return;
+      const s = (c0.x + r.x * t) * d.x + (c0.y + r.y * t) * d.y;
+      if (s < l.s0 - EXT || s > l.s1 + EXT) return;
+      hs.push({ i, t });
+    });
+    hs.sort((p, q) => p.t - q.t);
+    const first = hs[0];
+    const lab = first && !cand[first.i].labeled ? hs.find((h) => cand[h.i].labeled && h.t <= first.t + 1500) : undefined;
+    hits.push((lab ?? first)?.i ?? null);
+  }
+  if (hits.filter((h) => h === null).length > N * 0.05) return null;
+  // 続けて当たった線のまとまり（輪）。短すぎるまとまり（角のかすり）は除く
+  type Run = { i: number; n: number };
+  const runsOf = (hs: (number | null)[]): Run[] => {
+    const rs: Run[] = [];
+    for (const h of hs) { if (h === null) continue; const last = rs[rs.length - 1]; if (last && last.i === h) last.n++; else rs.push({ i: h, n: 1 }); }
+    if (rs.length > 1 && rs[0].i === rs[rs.length - 1].i) { rs[0].n += rs.pop()!.n; }
+    return rs;
+  };
+  let runs = runsOf(hits).filter((r) => r.n >= 3 || cand[r.i].labeled);
+  runs = runsOf(runs.flatMap((r) => Array(r.n).fill(r.i)));
+  if (runs.length < 3) return null;
+  // 角: 隣どうしの線の交点（平行なら近い端どうしをつなぐ）。edgeLine[k]: 辺 k（pts[k] → pts[k+1]）の線
+  const pts: Vec2[] = [], edgeLine: Line[] = [];
+  for (let k = 0; k < runs.length; k++) {
+    const A = cand[runs[(k - 1 + runs.length) % runs.length].i], B = cand[runs[k].i];
+    const da = u(A.th), db = u(B.th);
+    const cr = da.x * db.y - da.y * db.x;
+    if (Math.abs(cr) < 0.05) {
+      // 段のある敷地: A の端と B の端のいちばん近い組
+      const ea = [pt(A, A.s0), pt(A, A.s1)], eb = [pt(B, B.s0), pt(B, B.s1)];
+      let best: [Vec2, Vec2] = [ea[0], eb[0]], bd = Infinity;
+      for (const p of ea) for (const q of eb) { const dd = Math.hypot(p.x - q.x, p.y - q.y); if (dd < bd) { bd = dd; best = [p, q]; } }
+      if (bd > 5000) return null;
+      pts.push(best[0]); edgeLine.push({ ...A, labeled: false, road: false });
+      pts.push(best[1]); edgeLine.push(B);
+      continue;
+    }
+    // A: -da.y x + da.x y = A.c,  B: -db.y x + db.x y = B.c
+    const x = (A.c * db.x - B.c * da.x) / (-da.y * db.x + db.y * da.x);
+    const y = Math.abs(da.x) > Math.abs(db.x) ? (A.c + da.y * x) / da.x : (B.c + db.y * x) / db.x;
+    const p = { x, y };
+    // 交点が線の端から離れすぎていれば読めていない
+    const off = (l: Line) => { const d = u(l.th), s = p.x * d.x + p.y * d.y; return Math.max(0, l.s0 - s, s - l.s1); };
+    if (off(A) > 3000 || off(B) > 3000) return null;
+    pts.push(p); edgeLine.push(B);
+  }
+  const P = pts.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+  const area = Math.abs(P.reduce((t, a, i) => { const b = P[(i + 1) % P.length]; return t + a.x * b.y - b.x * a.y; }, 0) / 2);
+  if (!isSimplePolygon(P) || area > 2e10 || area < (hb.x1 - hb.x0) * (hb.y1 - hb.y0)) return null;
+  if (!houseWalls.every((w) => pointInRing(w.a, P) && pointInRing(w.b, P))) return null;
+
+  // 道路
+  const edge = (k: number): [Vec2, Vec2] => [P[k], P[(k + 1) % P.length]];
+  let roadEdges = edgeLine.map((l, k) => (l.road ? k : -1)).filter((k) => k >= 0);
+  if (!roadEdges.length) {
+    const hint = texts.filter((t) => /前面道路|^道路$|幅員/.test(norm(t.s)) && !pointInRing(t, P));
+    const ks = new Set<number>();
+    for (const t of hint) {
+      let bk = -1, bd = 15000;
+      for (let k = 0; k < P.length; k++) { const [a, b] = edge(k); const d = distSeg(t, a, b); if (d < bd) { bd = d; bk = k; } }
+      if (bk >= 0) ks.add(bk);
+    }
+    roadEdges = [...ks].sort((a, b) => a - b);
+  }
+  const ccw = P.reduce((t, a, i) => { const b = P[(i + 1) % P.length]; return t + a.x * b.y - b.x * a.y; }, 0) > 0;
+  let fromLines = false;
+  const roads: SiteRoad[] = roadEdges.map((k) => {
+    const [a, b] = edge(k);
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const near = (t: WText) => distSeg(t, a, b);
+    const wt = texts.map((t) => ({ t, w: parseWidth(t.s) })).filter((x) => x.w && near(x.t) <= 20000).sort((p, q) => near(p.t) - near(q.t))[0];
+    let width = wt?.w;
+    if (!width) {
+      // 道路の向こう側の平行な線（辺の長さの 3 割以上重なる）
+      const L = Math.hypot(b.x - a.x, b.y - a.y), ex = (b.x - a.x) / L, ey = (b.y - a.y) / L;
+      const out = ccw ? { x: ey, y: -ex } : { x: -ey, y: ex };
+      const sa = a.x * ex + a.y * ey, sb = b.x * ex + b.y * ey;
+      const ds = all.flatMap((l) => {
+        const d = u(l.th);
+        if (Math.abs(d.x * ey - d.y * ex) > 0.035) return [];
+        const p0 = pt(l, (l.s0 + l.s1) / 2), dist = (p0.x - mid.x) * out.x + (p0.y - mid.y) * out.y;
+        if (dist < 1500 || dist > 20000) return [];
+        const q0 = pt(l, l.s0), q1 = pt(l, l.s1), la = q0.x * ex + q0.y * ey, lb = q1.x * ex + q1.y * ey;
+        const ov = Math.min(Math.max(sa, sb), Math.max(la, lb)) - Math.max(Math.min(sa, sb), Math.min(la, lb));
+        return ov >= 0.3 * L ? [{ dist, solid: l.ink / (l.s1 - l.s0) >= 0.8 }] : [];
+      }).sort((p, q) => p.dist - q.dist);
+      if (ds.length) {
+        const twice = ds.find((d) => Math.abs(d.dist - 2 * ds[0].dist) <= 0.1 * d.dist);
+        // 中心線（一点鎖線）とその 2 倍の所の線 → 2 倍の所。1 本だけなら、実線は向こう側、鎖線は中心線とみる
+        width = twice ? twice.dist : ds[0].solid ? ds[0].dist : 2 * ds[0].dist;
+        width = Math.round(width / 10) * 10;
+        fromLines = true;
+      }
+    }
+    const nm = texts.map((t) => ({ t, m: ROAD_NAME.exec(norm(t.s)) })).filter((x) => x.m && near(x.t) <= 20000).sort((p, q) => near(p.t) - near(q.t))[0];
+    return { edge: k, ...(width ? { width } : {}), ...(nm ? { name: nm.m![0] } : {}) };
+  });
+  const am = texts.map((t) => /敷地面積[:：]?([\d,]+(?:\.\d+)?)(?:m2|m²)/.exec(norm(t.s))).find(Boolean);
+  const areaRead = am ? Number(am[1].replace(/,/g, '')) : undefined;
+  return { pts: P, roads, ...(areaRead && areaRead > 0 ? { areaRead } : {}), byText: edgeLine.some((l) => l.labeled), ...(fromLines ? { widthFromLines: true } : {}) };
+}

@@ -1,5 +1,5 @@
 /**
- * 配置図から読んだもの（ます・メーター・立水栓・敷地の高さ）を工事に入れる（純関数）。
+ * 配置図から読んだもの（ます・メーター・立水栓・敷地の高さ・敷地境界と道路）を工事に入れる（純関数）。
  * 敷地の高さを先に入れるので、ますの深さ（標準の管底）はその場所の地面から決まる
  */
 import type { Doc } from './doc';
@@ -9,6 +9,11 @@ import { markDownstream, pickOutletManhole, SEWER_OUT_REACH } from './drainOutle
 
 export function applySite(doc: Doc, floorId: string, site: SiteResult): { doc: Doc; placed: number } {
   let cur: Doc = { ...doc, site: { ...(doc.site ?? {}), ...(site.levels.length ? { groundPoints: site.levels.map((l) => ({ x: l.x, y: l.y, gl: l.gl })) } : {}) } };
+  // 敷地境界・道路（手で描いた・直した境界は上書きしない）
+  const bd = site.boundary;
+  if (bd && cur.site?.boundaryFrom !== 'hand') {
+    cur = { ...cur, site: { ...cur.site, boundary: bd.pts.map((p) => ({ x: p.x, y: p.y })), roads: bd.roads.map((r) => ({ ...r })), boundaryFrom: 'drawing', ...(bd.areaRead ? { siteAreaRead: bd.areaRead } : {}) } };
+  }
   let placed = 0;
   const ids: string[] = [];
   for (const it of site.items) {
