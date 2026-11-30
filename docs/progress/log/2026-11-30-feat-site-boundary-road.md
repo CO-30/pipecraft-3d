@@ -28,8 +28,15 @@
 ## テスト
 - 単体: 全 1,643 合格（4 スキップ）。追加は site 9・siteBoundary 12・planRead 4・siteApply 1・store 5・repository 1・drainPlanSite 2、noOverlap に敷地つきの現場（全自治体）
   - 1 回だけ、E2E の準備（画面のビルド）と同時に流した全体で shinsei.test.tsx「分岐がある工事」が失敗 → 単独・全体 2 回とも合格（CPU が混み合ったときの時間切れ。今回の変更の範囲外）
-- E2E: site.spec（PC・iPhone・Android: 四角で作る→道路・幅員・道路名→点のドラッグと元に戻す→点を足す・消す→打ちかけの道路名→なぞって描き直す）、planauto に配置図の敷地境界の取り込み。全体の結果は下に追記
+- E2E: site.spec（PC・iPhone・Android: 四角で作る→道路・幅員・道路名→点のドラッグと元に戻す→点を足す・消す→打ちかけの道路名→なぞって描き直す）、planauto に配置図の敷地境界の取り込み
+- E2E 全体: 288 合格・15 スキップ・失敗 0（PC・iPhone エミュ・Android エミュ、15.4 分。trace を切る前は 20.2 分で beginner 2 件が時間切れ）。beginner（PC）は単独 3 回でも 15 合格
 - 証拠: test-evidence/*-site-01-edit.png・*-site-02-redraw.png・*-planauto-site-boundary.png
+
+## ついでに見つけて直したこと（E2E の時間切れの本当の原因）
+- 全体の E2E で beginner（PC）の 2 件が失敗。main でも同じく失敗 → 今回の変更ではない
+- 原因: 前回（PR #157）入れた `trace: 'retain-on-failure'` は「全部のテストで記録して、落ちなければ捨てる」ので、長いテストが 16.8 秒 → 30.5 秒に延び、30 秒の時間切れにかかっていた（記録を切ると main でも合格を確認）。phase4 積算（iPhone）などの「まれな時間切れ」も同じ理由で起きやすくなる
+- 直し方: 記録は `PW_TRACE=1` を付けたときだけ取る（揺らぎを調べるとき: `PW_TRACE=1 npx playwright test …`）
+- 2D+3D の並びを `grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)` に。`1fr` だと 3D の canvas の幅より狭くならず、遅い端末で「3D → 2D+3D」に切り替えると平面図の列が 0 になって消えることがあった
 
 ## 申請に使った図面が届いたら（逆算の分析の手順）
 人が用意する資料: 実際に受理された申請図面（排水平面図・給水平面図。できれば同じ物件の配置図・平面図の PDF も）
