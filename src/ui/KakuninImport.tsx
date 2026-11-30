@@ -18,7 +18,7 @@ export function KakuninImport({ set, onMessage, disabled = false, onBusy }: { se
   const setBusy = (b: boolean) => { setBusyState(b); onBusy?.(b); };
   const run = async (files: FileList | null) => {
     if (!files?.length) return;
-    if (disabled) { if (input.current) input.current.value = ''; return; }
+    if (disabled) { if (input.current) input.current.value = ''; onMessage('書類を作っている間は読み込めません。作り終わってから、もう一度選んでください', true); return; }
     setBusy(true);
     try {
       const { pdfTextLines } = await import('../import/pdfText');

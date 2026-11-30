@@ -76,9 +76,10 @@ describe('申請図面の画面', () => {
     const html = () => screen.getByTestId('shinsei-preview').innerHTML;
     await waitFor(() => expect(html()).toContain('→別図'));
     expect(html().match(/<svg/g)?.length).toBe(2); // 本線＋枝
-    const warnings = screen.getByTestId('shinsei-warnings').textContent ?? '';
-    expect(warnings).toContain('含めていません');
-    expect(warnings).toContain('見つからない');
+    // 「見つからない」はプロファイルの読み込み（IndexedDB・非同期）の後に出るので待つ（すぐ読むとまれに未読み込みで失敗した。2026-11-30）
+    const warnings = () => screen.getByTestId('shinsei-warnings').textContent ?? '';
+    await waitFor(() => expect(warnings()).toContain('見つからない'));
+    expect(warnings()).toContain('含めていません');
     expect(html()).toContain('標準（下水道協会方式を参考）');
   });
 

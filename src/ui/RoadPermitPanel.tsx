@@ -15,14 +15,18 @@ import { isoOf } from '../road/draw';
 const fontBytes = () => fetch(`${import.meta.env.BASE_URL}fonts/NotoSansJP-JIS.ttf`).then((r) => { if (!r.ok) throw new Error('フォントを読み込めません'); return r.arrayBuffer(); });
 const tid = (f: FormField) => `road-${f.id.slice(5)}`;
 
-/** locked: 確認申請書の読み込み中など、書類を出してはいけないとき（読み込んだ道路の値が入らない書類になるため） */
-export function RoadPermitPanel({ contractor, siteName, date, locked = false }: { contractor: Contractor; siteName: string; date: Date; locked?: boolean }) {
+/**
+ * locked: 確認申請書の読み込み中など、書類を出してはいけないとき（読み込んだ道路の値が入らない書類になるため）。
+ * onBusy: 書類の作成の始まり・終わり（作成中は確認申請書の読み込みを止めてもらう）
+ */
+export function RoadPermitPanel({ contractor, siteName, date, locked = false, onBusy }: { contractor: Contractor; siteName: string; date: Date; locked?: boolean; onBusy?: (busy: boolean) => void }) {
   const doc = useStore((s) => s.doc);
   const meta = useStore((s) => s.meta);
   const updateSite = useStore((s) => s.updateSite);
   const [open, setOpen] = useState(false);
   const [offices, setOffices] = useState<RoadOffices>({});
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusyState] = useState(false);
+  const setBusy = (b: boolean) => { setBusyState(b); onBusy?.(b); };
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 

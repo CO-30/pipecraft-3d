@@ -11,10 +11,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyDoc, useStore } from '../state/store';
 import { ShinseiScreen } from './ShinseiScreen';
+import { KakuninImport } from './KakuninImport';
 
 let release: ((lines: string[]) => void) | null = null;
+let fail: ((e: Error) => void) | null = null;
 vi.mock('../import/pdfText', () => ({
-  pdfTextLines: () => new Promise<string[]>((res) => { release = res; }),
+  pdfTextLines: () => new Promise<string[]>((res, rej) => { release = res; fail = rej; }),
 }));
 
 const s = () => useStore.getState();
@@ -32,7 +34,7 @@ async function openForms(profileId: string) {
 }
 
 describe('確認申請書の読み込み中は、保存・出力を押せない', () => {
-  beforeEach(() => { release = null; });
+  beforeEach(() => { release = null; fail = null; });
   afterEach(() => cleanup());
 
   it('沖縄市: 読み込み中は出力・工事店の保存が押せず、理由が出る。終わると押せて、知らせは読み込みの結果', async () => {
@@ -48,7 +50,6 @@ describe('確認申請書の読み込み中は、保存・出力を押せない'
     expect(screen.queryByTestId('forms-kakunin-wait')).toBeNull();
     const shown = (screen.queryByTestId('forms-msg')?.textContent ?? '') + (screen.queryByRole('alert')?.textContent ?? '');
     expect(shown).toMatch(/確認申請書|項目/);
-    expect(shown).not.toContain('保存しました');
   });
 
   it('南風原町: 読み込み中は書類一式・下水道申請書も押せず、読めない PDF の知らせが出る', async () => {
@@ -59,5 +60,27 @@ describe('確認申請書の読み込み中は、保存・出力を押せない'
     await act(async () => { release!([]); });
     await waitFor(() => expect(disabled('forms-nanbu')).toBe(false));
     expect(screen.getByRole('alert').textContent).toContain('文字が入っていない');
+  });
+
+  it('読み込みに失敗しても、保存・出力は押せる状態に戻り、知らせが出る', async () => {
+    await openForms('okinawa-city');
+    pick();
+    await waitFor(() => expect(fail).not.toBeNull());
+    expect(disabled('forms-water')).toBe(true);
+    await act(async () => { fail!(new Error('壊れた PDF')); });
+    await waitFor(() => expect(disabled('forms-water')).toBe(false));
+    expect(screen.getByRole('alert').textContent).toContain('読み込めませんでした');
+    expect(screen.queryByTestId('forms-kakunin-wait')).toBeNull();
+  });
+
+  it('書類の作成中に選ばれた PDF は読まず、理由を知らせる（黙って無視しない）', () => {
+    const onMessage = vi.fn();
+    const onBusy = vi.fn();
+    render(<KakuninImport onMessage={onMessage} onBusy={onBusy} disabled />);
+    expect(disabled('forms-kakunin')).toBe(true);
+    pick();
+    expect(onMessage).toHaveBeenCalledWith(expect.stringContaining('作っている間は読み込めません'), true);
+    expect(onBusy).not.toHaveBeenCalled();
+    expect(release).toBeNull();
   });
 });

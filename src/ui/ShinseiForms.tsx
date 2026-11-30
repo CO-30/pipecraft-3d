@@ -43,8 +43,12 @@ export function ShinseiForms({ profile, siteName, date }: { profile: Municipalit
   const [contractorLoaded, setContractorLoaded] = useState(false);
   const [showContractor, setShowContractor] = useState(false);
   const [busy, setBusy] = useState('');
-  /** 確認申請書の読み込み中（その間は保存・出力を止める） */
-  const [reading, setReading] = useState(false);
+  /** 確認申請書の読み込み中の数（その間は保存・出力を止める。数えるのは、様式の切り替えで読み込みの部品が入れ替わっても早く 0 にしないため） */
+  const [readCount, setReadCount] = useState(0);
+  const reading = readCount > 0;
+  const onReading = (b: boolean) => setReadCount((n) => Math.max(0, n + (b ? 1 : -1)));
+  /** 道路の書類の作成中 */
+  const [roadBusy, setRoadBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
@@ -96,8 +100,8 @@ export function ShinseiForms({ profile, siteName, date }: { profile: Municipalit
   };
 
   const onKakunin = (m: string, error?: boolean) => { if (error) { setErr(m); setMsg(''); } else { setMsg(m); setErr(''); } };
-  const kakunin = <KakuninImport set={set} onMessage={onKakunin} disabled={!!busy} onBusy={setReading} />;
-  const locked = !!busy || reading;
+  const kakunin = <KakuninImport set={set} onMessage={onKakunin} disabled={!!busy || roadBusy || reading} onBusy={onReading} />;
+  const locked = !!busy || roadBusy || reading;
   const readingNote = reading ? <p className="small muted" data-testid="forms-kakunin-wait" role="status">確認申請書を読み込んでいます。読み込みが終わるまで、保存と書類の出力は待ってください（読み込んだ値を書類に入れるため）</p> : null;
   const nanbu = isNanbu(set);
   const drill = useMemo(() => (nanbu ? drillChecks(doc, { ...roadValues(doc, { name: siteName, address: meta?.address }, contractor, {}), ...values }, profile.name) : []), [nanbu, doc, values, siteName, meta?.address, contractor, profile.name]);
@@ -114,7 +118,7 @@ export function ShinseiForms({ profile, siteName, date }: { profile: Municipalit
           </label>
         ))}
       </div>
-      <button className="primary" data-testid="contractor-save" disabled={reading} onClick={saveContractor}>保存</button>
+      <button className="primary" data-testid="contractor-save" disabled={locked} onClick={saveContractor}>保存</button>
     </section>
   ) : null;
   if (!set) {
@@ -127,7 +131,7 @@ export function ShinseiForms({ profile, siteName, date }: { profile: Municipalit
         {err && <p className="est-provisional" role="alert">{err}</p>}
         {msg && <p className="small muted" data-testid="forms-msg">{msg}</p>}
         {contractorUi}
-        <RoadPermitPanel contractor={contractor} siteName={siteName} date={date} locked={reading} />
+        <RoadPermitPanel contractor={contractor} siteName={siteName} date={date} locked={!!busy || reading} onBusy={setRoadBusy} />
       </div>
     );
   }
@@ -196,7 +200,7 @@ export function ShinseiForms({ profile, siteName, date }: { profile: Municipalit
           ))}
         </ul>
       </section>
-      <RoadPermitPanel contractor={contractor} siteName={siteName} date={date} locked={reading} />
+      <RoadPermitPanel contractor={contractor} siteName={siteName} date={date} locked={!!busy || reading} onBusy={setRoadBusy} />
     </div>
   );
 }
