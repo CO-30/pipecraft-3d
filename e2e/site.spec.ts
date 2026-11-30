@@ -1,0 +1,74 @@
+/**
+ * 敷地境界・道路を手で作る・直す（建物 ▸ 敷地）。四角で作る → 辺を道路にして幅員・道路名 → 点を動かす（1 回で元に戻せる）
+ * → 点を足す・消す → 消して指でなぞって描き直す → 申請図面の排水平面図に出る
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { createProject, evidence, planToScreen, show, stroke, tap, touchSession, useTool } from './helpers';
+
+const site = (page: Page) => page.evaluate(() => (window as any).__pc.getState().doc.site) as Promise<{ boundary?: { x: number; y: number }[]; roads?: { edge: number; width?: number; name?: string }[] }>;
+const mid = (p: { x: number; y: number }[], i: number) => ({ x: (p[i].x + p[(i + 1) % p.length].x) / 2, y: (p[i].y + p[(i + 1) % p.length].y) / 2 });
+
+test('敷地境界を四角で作り、道路の辺・幅員・道路名を入れ、点を動かす・足す・消す・描き直す', async ({ page }) => {
+  await page.goto('/');
+  await createProject(page, '敷地を描く');
+  await show(page, '2D');
+  const touch = await touchSession(page);
+  await useTool(page, 'site');
+  await expect(page.getByTestId('site-panel')).toContainText('敷地境界はまだありません');
+  await page.getByTestId('site-rect').click();
+  await expect(page.locator('[data-site-vertex]')).toHaveCount(4);
+  await expect(page.getByTestId('site-no-road')).toBeVisible();
+  let s = await site(page);
+  const p0 = s.boundary!;
+
+  // 辺 1 をタップ → 道路に面する・幅員・道路名
+  await tap(page, await planToScreen(page, mid(p0, 0).x, mid(p0, 0).y), touch);
+  await expect(page.getByTestId('sel-bar')).toContainText('敷地境界の辺 1');
+  await page.getByTestId('site-edge-road').check();
+  await page.getByTestId('site-road-width').fill('5000');
+  await page.getByTestId('site-road-width').press('Enter');
+  await page.getByTestId('site-road-name').fill('町道292号');
+  await page.getByTestId('site-road-name').press('Enter');
+  await expect(page.locator('[data-road="0"]')).toContainText('町道292号 道路幅員 5,000');
+  await expect(page.getByTestId('sel-bar')).toContainText('道路境界線の辺 1');
+  await expect(page.getByTestId('site-no-road')).toHaveCount(0);
+  s = await site(page);
+  expect(s.roads).toEqual([{ edge: 0, width: 5000, name: '町道292号' }]);
+
+  // 画面に見えている点を内側へ 0.7m ドラッグ → 面積が変わり、戻すで 1 回で元の位置へ
+  const area0 = await page.getByTestId('site-area').textContent();
+  const box = (await page.getByTestId('plan').boundingBox())!;
+  const inView = async (x: number, y: number) => { const q = await planToScreen(page, x, y); return q.x > box.x + 1 && q.x < box.x + box.width - 1 && q.y > box.y + 1 && q.y < box.y + box.height - 1; };
+  const cx = (p0[0].x + p0[2].x) / 2, cy = (p0[0].y + p0[2].y) / 2;
+  let vi = -1, dx = 0, dy = 0;
+  for (let i = 0; i < 4 && vi < 0; i++) {
+    const ox = -Math.sign(p0[i].x - cx) * 700, oy = -Math.sign(p0[i].y - cy) * 700;
+    if (await inView(p0[i].x, p0[i].y) && await inView(p0[i].x + ox, p0[i].y + oy)) { vi = i; dx = ox; dy = oy; }
+  }
+  expect(vi).toBeGreaterThanOrEqual(0);
+  await stroke(page, [await planToScreen(page, p0[vi].x, p0[vi].y), await planToScreen(page, p0[vi].x + dx, p0[vi].y + dy)], touch);
+  await expect(page.getByTestId('site-area')).not.toHaveText(area0!);
+  s = await site(page);
+  expect(Math.abs(s.boundary![vi].x - (p0[vi].x + dx))).toBeLessThan(150);
+  await page.screenshot({ path: evidence('site-01-edit') });
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('site-area')).toHaveText(area0!);
+
+  // 辺 1 に点を足す → 道路は分かれた 2 本の辺に付く。足した点を消すと 1 本に戻る
+  await tap(page, await planToScreen(page, mid(p0, 0).x, mid(p0, 0).y), touch);
+  await page.getByTestId('site-edge-split').click();
+  await expect(page.locator('[data-site-vertex]')).toHaveCount(5);
+  await expect(page.locator('[data-road-edge="1"]')).toHaveCount(2);
+  await page.getByTestId('site-vertex-del').click();
+  await expect(page.locator('[data-site-vertex]')).toHaveCount(4);
+  await expect(page.locator('[data-road-edge="1"]')).toHaveCount(1);
+
+  // 消して、指で 1 周なぞって描き直す
+  await page.getByTestId('site-clear').click();
+  await expect(page.locator('[data-site-vertex]')).toHaveCount(0);
+  // 平面図の見えている範囲の内側を 1 周
+  const pts = [[0.08, 0.1], [0.92, 0.1], [0.92, 0.85], [0.08, 0.85], [0.08, 0.1]].map(([fx, fy]) => ({ x: box.x + box.width * fx, y: box.y + box.height * fy }));
+  await stroke(page, pts, touch);
+  await expect(page.locator('[data-site-vertex]')).toHaveCount(4);
+  await page.screenshot({ path: evidence('site-02-redraw') });
+});

@@ -76,6 +76,20 @@ const sitePlan = () => sheet(100, ({ line, text }) => {
   text(3000, -2600, 'S:1/100', 12);
 }, false);
 
+/** 配置図（1/100）: 家の外形と、一点鎖線の敷地境界（北が道路）・境界の文字・幅員・道路名 */
+const lotPlan = () => sheet(100, ({ line, text }) => {
+  for (const [x1, y1, x2, y2] of [[-60, -60, W + 60, -60], [W + 60, -60, W + 60, D + 60], [W + 60, D + 60, -60, D + 60], [-60, D + 60, -60, -60]]) line(x1, y1, x2, y2, 0.38);
+  const lot = [[-3000, -2000], [W + 3000, -2000], [W + 3000, D + 2500], [-3000, D + 2500]];
+  lot.forEach(([x1, y1], i) => {
+    const [x2, y2] = lot[(i + 1) % 4], L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+    for (let s = 0; s < L; s += 1640) { line(x1 + ux * s, y1 + uy * s, x1 + ux * Math.min(L, s + 1200), y1 + uy * Math.min(L, s + 1200), 0.2); if (s + 1440 < L) line(x1 + ux * (s + 1400), y1 + uy * (s + 1400), x1 + ux * (s + 1440), y1 + uy * (s + 1440), 0.2); }
+  });
+  line(-8000, D + 2500 + 6070, W + 8000, D + 2500 + 6070, 0.2); // 道路の向こう側
+  text(W / 2, -1700, '隣地境界線'); text(W + 3300, D / 2, '隣地境界線'); text(-3300, D / 2, '隣地境界線');
+  text(W / 2, D + 2800, '道路境界線'); text(W / 2, D + 5000, '道路幅員6,070'); text(W / 2 + 4000, D + 5000, '町道292号');
+  text(3000, -4600, 'S:1/100', 12);
+}, false);
+
 async function createAuto(page: Page, name: string, files: { name: string; buffer: Buffer }[]) {
   await page.getByTestId('new-project').click();
   await page.getByTestId('np-name').fill(name);
@@ -246,6 +260,27 @@ test.describe('図面から自動で3Dにする', () => {
     expect(doc.site.groundPoints.map((g: { gl: number }) => g.gl).sort((a: number, b: number) => a - b)).toEqual([-950, -500, 0]);
     await show(page, '2D');
     await page.screenshot({ path: evidence('planauto-site-2d') });
+  });
+
+  test('配置図の敷地境界（一点鎖線と「隣地境界線」「道路境界線」）・道路の幅員と道路名が入り、平面図に出る', async ({ page }) => {
+    await createAuto(page, '敷地テスト', [
+      { name: '1階平面図.pdf', buffer: await plan() },
+      { name: '配置図.pdf', buffer: await lotPlan() },
+    ]);
+    await expect(page.getByTestId('import-report')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('ir-found')).toContainText('敷地境界 4 辺');
+    await expect(page.getByTestId('ir-found')).toContainText('道路に面する辺 1（幅員 6.07m・町道292号）');
+    await page.getByTestId('ir-ok').click();
+    const doc = await full(page);
+    expect(doc.site.boundary).toHaveLength(4);
+    expect(doc.site.roads).toEqual([expect.objectContaining({ width: 6070, name: '町道292号' })]);
+    expect(doc.site.boundaryFrom).toBe('drawing');
+    await show(page, '2D');
+    await expect(page.getByTestId('site-lines')).toBeVisible();
+    await useTool(page, 'site');
+    await expect(page.getByTestId('site-from-drawing')).toBeVisible();
+    await expect(page.locator('[data-road-edge="1"]')).toHaveCount(1);
+    await page.screenshot({ path: evidence('planauto-site-boundary') });
   });
 
   test('平面図だけでも作れる。足りない図面は「確かめてほしいこと」に出る', async ({ page }) => {
