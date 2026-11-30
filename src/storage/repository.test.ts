@@ -55,6 +55,11 @@ describe('IndexedDB 保存', () => {
     const noApp = parseProject(JSON.stringify({ ...sample(), site: { designGL: -100 } }));
     expect(noApp.site?.application).toBeUndefined();
   });
+  it('敷地境界・道路（site.boundary・roads）は往復で保持される', () => {
+    const site = { boundary: [{ x: 0, y: 0 }, { x: 10000, y: 0 }, { x: 10000, y: 8000 }], roads: [{ edge: 1, width: 5000, name: '町道292号' }], boundaryFrom: 'drawing' as const, siteAreaRead: 40.5 };
+    const back = parseProject(JSON.stringify({ ...sample(), site }));
+    expect(back.site).toEqual(site);
+  });
   it('本体データが破損していたら直前のバックアップから復旧', async () => {
     const r = new DexieProjectRepository(nextName());
     const p1 = sample();

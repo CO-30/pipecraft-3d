@@ -17,8 +17,9 @@ export default defineConfig({
     baseURL: 'http://localhost:4173',
     channel: 'chrome',
     screenshot: 'only-on-failure',
-    // まれにしか落ちないテストの原因を後から追えるように、落ちたときだけ操作の記録（trace）を test-results/ に残す
-    trace: 'retain-on-failure',
+    // 操作の記録（trace）は、揺らぎを調べるときだけ PW_TRACE=1 で取る（落ちたときだけ test-results/ に残す）。
+    // 記録はすべてのテストで取るため、ふだん付けると時間が 2 倍近くになり、長いテストが時間切れになる（2026-11-30）
+    trace: process.env.PW_TRACE ? 'retain-on-failure' : 'off',
     launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
   },
   webServer: { command: 'npx tsc -b && npx vite build --mode e2e --outDir dist-e2e && npx vite preview --outDir dist-e2e --port 4173 --strictPort', port: 4173, reuseExistingServer: false, timeout: 120_000 },

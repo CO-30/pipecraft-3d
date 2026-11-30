@@ -18,4 +18,19 @@ describe('配置図の内容を工事に入れる（applySite）', () => {
     expect(manholeDepth(m, r.doc.building, r.doc.site)).toBe(600);
     expect(portNodes(r.doc.network, m.id)[0].pos.z).toBe(-600 - 500 - 600);
   });
+  it('読んだ敷地境界・道路を入れる（図面から読んだ印つき）。前から手で描いた境界があれば上書きしない', () => {
+    const b = createBuildingFromDims({ width: 8000, depth: 6000, floors: 1, floorHeight: 2900, wallThickness: 150, slabThickness: 200 });
+    const pts = [{ x: -3000, y: -2000 }, { x: 11000, y: -2000 }, { x: 11000, y: 9000 }, { x: -3000, y: 9000 }];
+    const boundary = { pts, roads: [{ edge: 2, width: 6070, name: '町道292号' }], areaRead: 154, byText: true, labeledEdges: 4 };
+    const r = applySite({ ...emptyDoc(), building: b }, b.floors[0].id, { items: [], levels: [], boundary });
+    expect(r.doc.site?.boundary).toEqual(pts);
+    expect(r.doc.site?.roads).toEqual([{ edge: 2, width: 6070, name: '町道292号' }]);
+    expect(r.doc.site?.boundaryFrom).toBe('drawing');
+    expect(r.doc.site?.siteAreaRead).toBe(154);
+    const hand = { ...emptyDoc(), building: b, site: { boundary: pts.slice(0, 3), boundaryFrom: 'hand' as const } };
+    expect(applySite(hand, b.floors[0].id, { items: [], levels: [], boundary }).doc.site?.boundary).toHaveLength(3);
+    // 前に読んだ敷地面積は、新しく読んだ図面に無ければ消す（古い面積と比べない）
+    const old = { ...emptyDoc(), building: b, site: { siteAreaRead: 999 } };
+    expect(applySite(old, b.floors[0].id, { items: [], levels: [], boundary: { ...boundary, areaRead: undefined } }).doc.site?.siteAreaRead).toBeUndefined();
+  });
 });

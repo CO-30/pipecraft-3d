@@ -73,7 +73,7 @@ export async function show(page: Page, layout: '2D' | '3D' | '2D+3D') {
   await page.getByRole('button', { name: layout, exact: true }).click();
 }
 
-const BUILD_TOOLS = new Set(['outline', 'wall', 'room', 'door', 'window', 'underlay']);
+const BUILD_TOOLS = new Set(['outline', 'wall', 'room', 'door', 'window', 'underlay', 'site']);
 /** 道具を選ぶ。建物系（外形・壁・部屋・ドア・窓・下敷き）は「建物」を開いてから選ぶ */
 export async function useTool(page: Page, id: string) {
   if (BUILD_TOOLS.has(id) && !(await page.getByTestId('building-tools').isVisible())) await page.getByTestId('tool-building').click();

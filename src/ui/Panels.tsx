@@ -2,6 +2,7 @@
  * 編集画面のパネル類：プロパティ（選択対象の設定）、階バー、表示切替、ツールバー。
  */
 import { AddNoteButton, NoteEditor } from './Notes';
+import { SitePanel } from './SitePanel';
 import { noteNumbers } from '../model/notes';
 import { isUnderfloorDrain, underfloorLevels } from '../model/underfloorSlope';
 import { resolveSupplyRules } from '../model/hydraulics/supplyRules';
@@ -124,6 +125,7 @@ export function PropertyPanel() {
   const { building: b, network: net } = doc;
 
   if (sel?.kind === 'note' && doc.notes?.[sel.id]) return <NoteEditor key={sel.id} id={sel.id} />;
+  if (tool === 'site' || sel?.kind === 'siteVertex' || sel?.kind === 'siteEdge') return <SitePanel />;
   if (sel?.kind === 'segment' && net.segments[sel.id]) {
     const seg = net.segments[sel.id];
     const preview = branchDeletionPreview(net, seg.id);
@@ -753,6 +755,7 @@ const TOOL_HELP: Record<Tool, string> = {
   fixture: '種類を選んで図面をタップすると器具を置きます',
   underlay: '下敷き（図面・写真・航空写真）を読み込み、ドラッグで位置を合わせます',
   note: '図面をタップした所にメモを置きます（配管・器具の上をタップするとそれに付き、動かすとついてきます）',
+  site: '敷地境界と道路を描きます。無いときは指でなぞるか「建物のまわりに四角で作る」。点をドラッグで動かし、辺をタップして道路・幅員を入れます（いちばん下の階に描きます）',
 };
 
 export function FloorBar({ compact = false }: { compact?: boolean }) {
@@ -904,6 +907,7 @@ const MAIN_TOOLS: { id: Tool; icon: string; label: string }[] = [
 const BUILD_TOOLS: { id: Tool; icon: string; label: string }[] = [
   { id: 'outline', icon: '✏️', label: '外形' }, { id: 'wall', icon: '▭', label: '壁' }, { id: 'room', icon: '⬚', label: '部屋' },
   { id: 'door', icon: '🚪', label: 'ドア' }, { id: 'window', icon: '🪟', label: '窓' }, { id: 'underlay', icon: '🗺️', label: '下敷き' },
+  { id: 'site', icon: '🛣️', label: '敷地' },
 ];
 const BUILD_IDS = new Set<Tool>([...BUILD_TOOLS.map((t) => t.id), 'split']);
 
@@ -979,6 +983,8 @@ export function SelectionBar() {
   else if (sel.kind === 'room' && b.rooms[sel.id]) label = `部屋「${b.rooms[sel.id].name}」`;
   else if (sel.kind === 'member') label = '梁・軒・バルコニー・階段';
   else if (sel.kind === 'note' && doc.notes?.[sel.id]) label = `メモ ${noteNumbers(doc.notes).get(sel.id)}`;
+  else if (sel.kind === 'siteVertex' && doc.site?.boundary?.[Number(sel.id)]) label = `敷地境界の点 ${Number(sel.id) + 1}`;
+  else if (sel.kind === 'siteEdge' && doc.site?.boundary?.[Number(sel.id)]) label = `${doc.site.roads?.some((r) => r.edge === Number(sel.id)) ? '道路境界線' : '敷地境界'}の辺 ${Number(sel.id) + 1}`;
   else return null;
   return (
     <div className="sel-bar" data-testid="sel-bar">
