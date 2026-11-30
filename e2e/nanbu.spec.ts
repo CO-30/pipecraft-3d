@@ -49,7 +49,9 @@ test.describe('南部水道企業団の給水申請', () => {
     // 2 回目は入力済みを変えない
     await page.getByTestId('app-ownerName').fill('水野 次郎');
     await page.getByTestId('forms-kakunin-file').setInputFiles({ name: '確認申請書.pdf', mimeType: 'application/pdf', buffer: await kakuninPdf() });
-    await expect(page.getByTestId('forms-msg')).toContainText('入力済み');
+    // 1 回目の知らせにも「入力済み」が入っているので、2 回目の読み込みが終わった知らせ（すべて入力済み）を待つ。
+    // 待たないと、遅い端末で 2 回目の知らせが後から「保存しました」を上書きする
+    await expect(page.getByTestId('forms-msg')).toContainText('すべて入力済みでした');
     await expect(page.getByTestId('app-ownerName')).toHaveValue('水野 次郎');
 
     // 工事店の情報
