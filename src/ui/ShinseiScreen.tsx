@@ -254,7 +254,7 @@ export function ShinseiScreen({ onClose, initialDocs = false }: {
       <header>
         <button className="back" data-testid="close-shinsei" onClick={onClose}>‹ 図面へ</button>
         <strong>申請図面</strong>
-        <span className="muted small">配管データから縦断図・立面図・水理計算書を自動で作ります</span>
+        <span className="muted small shinsei-lead">配管データから平面図・縦断図・立面図・水理計算書を自動で作ります</span>
         <span className="grow" />
         <button data-testid="shinsei-docs" disabled={!!busy} onClick={() => setDocsOpen(true)} title="申請書・道路の書類・申請図面を、状態を見ながらまとめて保存">📂 提出書類一式</button>
         <button data-testid="shinsei-bundle" disabled={!!busy} onClick={() => setBundleOpen(true)} title="作れる図面をまとめて 1 つの PDF に">📦 まとめてPDF</button>
@@ -268,7 +268,7 @@ export function ShinseiScreen({ onClose, initialDocs = false }: {
             {profiles.all().map((p) => <option key={p.id} value={p.id}>{p.name}{p.unverified.length ? '（要確認あり）' : ''}</option>)}
           </select>
         </label>
-        <button data-testid="shinsei-manage-profiles" onClick={() => setShowProfiles(true)}>⚙ プロファイルを管理</button>
+        <button data-testid="shinsei-manage-profiles" aria-label="プロファイルを管理" title="プロファイルを管理" onClick={() => setShowProfiles(true)}>⚙<span className="wide-text"> プロファイルを管理</span></button>
         <span className="field inline">
           <NumField label="設計GL（1階床 FL± mm）" value={gl ?? 0} testId="shinsei-gl" onCommit={(v) => updateSite({ designGL: v })} />
           {gl === undefined

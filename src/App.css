@@ -535,3 +535,20 @@ header .lbl { margin-left: 2px; }
 .issues li.prices .tag { background: #64748b; }
 .issues li.prices .row { display: flex; gap: 8px; align-items: center; }
 [data-testid="issues-design-ok"] { color: #15803d; margin: 4px 0 8px; }
+
+/* スマホの見やすさ（2026-12-01 見直し）: 申請図面の画面は、図の種類を 5 列 × 2 段にそろえて先頭に置き、設定は 1 行に詰めて、図を広く見せる */
+@media (max-width: 700px) {
+  .shinsei > header .shinsei-lead { display: none; }
+  /* 上のボタン 5 つ（提出書類一式・まとめてPDF・PDF・DXF・SVG）を 1 行に収める */
+  .shinsei > header { gap: 5px; }
+  .shinsei > header button:not(.back) { padding: 0 5px; font-size: 12px; min-height: 38px; white-space: nowrap; letter-spacing: -0.02em; }
+  .shinsei-controls { gap: 6px 8px; padding: 6px 8px; }
+  .shinsei-controls .shinsei-kinds { order: -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; width: 100%; flex-basis: 100%; }
+  .shinsei-controls .shinsei-kinds button { margin: 0; border-radius: 8px; min-height: 38px; padding: 0 2px; font-size: 11.5px; letter-spacing: -0.02em; }
+  .shinsei-controls > label.field.inline:first-of-type { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+  .shinsei-controls > label.field.inline:first-of-type select { min-width: 0; flex: 1 1 0; width: 100%; }
+  .shinsei-controls .wide-text { display: none; }
+  /* 図面の上のボタン（積算・申請図面・表示）は、絵だけだと何のボタンか分からないので小さく名前を付ける */
+  .app.narrow header .est-open, .app.narrow header [data-testid="toggle-vis"] { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; padding: 2px 5px; }
+  .app.narrow header .est-open .lbl, .app.narrow header [data-testid="toggle-vis"] .lbl { display: block; margin: 0; font-size: 9px; font-weight: 600; white-space: nowrap; }
+}
