@@ -170,6 +170,11 @@ export const siteSchema = z.object({
   manholeSuppressed: z.array(z.object({ x: z.number().finite(), y: z.number().finite() })).optional(),
   /** 申請書類の入力値（様式の項目 id → 文字列）。省略可 */
   application: z.record(z.string(), z.string()).optional(),
+  /** 敷地境界・道路（2026-11-30 追加。省略可） */
+  boundary: z.array(z.object({ x: z.number().finite(), y: z.number().finite() })).optional(),
+  roads: z.array(z.object({ edge: z.number().int().min(0), width: z.number().finite().positive().optional(), name: z.string().optional() })).optional(),
+  boundaryFrom: z.enum(['drawing', 'hand']).optional(),
+  siteAreaRead: z.number().finite().positive().optional(),
 });
 
 /** 図面・3D のメモ（v5 の途中で追加したため省略可） */
