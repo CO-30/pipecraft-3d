@@ -16,8 +16,8 @@ import { groupRuns } from '../model/drainRuns';
 import { dateJa } from './report';
 import { SCALES } from './drawingPdf';
 import { around, LabelPlacer, textWidth, type LabelLine } from './labelLayout';
-import { chainLine, drawFrame, drawTitleBlock, GRAY, PAPER_MM, titleWidth, WARN, type Sheet } from './sheet';
-import { edgeLength, roadLines } from '../model/site';
+import { drawGroundMarks, drawSiteLines, sitePoints } from './planSite';
+import { drawFrame, drawTitleBlock, GRAY, PAPER_MM, titleWidth, WARN, type Sheet } from './sheet';
 import { drawLegendBox, type SheetMeta } from './profileSheet';
 
 export type DrainPlanMeta = SheetMeta & {
@@ -29,14 +29,11 @@ const WALL = '#6b7280';
 /** 排水の口がある器具だけ描く（メーター・タンク・電気などは排水の平面図に要らない） */
 const hasDrainPort = (t: Fixture['type']) => !isManhole(t) && FIXTURE_CATALOG[t].ports.some((p) => isDrain(p.system));
 const FIX = '#9ca3af';
-/** 敷地境界・道路の線と文字（白黒でも濃く見える灰） */
-const SITE = '#374151';
 /** z がこの階か（最下階より下＝床下・地中は最下階に含める） */
 const onFloor = (b: Doc['building'], f: Floor, z: number) => {
   const first = b.floors[0]?.id === f.id, last = b.floors.at(-1)?.id === f.id;
   return (first || z >= f.elevation - 1) && (last || z < f.elevation + f.height - 1);
 };
-const fmtGL = (gl: number) => (Math.abs(gl) < 1 ? 'GL±0' : `GL${gl > 0 ? '+' : '−'}${Math.abs(Math.round(gl))}`);
 
 type Box = { minX: number; minY: number; maxX: number; maxY: number };
 
@@ -50,7 +47,6 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   drawFrame(sheet);
   const colors = profile.colors;
   const floors = b.floors.length ? b.floors : [{ id: '_', name: '1階', elevation: 0, height: 3000 } as Floor];
-  const bnd = doc.site?.boundary && doc.site.boundary.length >= 3 ? doc.site.boundary : undefined;
 
   // 階ごとの範囲（壁・器具・排水）。1 階は外の桝・公共桝・敷地の高さの点を含む
   type FloorPlan = { f: Floor; box: Box; segs: typeof segs };
@@ -63,10 +59,7 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     for (const s of fs) pts.push(net.nodes[s.a].pos, net.nodes[s.b].pos);
     if (f.id === floors[0].id) for (const g of doc.site?.groundPoints ?? []) pts.push(g);
     // 敷地境界と道路（道路の向こう側まで）も 1 階の図に入れる
-    if (f.id === floors[0].id && bnd) {
-      pts.push(...bnd);
-      for (const r of doc.site?.roads ?? []) { const g = roadLines(bnd, r); if (g?.far) pts.push(...g.far); }
-    }
+    if (f.id === floors[0].id) pts.push(...sitePoints(doc));
     if (!pts.length) continue;
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
     plans.push({ f, box: { minX: Math.min(...xs) - 1200, minY: Math.min(...ys) - 1200, maxX: Math.max(...xs) + 1200, maxY: Math.max(...ys) + 1200 }, segs: fs });
@@ -95,37 +88,9 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     const X = (x: number) => ox + (x - p.box.minX) / scale, Y = (y: number) => oy + (y - p.box.minY) / scale;
     // 階の名前（図の下）
     later.push(() => placer.place(around((X(p.box.minX) + X(p.box.maxX)) / 2, Y(p.box.maxY) - 2, [{ s: p.f.name, size: 3.2 }], { gap: 0, prefer: [90, -90] })));
-    // 敷地境界（一点鎖線）と道路（1 階の図だけ）。実物の書き方: 辺ごとに「隣地境界線／道路境界線 長さ(m)」、
-    // 道路は向こう側の線・道路中心線（一点鎖線）・「道路幅員 5,000」・道路名。幅員が無ければ幅員・中心線は書かない
-    if (p.f.id === floors[0].id && bnd) {
-      const roads = doc.site?.roads ?? [];
-      bnd.forEach((A, i) => {
-        const B = bnd[(i + 1) % bnd.length];
-        chainLine(sheet, X(A.x), Y(A.y), X(B.x), Y(B.y), { w: 0.25, color: SITE });
-        placer.blockSeg(X(A.x), Y(A.y), X(B.x), Y(B.y));
-        const mx = (X(A.x) + X(B.x)) / 2, my = (Y(A.y) + Y(B.y)) / 2;
-        const l: LabelLine = { s: `${roads.some((r) => r.edge === i) ? '道路境界線' : '隣地境界線'} ${(edgeLength(bnd, i) / 1000).toFixed(3)}`, size: 2.2, color: SITE };
-        later.push(() => placer.place(around(mx, my, [l], { gap: 0.8, maxDist: 25, prefer: [-90, 90, 0, 180] })));
-      });
-      for (const r of roads) {
-        const g = roadLines(bnd, r);
-        if (!g) continue;
-        if (g.far) {
-          const [f0, f1] = g.far, [c0, c1] = g.center!;
-          sheet.ops.push({ t: 'line', x1: X(f0.x), y1: Y(f0.y), x2: X(f1.x), y2: Y(f1.y), w: 0.25, color: SITE });
-          placer.blockSeg(X(f0.x), Y(f0.y), X(f1.x), Y(f1.y));
-          chainLine(sheet, X(c0.x), Y(c0.y), X(c1.x), Y(c1.y), { w: 0.13, color: GRAY, dash: 6 });
-          const cx = (X(c0.x) + X(c1.x)) / 2, cy = (Y(c0.y) + Y(c1.y)) / 2;
-          // 中心線の名前は中心線の端寄り、幅員・道路名は道路の真ん中
-          later.push(() => placer.place(around(X(c0.x) + (X(c1.x) - X(c0.x)) * 0.15, Y(c0.y) + (Y(c1.y) - Y(c0.y)) * 0.15, [{ s: '道路中心線', size: 2, color: GRAY }], { gap: 0.6, maxDist: 15, prefer: [-90, 90] })));
-          const lines: LabelLine[] = [{ s: `道路幅員 ${r.width!.toLocaleString('en-US')}`, size: 2.4, color: SITE }, ...(r.name ? [{ s: r.name, size: 2.4, color: SITE }] : [])];
-          later.push(() => placer.place(around(cx, cy, lines, { gap: 0.6, maxDist: 25 })));
-        } else if (r.name) {
-          const m = { x: (g.edge[0].x + g.edge[1].x) / 2 + g.out.x * 1500, y: (g.edge[0].y + g.edge[1].y) / 2 + g.out.y * 1500 };
-          later.push(() => placer.place(around(X(m.x), Y(m.y), [{ s: r.name!, size: 2.4, color: SITE }], { gap: 0.6, maxDist: 25 })));
-        }
-      }
-    }
+    // 敷地境界（一点鎖線）と道路（1 階の図だけ。planSite.ts）
+    const ctx = { sheet, placer, later, X, Y };
+    if (p.f.id === floors[0].id) drawSiteLines(ctx, doc);
     // 壁（芯の線を厚さの分だけ太く）
     for (const w of Object.values(b.walls)) {
       if (w.floorId !== p.f.id) continue;
@@ -154,19 +119,7 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
       placer.blockSeg(X(A.x), Y(A.y), X(B.x), Y(B.y), s.id);
     }
     // 敷地の高さ（1 階の図だけ）: □ で囲んだ GL±0
-    if (p.f.id === floors[0].id) {
-      for (const g of doc.site?.groundPoints ?? []) {
-        const l: LabelLine = { s: fmtGL(g.gl), size: 2.4 };
-        later.push(() => {
-          // 置いた文字を □ で囲む
-          const t = placer.place(around(X(g.x), Y(g.y), [l], { gap: 0.6, maxDist: 15 }))?.texts[0];
-          if (t) {
-            const tw = textWidth(t.s, t.size), x0 = t.anchor === 'middle' ? t.x - tw / 2 : t.anchor === 'end' ? t.x - tw : t.x;
-            sheet.ops.push({ t: 'rect', x: x0 - 0.8, y: t.y - t.size * 0.95, w: tw + 1.6, h: t.size * 1.3, lw: 0.2 });
-          }
-        });
-      }
-    }
+    if (p.f.id === floors[0].id) drawGroundMarks(ctx, doc);
     // 桝と器具の口
     for (const n of Object.values(net.nodes)) {
       const fx = n.fixtureId ? doc.fixtures[n.fixtureId] : undefined;

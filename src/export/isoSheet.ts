@@ -1,19 +1,19 @@
 /**
  * アイソメ図（立面図・展開図）の描画。配管の等角投影を枠に収め（NO SCALE）、
  * 区間に「管種口径×長さ」、器具に名前と高さ、マスに名前を書く。
- * 色: 給水＝赤、給湯＝青、市配水管／公共＝黒（排水は 新設＝赤、既設＝青、公共＝黒）。
+ * 給水＝赤の実線、給湯＝赤の一点鎖線（受理された実物の凡例どおり。白黒で刷っても見分けられる）、既設＝青。
+ * 排水は 新設＝赤、既設＝青、公共＝黒。
  */
 import type { IsoModel } from '../model/isometric';
 import type { MunicipalityProfile } from '../model/municipality';
 import { dateJa } from './report';
-import { drawFrame, drawHeaderBlock, drawSymbol, drawTitleBlock, GRAY, INK, paperSize, sheetToSvg, titleWidth, type Sheet } from './sheet';
+import { chainLine, drawFrame, drawHeaderBlock, drawSymbol, drawTitleBlock, GRAY, INK, paperSize, sheetToSvg, titleWidth, type Sheet } from './sheet';
 import type { SheetMeta } from './profileSheet';
 import { alongLine, anywhere, around, LabelPlacer, type LabelLine } from './labelLayout';
 import { groupRuns } from '../model/drainRuns';
 
 export type IsoMeta = SheetMeta & { title: string };
 export type Box = { x: number; y: number; w: number; h: number };
-const HOT = '#1d4ed8';
 const NEAR = 16 * 7; // around() の候補のうち 30mm 以内のもの（16 方向 × 距離 7 段）。
 // 線にかかる減点の合計は softCap まで。文字どうしの重なり（hardCost）より必ず軽くする
 const TALL = 1.5; // 給水の図を縦に伸ばす上限（倍）
@@ -30,14 +30,16 @@ export function drawIsometric(sheet: Sheet, iso: IsoModel, profile: Municipality
   const ox = box.x + pad + ((box.w - pad * 2) - w * k) / 2, oy = box.y + pad + ((box.h - pad * 2) - h * ky) / 2;
   const X = (x: number) => ox + (x - bounds.minX) * k, Y = (y: number) => oy + (y - bounds.minY) * ky;
   const colors = profile.colors;
-  const lineColor = (l: IsoModel['lines'][number]) => (l.existing ? colors.existing : iso.kind === 'water' && l.system === 'hotWater' ? HOT : colors.newWork);
+  const lineColor = (l: IsoModel['lines'][number]) => (l.existing ? colors.existing : colors.newWork);
+  const isHot = (l: IsoModel['lines'][number]) => iso.kind === 'water' && l.system === 'hotWater';
   // 文字は「線・記号を全部描いてから」空いている場所に置く（重なり回避。labelLayout.ts）
   // 給水の図は文字が多いので、引出線が配管・ほかの引出線をまたがない置き方を優先する
   const water = iso.kind === 'water';
   const placer = new LabelPlacer(sheet, { x1: box.x, y1: box.y, x2: box.x + box.w, y2: box.y + box.h }, water ? { leaderCross: 45, textOnSeg: 150, softCap: 20000, hardCost: 100000 } : {});
   const lines = iso.lines.map((l) => ({ l, x1: X(l.x1), y1: Y(l.y1), x2: X(l.x2), y2: Y(l.y2), c: lineColor(l) }));
   for (const q of lines) {
-    sheet.ops.push({ t: 'line', x1: q.x1, y1: q.y1, x2: q.x2, y2: q.y2, w: 0.5, color: q.c });
+    if (isHot(q.l)) chainLine(sheet, q.x1, q.y1, q.x2, q.y2, { w: 0.5, color: q.c, dash: 2.4 });
+    else sheet.ops.push({ t: 'line', x1: q.x1, y1: q.y1, x2: q.x2, y2: q.y2, w: 0.5, color: q.c });
     placer.blockSeg(q.x1, q.y1, q.x2, q.y2, q.l.segId);
   }
   const points = iso.points.map((p) => ({ p, x: X(p.x), y: Y(p.y), c: p.existing ? colors.existing : colors.newWork }));
@@ -105,7 +107,7 @@ function legend(sheet: Sheet, iso: IsoModel, profile: MunicipalityProfile, x: nu
   const hasExisting = iso.lines.some((l) => l.existing) || iso.points.some((p) => p.existing);
   const hasHot = iso.lines.some((l) => l.system === 'hotWater');
   const items: [string, string][] = iso.kind === 'water'
-    ? [['給水', profile.colors.newWork] as [string, string], ...(hasHot ? [['給湯', HOT] as [string, string]] : []), ...(hasExisting ? [['既設', profile.colors.existing] as [string, string]] : [])]
+    ? [['給水', profile.colors.newWork] as [string, string], ...(hasHot ? [['給湯', profile.colors.newWork] as [string, string]] : []), ...(hasExisting ? [['既設', profile.colors.existing] as [string, string]] : [])]
     : [['新設', profile.colors.newWork], ...(hasExisting ? [['既設', profile.colors.existing] as [string, string]] : [])];
   // 給水の図はバルブを記号だけで描くので、凡例で説明する
   const valve = iso.kind === 'water' ? iso.points.find((p) => p.valve) : undefined;
@@ -114,7 +116,8 @@ function legend(sheet: Sheet, iso: IsoModel, profile: MunicipalityProfile, x: nu
   sheet.ops.push({ t: 'text', x: x + 1, y: y + 3, s: '凡例', size: 2.2, color: GRAY });
   items.forEach(([label, color], i) => {
     const yy = y + 6 + 4 * i;
-    sheet.ops.push({ t: 'line', x1: x + 2, y1: yy, x2: x + 12, y2: yy, color, w: 0.5 });
+    if (label === '給湯') chainLine(sheet, x + 2, yy, x + 12, yy, { w: 0.5, color, dash: 2.4 });
+    else sheet.ops.push({ t: 'line', x1: x + 2, y1: yy, x2: x + 12, y2: yy, color, w: 0.5 });
     sheet.ops.push({ t: 'text', x: x + 14, y: yy + 0.9, s: label, size: 2.2 });
   });
   if (valve) {

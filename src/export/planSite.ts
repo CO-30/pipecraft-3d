@@ -1,0 +1,78 @@
+/**
+ * 申請用の平面図（排水平面図・給水平面図）に共通の、敷地まわりの描き方。
+ * 実物（南風原町で受理された排水・給水の平面図）の書き方:
+ * - 敷地境界は一点鎖線、辺ごとに「隣地境界線／道路境界線 長さ(m・小数 3 桁)」
+ * - 道路は向こう側の線・道路中心線（一点鎖線）・「道路幅員 5,000」・道路名。幅員が無ければ幅員・中心線は書かない
+ * - 敷地の高さの点は「GL±0」「GL−900」を □ で囲む
+ */
+import type { Doc } from '../model/doc';
+import { edgeLength, roadLines } from '../model/site';
+import { around, LabelPlacer, textWidth, type LabelLine } from './labelLayout';
+import { chainLine, GRAY, type Sheet } from './sheet';
+
+/** 敷地境界・道路の線と文字（白黒でも濃く見える灰） */
+export const SITE = '#374151';
+export const fmtGL = (gl: number) => (Math.abs(gl) < 1 ? 'GL±0' : `GL${gl > 0 ? '+' : '−'}${Math.abs(Math.round(gl))}`);
+
+/** 図 1 つぶんの描く先（X・Y は 実寸 mm → 用紙 mm。later は「図形を全部描いてから置く文字」） */
+export type PlanCtx = { sheet: Sheet; placer: LabelPlacer; later: (() => void)[]; X: (x: number) => number; Y: (y: number) => number };
+
+/** 敷地境界が 3 点以上あればその多角形 */
+export const boundaryOf = (doc: Doc) => (doc.site?.boundary && doc.site.boundary.length >= 3 ? doc.site.boundary : undefined);
+
+/** 図の範囲に入れる敷地の点（境界と、道路の向こう側の線） */
+export function sitePoints(doc: Doc): { x: number; y: number }[] {
+  const bnd = boundaryOf(doc);
+  if (!bnd) return [];
+  const pts = [...bnd];
+  for (const r of doc.site?.roads ?? []) { const g = roadLines(bnd, r); if (g?.far) pts.push(...g.far); }
+  return pts;
+}
+
+/** 敷地境界（一点鎖線）と道路 */
+export function drawSiteLines({ sheet, placer, later, X, Y }: PlanCtx, doc: Doc): void {
+  const bnd = boundaryOf(doc);
+  if (!bnd) return;
+  const roads = doc.site?.roads ?? [];
+  bnd.forEach((A, i) => {
+    const B = bnd[(i + 1) % bnd.length];
+    chainLine(sheet, X(A.x), Y(A.y), X(B.x), Y(B.y), { w: 0.25, color: SITE });
+    placer.blockSeg(X(A.x), Y(A.y), X(B.x), Y(B.y));
+    const mx = (X(A.x) + X(B.x)) / 2, my = (Y(A.y) + Y(B.y)) / 2;
+    const l: LabelLine = { s: `${roads.some((r) => r.edge === i) ? '道路境界線' : '隣地境界線'} ${(edgeLength(bnd, i) / 1000).toFixed(3)}`, size: 2.2, color: SITE };
+    later.push(() => placer.place(around(mx, my, [l], { gap: 0.8, maxDist: 25, prefer: [-90, 90, 0, 180] })));
+  });
+  for (const r of roads) {
+    const g = roadLines(bnd, r);
+    if (!g) continue;
+    if (g.far) {
+      const [f0, f1] = g.far, [c0, c1] = g.center!;
+      sheet.ops.push({ t: 'line', x1: X(f0.x), y1: Y(f0.y), x2: X(f1.x), y2: Y(f1.y), w: 0.25, color: SITE });
+      placer.blockSeg(X(f0.x), Y(f0.y), X(f1.x), Y(f1.y));
+      chainLine(sheet, X(c0.x), Y(c0.y), X(c1.x), Y(c1.y), { w: 0.13, color: GRAY, dash: 6 });
+      const cx = (X(c0.x) + X(c1.x)) / 2, cy = (Y(c0.y) + Y(c1.y)) / 2;
+      // 中心線の名前は中心線の端寄り、幅員・道路名は道路の真ん中
+      later.push(() => placer.place(around(X(c0.x) + (X(c1.x) - X(c0.x)) * 0.15, Y(c0.y) + (Y(c1.y) - Y(c0.y)) * 0.15, [{ s: '道路中心線', size: 2, color: GRAY }], { gap: 0.6, maxDist: 15, prefer: [-90, 90] })));
+      const lines: LabelLine[] = [{ s: `道路幅員 ${r.width!.toLocaleString('en-US')}`, size: 2.4, color: SITE }, ...(r.name ? [{ s: r.name, size: 2.4, color: SITE }] : [])];
+      later.push(() => placer.place(around(cx, cy, lines, { gap: 0.6, maxDist: 25 })));
+    } else if (r.name) {
+      const m = { x: (g.edge[0].x + g.edge[1].x) / 2 + g.out.x * 1500, y: (g.edge[0].y + g.edge[1].y) / 2 + g.out.y * 1500 };
+      later.push(() => placer.place(around(X(m.x), Y(m.y), [{ s: r.name!, size: 2.4, color: SITE }], { gap: 0.6, maxDist: 25 })));
+    }
+  }
+}
+
+/** 敷地の高さ: □ で囲んだ GL±0 */
+export function drawGroundMarks({ sheet, placer, later, X, Y }: PlanCtx, doc: Doc): void {
+  for (const g of doc.site?.groundPoints ?? []) {
+    const l: LabelLine = { s: fmtGL(g.gl), size: 2.4 };
+    later.push(() => {
+      // 置いた文字を □ で囲む
+      const t = placer.place(around(X(g.x), Y(g.y), [l], { gap: 0.6, maxDist: 15 }))?.texts[0];
+      if (t) {
+        const tw = textWidth(t.s, t.size), x0 = t.anchor === 'middle' ? t.x - tw / 2 : t.anchor === 'end' ? t.x - tw : t.x;
+        sheet.ops.push({ t: 'rect', x: x0 - 0.8, y: t.y - t.size * 0.95, w: tw + 1.6, h: t.size * 1.3, lw: 0.2 });
+      }
+    });
+  }
+}

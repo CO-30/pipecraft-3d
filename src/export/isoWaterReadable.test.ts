@@ -205,18 +205,19 @@ describe('間隔のならし（混んだ所を広げ、長い直線を縮める�
     const doc = routeSupplies(supplyHouse().doc).doc;
     for (const p of [STANDARD_PROFILE, ...BUILTIN_PROFILES]) {
       const sh = renderIsoSheet(buildIsometric(doc, 'water', p), p, meta), c = sh.content!;
-      for (const o of sh.ops) if (o.t === 'line' && o.w === 0.5 && !(o.y1 === o.y2 && Math.abs(o.x2 - o.x1 - 10) < 1e-6)) for (const [x, y] of [[o.x1, o.y1], [o.x2, o.y2]]) { expect(x).toBeGreaterThanOrEqual(c.x); expect(x).toBeLessThanOrEqual(c.x + c.w); expect(y).toBeGreaterThanOrEqual(c.y); expect(y).toBeLessThanOrEqual(c.y + c.h); }
+      // 凡例の見本線（枠の下。給湯は一点鎖線なので短い線が並ぶ）は除く
+      for (const o of sh.ops) if (o.t === 'line' && o.w === 0.5 && !(o.y1 === o.y2 && o.y1 > c.y + c.h)) for (const [x, y] of [[o.x1, o.y1], [o.x2, o.y2]]) { expect(x).toBeGreaterThanOrEqual(c.x); expect(x).toBeLessThanOrEqual(c.x + c.w); expect(y).toBeGreaterThanOrEqual(c.y); expect(y).toBeLessThanOrEqual(c.y + c.h); }
       expect(findTextOverlaps(sh)).toEqual([]);
     }
     const profile = BUILTIN_PROFILES.find((p) => p.id === 'okinawa-city')!;
     const sheet = renderIsoSheet(buildIsometric(doc, 'water', profile), profile, meta);
-    const pts = sheet.ops.flatMap((o) => (o.t === 'line' && o.w === 0.5 && !(o.y1 === o.y2 && Math.abs(o.x2 - o.x1 - 10) < 1e-6) ? [[o.x1, o.y1], [o.x2, o.y2]] : []));
+    const pts = sheet.ops.flatMap((o) => (o.t === 'line' && o.w === 0.5 && !(o.y1 === o.y2 && o.y1 > sheet.content!.y + sheet.content!.h) ? [[o.x1, o.y1], [o.x2, o.y2]] : []));
     const span = (i: number) => Math.max(...pts.map((p) => p[i])) - Math.min(...pts.map((p) => p[i]));
     const c = sheet.content!;
     // 等角のままなら 高さ ÷ 幅 は 0.8 ほど。縦に伸ばして用紙の高さの 6 割以上を使う
     expect(span(1) / span(0)).toBeGreaterThan(1.1);
     expect(span(1)).toBeGreaterThan(c.h * 0.6);
-    const legendLine = (o: { x1: number; y1: number; x2: number; y2: number }) => o.y1 === o.y2 && Math.abs(o.x2 - o.x1 - 10) < 1e-6; // 凡例の見本線（枠の下）
+    const legendLine = (o: { x1: number; y1: number; x2: number; y2: number }) => o.y1 === o.y2 && o.y1 > c.y + c.h; // 凡例の見本線（枠の下）
     for (const o of sheet.ops) if (o.t === 'line' && o.w === 0.5 && !legendLine(o)) for (const [x, y] of [[o.x1, o.y1], [o.x2, o.y2]]) { expect(x).toBeGreaterThanOrEqual(c.x); expect(x).toBeLessThanOrEqual(c.x + c.w); expect(y).toBeGreaterThanOrEqual(c.y); expect(y).toBeLessThanOrEqual(c.y + c.h); }
     expect(findTextOverlaps(sheet)).toEqual([]);
   });

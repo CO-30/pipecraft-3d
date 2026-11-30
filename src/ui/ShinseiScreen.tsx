@@ -208,7 +208,7 @@ export function ShinseiScreen({ onClose, initialDocs = false }: {
     setBusy(fmt); setErr(''); setInfo('');
     try {
       const [{ downloadBytes, safeName }, { dateStamp }] = await Promise.all([import('../export/download'), import('../export/report')]);
-      const base = `${safeName(siteName)}_${built.asBuilt && asBuilt.on ? '竣工' : ''}${kind === 'profile' ? '縦断図' : kind === 'plan' ? '排水平面図' : kind === 'suiri' ? '水理計算書' : kind === 'mitori' ? '見取図' : kind === 'material' ? '材料集計表' : kind === 'sleeve' ? 'スリーブ表' : kind === 'masu' ? 'ます表' : '立面図'}_${dateStamp(new Date())}`;
+      const base = `${safeName(siteName)}_${built.asBuilt && asBuilt.on ? '竣工' : ''}${kind === 'profile' ? '縦断図' : kind === 'plan' ? '排水平面図' : kind === 'wplan' ? '給水平面図' : kind === 'suiri' ? '水理計算書' : kind === 'mitori' ? '見取図' : kind === 'material' ? '材料集計表' : kind === 'sleeve' ? 'スリーブ表' : kind === 'masu' ? 'ます表' : '立面図'}_${dateStamp(new Date())}`;
       if (fmt === 'dxf') {
         // DXF（R12・Shift_JIS）: AutoCAD・Jw_cad で開ける。ページは横に並べる
         const { sheetsToDxf } = await import('../export/dxf');
@@ -278,6 +278,7 @@ export function ShinseiScreen({ onClose, initialDocs = false }: {
         <div className="seg-btns shinsei-kinds" role="group" aria-label="図の種類">
           <button data-testid="shinsei-kind-plan" className={kind === 'plan' ? 'on' : ''} onClick={() => setKind('plan')}>排水平面図</button>
           <button data-testid="shinsei-kind-profile" className={kind === 'profile' ? 'on' : ''} onClick={() => setKind('profile')}>排水縦断図</button>
+          <button data-testid="shinsei-kind-wplan" className={kind === 'wplan' ? 'on' : ''} onClick={() => setKind('wplan')}>給水平面図</button>
           <button data-testid="shinsei-kind-riser" className={kind === 'riser' ? 'on' : ''} onClick={() => setKind('riser')}>給水立面図</button>
           <button data-testid="shinsei-kind-suiri" className={kind === 'suiri' ? 'on' : ''} onClick={() => setKind('suiri')}>水理計算書</button>
           <button data-testid="shinsei-kind-sleeve" className={kind === 'sleeve' ? 'on' : ''} onClick={() => setKind('sleeve')}>スリーブ表</button>
