@@ -43,6 +43,12 @@ export function ShinseiForms({ profile, siteName, date }: { profile: Municipalit
   const [contractorLoaded, setContractorLoaded] = useState(false);
   const [showContractor, setShowContractor] = useState(false);
   const [busy, setBusy] = useState('');
+  /** 確認申請書の読み込み中の数（その間は保存・出力を止める。数えるのは、様式の切り替えで読み込みの部品が入れ替わっても早く 0 にしないため） */
+  const [readCount, setReadCount] = useState(0);
+  const reading = readCount > 0;
+  const onReading = (b: boolean) => setReadCount((n) => Math.max(0, n + (b ? 1 : -1)));
+  /** 道路の書類の作成中 */
+  const [roadBusy, setRoadBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
@@ -94,7 +100,9 @@ export function ShinseiForms({ profile, siteName, date }: { profile: Municipalit
   };
 
   const onKakunin = (m: string, error?: boolean) => { if (error) { setErr(m); setMsg(''); } else { setMsg(m); setErr(''); } };
-  const kakunin = <KakuninImport set={set} onMessage={onKakunin} />;
+  const kakunin = <KakuninImport set={set} onMessage={onKakunin} disabled={!!busy || roadBusy || reading} onBusy={onReading} />;
+  const locked = !!busy || roadBusy || reading;
+  const readingNote = reading ? <p className="small muted" data-testid="forms-kakunin-wait" role="status">確認申請書を読み込んでいます。読み込みが終わるまで、保存と書類の出力は待ってください（読み込んだ値を書類に入れるため）</p> : null;
   const nanbu = isNanbu(set);
   const drill = useMemo(() => (nanbu ? drillChecks(doc, { ...roadValues(doc, { name: siteName, address: meta?.address }, contractor, {}), ...values }, profile.name) : []), [nanbu, doc, values, siteName, meta?.address, contractor, profile.name]);
   const nanbuWarn = nanbu ? nanbuWarnings(values) : [];
@@ -110,7 +118,7 @@ export function ShinseiForms({ profile, siteName, date }: { profile: Municipalit
           </label>
         ))}
       </div>
-      <button className="primary" data-testid="contractor-save" onClick={saveContractor}>保存</button>
+      <button className="primary" data-testid="contractor-save" disabled={locked} onClick={saveContractor}>保存</button>
     </section>
   ) : null;
   if (!set) {
@@ -119,10 +127,11 @@ export function ShinseiForms({ profile, siteName, date }: { profile: Municipalit
         <p className="est-provisional" data-testid="shinsei-forms-none">「{profile.name}」の申請書の様式はまだ登録していません（今は沖縄市・南風原町・八重瀬町）。申請担当者から様式（Excel / PDF）と記入例が届いたら追加できます。</p>
         <p className="muted small">道路の手続き（道路占用・道路使用許可）は全国共通の様式で作れます。申請者（会社）の欄には工事店の情報が入ります</p>
         <div className="shinsei-forms-actions">{contractorToggle}{kakunin}</div>
+        {readingNote}
         {err && <p className="est-provisional" role="alert">{err}</p>}
         {msg && <p className="small muted" data-testid="forms-msg">{msg}</p>}
         {contractorUi}
-        <RoadPermitPanel contractor={contractor} siteName={siteName} date={date} />
+        <RoadPermitPanel contractor={contractor} siteName={siteName} date={date} locked={!!busy || reading} onBusy={setRoadBusy} />
       </div>
     );
   }
@@ -130,17 +139,18 @@ export function ShinseiForms({ profile, siteName, date }: { profile: Municipalit
     <div className="shinsei-forms" data-testid="shinsei-forms">
       <div className="shinsei-forms-actions">
         {nanbu ? <>
-          <button className="primary" data-testid="forms-nanbu" disabled={!!busy || !contractorLoaded} title="チェック表・給水申込書・誓約書・様式第6号・横断面図・竣工検査項目・立面図・製品一覧表を 1 つの PDF に" onClick={() => run('nanbu')}>{busy === 'nanbu' ? '作成中…' : '給水申請書類一式 (PDF)'}</button>
-          <button data-testid="forms-products" disabled={!!busy || !contractorLoaded} onClick={() => run('nanbuProducts')}>{busy === 'nanbuProducts' ? '作成中…' : '製品一覧表 (PDF)'}</button>
-          {set.sewer === 'haebaru' && <button className="primary" data-testid="forms-haebaru-sewer" disabled={!!busy || !contractorLoaded} title="排水設備計画確認申請書（申請書・平面図及び縦断面図・配管立図・見取図）と、実寸の平面図・縦断面図" onClick={() => run('haebaruSewer')}>{busy === 'haebaruSewer' ? '作成中…' : '下水道申請書 (PDF)'}</button>}
+          <button className="primary" data-testid="forms-nanbu" disabled={locked || !contractorLoaded} title="チェック表・給水申込書・誓約書・様式第6号・横断面図・竣工検査項目・立面図・製品一覧表を 1 つの PDF に" onClick={() => run('nanbu')}>{busy === 'nanbu' ? '作成中…' : '給水申請書類一式 (PDF)'}</button>
+          <button data-testid="forms-products" disabled={locked || !contractorLoaded} onClick={() => run('nanbuProducts')}>{busy === 'nanbuProducts' ? '作成中…' : '製品一覧表 (PDF)'}</button>
+          {set.sewer === 'haebaru' && <button className="primary" data-testid="forms-haebaru-sewer" disabled={locked || !contractorLoaded} title="排水設備計画確認申請書（申請書・平面図及び縦断面図・配管立図・見取図）と、実寸の平面図・縦断面図" onClick={() => run('haebaruSewer')}>{busy === 'haebaruSewer' ? '作成中…' : '下水道申請書 (PDF)'}</button>}
         </> : <>
-          <button className="primary" data-testid="forms-water" disabled={!!busy || !contractorLoaded} onClick={() => run('water')}>{busy === 'water' ? '作成中…' : '給水申請書 (Excel)'}</button>
-          <button className="primary" data-testid="forms-sewer" disabled={!!busy || !contractorLoaded} onClick={() => run('sewer')}>{busy === 'sewer' ? '作成中…' : '下水道申請書 (PDF)'}</button>
-          <button data-testid="forms-products" disabled={!!busy || !contractorLoaded} onClick={() => run('products')}>{busy === 'products' ? '作成中…' : '製品一覧表 (PDF)'}</button>
+          <button className="primary" data-testid="forms-water" disabled={locked || !contractorLoaded} onClick={() => run('water')}>{busy === 'water' ? '作成中…' : '給水申請書 (Excel)'}</button>
+          <button className="primary" data-testid="forms-sewer" disabled={locked || !contractorLoaded} onClick={() => run('sewer')}>{busy === 'sewer' ? '作成中…' : '下水道申請書 (PDF)'}</button>
+          <button data-testid="forms-products" disabled={locked || !contractorLoaded} onClick={() => run('products')}>{busy === 'products' ? '作成中…' : '製品一覧表 (PDF)'}</button>
         </>}
         {kakunin}
         {contractorToggle}
       </div>
+      {readingNote}
       {err && <p className="est-provisional" role="alert">{err}</p>}
       {msg && <p className="small muted" data-testid="forms-msg">{msg}</p>}
       {contractorMissing && !showContractor && <p className="small warn" data-testid="forms-contractor-missing">⚠ 工事店の情報が未入力です。「工事店の情報」から入れると申請書に入ります（この端末だけに保存）</p>}
@@ -190,7 +200,7 @@ export function ShinseiForms({ profile, siteName, date }: { profile: Municipalit
           ))}
         </ul>
       </section>
-      <RoadPermitPanel contractor={contractor} siteName={siteName} date={date} />
+      <RoadPermitPanel contractor={contractor} siteName={siteName} date={date} locked={!!busy || reading} onBusy={setRoadBusy} />
     </div>
   );
 }
