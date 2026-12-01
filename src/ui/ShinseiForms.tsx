@@ -12,7 +12,7 @@ import type { FormWhat } from '../forms/produce';
 import type { ProductMemory } from '../forms/fixtureProducts';
 import { drillChecks, nanbuWarnings } from '../forms/nanbu';
 import { roadValues } from '../road/fields';
-import { blankPrintedFields } from '../forms/required';
+import { blankPrintedFields, type BlankMark } from '../forms/required';
 import { KakuninImport } from './KakuninImport';
 import { ProductMakers } from './ProductMakers';
 import { RoadPermitPanel } from './RoadPermitPanel';
@@ -61,7 +61,7 @@ export function ShinseiForms({ profile, siteName, date }: { profile: Municipalit
 
   const values: ApplicationValues = useMemo(() => (set ? withDefaults(set, doc, { name: siteName, address: meta?.address }) : {}), [set, doc, siteName, meta?.address]);
   /** 空のままだと申請書に空欄で印刷される欄（📂 提出書類一式の理由と同じ判定） */
-  const blanks = useMemo(() => (set ? blankPrintedFields(set, values) : new Map<string, string>()), [set, values]);
+  const blanks = useMemo(() => (set ? blankPrintedFields(set, values) : new Map<string, BlankMark>()), [set, values]);
   const groups = useMemo(() => {
     const out: { name: string; fields: FormField[] }[] = [];
     for (const f of set?.fields ?? []) {
@@ -159,7 +159,7 @@ export function ShinseiForms({ profile, siteName, date }: { profile: Municipalit
       {contractorMissing && !showContractor && <p className="small warn" data-testid="forms-contractor-missing">⚠ 工事店の情報が未入力です。「工事店の情報」から入れると申請書に入ります（この端末だけに保存）</p>}
       <p className="small muted">申請者の氏名・住所などの入力は現場に保存され、現場ファイルとバックアップにも入ります。工事店の情報はこの端末だけに保存されます</p>
       {contractorUi}
-      {blanks.size > 0 && <p className="small warn" data-testid="forms-blank-count" role="status">⚠ 印の付いた欄が {blanks.size} 個あります（「⚠ 未入力」＝空欄のまま印刷されます。入れると消えます）</p>}
+      {blanks.size > 0 && <p className="small warn" data-testid="forms-blank-count">⚠ 印の付いた欄が {blanks.size} 個あります（「⚠ 未入力」＝空欄のまま印刷されます。入れると消えます）</p>}
       {groups.map((g) => (
         <section key={g.name} className="shinsei-forms-group">
           <h3>{g.name}</h3>
@@ -167,7 +167,7 @@ export function ShinseiForms({ profile, siteName, date }: { profile: Municipalit
             {g.fields.map((f) => (
               <label key={f.id} className="field" title={f.hint}>
                 {f.label}{f.unverified ? <span className="badge warn" title="実例から取った値です。自治体に確認してください">要確認</span> : null}
-                {blanks.has(f.id) ? <span className="badge warn" style={{ alignSelf: 'flex-start' }} data-testid={`blank-${f.id}`} title={blanks.get(f.id)}>⚠ {blanks.get(f.id)!.includes('より前') ? '日付が逆' : '未入力'}</span> : null}
+                {blanks.has(f.id) ? <span className="badge warn" style={{ alignSelf: 'flex-start' }} data-testid={`blank-${f.id}`} title={blanks.get(f.id)!.reason}><span aria-hidden="true">⚠ </span>{blanks.get(f.id)!.kind === 'reversed' ? '日付が逆（「至」が「自」より前）' : '未入力'}</span> : null}
                 {f.kind === 'choice'
                   ? <select data-testid={`app-${f.id}`} data-fb-skip value={values[f.id] ?? ''} onChange={(e) => setValue(f.id, e.target.value)}>
                       <option value="">（未選択）</option>

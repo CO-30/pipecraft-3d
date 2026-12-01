@@ -105,15 +105,16 @@ export function requiredDocsOf(set: FormSet): RequiredDoc[] {
  * ids が複数の規則は、様式にある最初の欄だけに印を付ける（どれかが入れば消える）。
  * 工事予定期間の前後が逆なら「至」の欄に印（下水道の書類を作る様式だけ）。
  */
-export function blankPrintedFields(set: FormSet, v: ApplicationValues): Map<string, string> {
+export type BlankMark = { kind: 'blank' | 'reversed'; reason: string };
+export function blankPrintedFields(set: FormSet, v: ApplicationValues): Map<string, BlankMark> {
   const has = new Set(set.fields.map((f) => f.id));
   const docs = requiredDocsOf(set);
-  const out = new Map<string, string>();
+  const out = new Map<string, BlankMark>();
   const rules: Rule[] = [...COMMON_REQUIRED, ...docs.flatMap((d) => RULES[d])];
   for (const r of missingRules(rules, has, v)) {
     const id = r.ids.find((x) => has.has(x))!;
-    if (!out.has(id)) out.set(id, `${r.label}が未入力です。空欄のまま印刷されます`);
+    if (!out.has(id)) out.set(id, { kind: 'blank', reason: `${r.label}が未入力です。空欄のまま印刷されます` });
   }
-  if (docs.includes('sewer') && reversed(has, v) && !out.has('workTo')) out.set('workTo', REVERSED);
+  if (docs.includes('sewer') && reversed(has, v) && !out.has('workTo')) out.set('workTo', { kind: 'reversed', reason: REVERSED });
   return out;
 }
