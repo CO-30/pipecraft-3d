@@ -3,7 +3,7 @@
  * 「出力できます」と言うのは、必須の項目が入り、注意が 1 件も無いときだけ。未確認の値・未登録の様式を正しいものとして扱わない。
  */
 import type { ApplicationValues, Contractor, FormSet } from '../forms/types';
-import { formRequiredReasons, type RequiredDoc } from '../forms/required';
+import { COMMON_REQUIRED, formRequiredReasons, type RequiredDoc } from '../forms/required';
 
 export type DocId = 'water' | 'sewer' | 'products' | 'nanbu' | 'nanbuProducts' | 'haebaruSewer' | 'road' | 'drawings' | 'unregistered';
 export type DocStatus = 'ready' | 'check' | 'blocked';
@@ -39,11 +39,7 @@ export type DocCenterInput = {
 };
 
 /** 必須の項目: 様式にその項目があるときだけ調べる（どれかが入っていればよい） */
-const REQUIRED: { ids: string[]; label: string }[] = [
-  { ids: ['siteAddress'], label: '設置場所' },
-  { ids: ['applicantName', 'ownerName'], label: '申込者の氏名' },
-  { ids: ['applicantAddress', 'ownerAddress'], label: '申込者の住所' },
-];
+const REQUIRED = COMMON_REQUIRED;
 
 function commonReasons(i: DocCenterInput): string[] {
   const out: string[] = [];

@@ -158,7 +158,13 @@ test.describe('申請図面', () => {
     await page.getByTestId('contractor-save').click();
     await expect(page.getByTestId('forms-msg')).toContainText('保存しました');
     await page.getByTestId('forms-contractor-toggle').click();
+    // 空のままだと空欄で印刷される欄に「⚠ 未入力」の印。入れると消える
+    await expect(page.getByTestId('blank-applicantName')).toContainText('未入力');
+    await expect(page.getByTestId('forms-blank-count')).toBeVisible();
+    await page.getByTestId('blank-applicantName').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: evidence('shinsei-11a-forms-blank') });
     await page.getByTestId('app-applicantName').fill('水道 太郎');
+    await expect(page.getByTestId('blank-applicantName')).toHaveCount(0);
     await page.getByTestId('app-applicantAddress').fill('沖縄市仲宗根町26-1');
     await expect(page.getByTestId('app-diameter')).toHaveValue('20');
     await page.screenshot({ path: evidence('shinsei-11-forms') });
