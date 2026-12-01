@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formRequiredReasons } from './required';
+import { blankPrintedFields, formRequiredReasons } from './required';
 import { FORM_SETS } from './formSets';
 import type { Doc } from '../model/doc';
 import { addFloor, emptyBuilding } from '../model/building';
@@ -76,5 +76,43 @@ describe('様式ごとの必須項目（空欄のまま印刷される欄）', (
     const r = j(formRequiredReasons('sewer', ok, { ...full(ok), lending: '', pretreatment: '' }));
     expect(r).toContain('貸付状況');
     expect(r).toContain('除害施設の有無');
+  });
+});
+
+describe('入力画面の「未入力」の印（blankPrintedFields）', () => {
+  it('普通の新築は印なし（沖縄市・南風原町）', () => {
+    expect([...blankPrintedFields(ok, full(ok, { siteAddress: '沖縄市1' })).keys()]).toEqual([]);
+    expect([...blankPrintedFields(hae, full(hae, { siteAddress: '南風原町1' })).keys()]).toEqual([]);
+  });
+
+  it('沖縄市: 給水と下水道の両方の欄、共通の欄（設置場所・申込者）に印。理由は「空欄のまま印刷されます」', () => {
+    const m = blankPrintedFields(ok, { ...full(ok), siteAddress: ' ', applicantName: '', ownerName: '', waterWorkKind: '', sewerConnection: '' });
+    for (const id of ['siteAddress', 'applicantName', 'waterWorkKind', 'sewerConnection']) expect(m.has(id)).toBe(true);
+    expect(m.get('waterWorkKind')).toContain('空欄のまま印刷されます');
+    // 申込者の氏名は様式にある最初の欄だけ（二重に印を付けない）
+    expect(m.has('ownerName')).toBe(false);
+  });
+
+  it('ids が複数の規則: どれかが入っていれば印なし（アパートの世帯数は一般の欄で補う）', () => {
+    const v = { ...full(ok), sewerBuildingUse: 'アパート', apartmentHouseholds: '', sewerHouseholds: '', households: '2', apartmentPeople: '' };
+    const m = blankPrintedFields(ok, v);
+    expect(m.has('apartmentHouseholds')).toBe(false);
+    expect(m.has('sewerHouseholds')).toBe(false);
+  });
+
+  it('条件つき: 使用者が「別」になったら使用者の欄に印、「同じ」なら無し', () => {
+    expect(blankPrintedFields(ok, { ...full(ok), userSame: '別', userName: '', userAddress: '' }).has('userName')).toBe(true);
+    expect(blankPrintedFields(ok, { ...full(ok), userSame: '同じ', userName: '' }).has('userName')).toBe(false);
+  });
+
+  it('南風原町（南部水道企業団＋下水道）: 両方の規則を見る', () => {
+    const m = blankPrintedFields(hae, { ...full(hae), drainTo: '', workFrom: '' });
+    expect(m.has('drainTo')).toBe(true);
+    expect(m.has('workFrom')).toBe(true);
+  });
+
+  it('工事予定期間の「至」が「自」より前なら「至」の欄に印（未入力とは別の文）', () => {
+    const m = blankPrintedFields(ok, { ...full(ok), workFrom: '2026-12-20', workTo: '2026-12-01' });
+    expect(m.get('workTo')).toContain('「自」より前');
   });
 });

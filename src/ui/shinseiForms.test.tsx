@@ -49,6 +49,23 @@ describe('申請書タブ', () => {
     expect((screen.getByTestId('shinsei-pdf') as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('空のままだと空欄で印刷される欄に「未入力」の印と件数。入れると消え、使用者「別」で使用者の欄に出る', async () => {
+    render(<ShinseiScreen onClose={() => {}} />);
+    await screen.findByTestId('shinsei-outlet');
+    fireEvent.click(screen.getByTestId('shinsei-kind-forms'));
+    await screen.findByTestId('shinsei-forms');
+    expect(screen.getByTestId('blank-applicantName').textContent).toContain('未入力');
+    expect(screen.queryByTestId('blank-siteAddress')).toBeNull();
+    const count = () => Number(/(\d+) 個/.exec(screen.getByTestId('forms-blank-count').textContent ?? '')?.[1]);
+    const before = count();
+    expect(before).toBeGreaterThan(0);
+    fireEvent.change(screen.getByTestId('app-applicantName'), { target: { value: '水道 太郎' } });
+    expect(screen.queryByTestId('blank-applicantName')).toBeNull();
+    expect(count()).toBe(before - 1);
+    fireEvent.change(screen.getByTestId('app-userSame'), { target: { value: '別' } });
+    expect(screen.getByTestId('blank-userName')).toBeTruthy();
+  });
+
   it('提出書類のチェックは工事に保存され、開き直しても付いている（チェック済みの数も出る）', async () => {
     const r = render(<ShinseiScreen onClose={() => {}} />);
     await screen.findByTestId('shinsei-outlet');

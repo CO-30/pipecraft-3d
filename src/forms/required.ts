@@ -66,21 +66,54 @@ const RULES: Record<RequiredDoc, Rule[]> = {
   ],
 };
 
+/** どの書類にも共通の必須の項目（書類センターの共通の理由。様式にその項目があるときだけ調べる） */
+export const COMMON_REQUIRED: { ids: string[]; label: string }[] = [
+  { ids: ['siteAddress'], label: '設置場所' },
+  { ids: ['applicantName', 'ownerName'], label: '申込者の氏名' },
+  { ids: ['applicantAddress', 'ownerAddress'], label: '申込者の住所' },
+];
+
+/** 空のままの規則（様式にある項目だけ。ids が複数なら、どれかが入っていればよい＝印刷で補う元を含む） */
+function missingRules(rules: Rule[], has: Set<string>, v: ApplicationValues): Rule[] {
+  return rules.filter((r) => r.ids.some((id) => has.has(id)) && (!r.when || r.when(v)) && r.ids.every((id) => blank(v, id)));
+}
+
+const REVERSED = '工事予定期間の「至」が「自」より前になっています';
+const reversed = (has: Set<string>, v: ApplicationValues) => {
+  if (!has.has('workFrom') || !has.has('workTo')) return false;
+  const from = (v.workFrom ?? '').trim(), to = (v.workTo ?? '').trim();
+  return !!from && !!to && to < from;
+};
+
 /** 書類 1 種類の、空欄のまま印刷される欄と、日付の前後の逆転（無ければ空） */
 export function formRequiredReasons(doc: RequiredDoc, set: FormSet, v: ApplicationValues): string[] {
   const has = new Set(set.fields.map((f) => f.id));
-  // 様式にある項目だけ調べる。ids が複数なら、どれかが入っていればよい（印刷で補う元を含む）
-  const missing: string[] = [];
-  for (const r of RULES[doc]) {
-    if (!r.ids.some((id) => has.has(id))) continue;
-    if (r.when && !r.when(v)) continue;
-    if (r.ids.every((id) => blank(v, id))) missing.push(r.label);
-  }
+  const missing = missingRules(RULES[doc], has, v).map((r) => r.label);
   const out: string[] = [];
   if (missing.length) out.push(`${missing.join('・')}が未入力です（空欄のまま印刷されます。申請書の入力で入れてください）`);
-  if (doc === 'sewer' && has.has('workFrom') && has.has('workTo')) {
-    const from = (v.workFrom ?? '').trim(), to = (v.workTo ?? '').trim();
-    if (from && to && to < from) out.push('工事予定期間の「至」が「自」より前になっています');
+  if (doc === 'sewer' && reversed(has, v)) out.push(REVERSED);
+  return out;
+}
+
+/** この様式で作る書類（書類センターの並びと同じ: 南部水道企業団なら給水一式＋南風原町の下水道、ほかは給水＋下水道） */
+export function requiredDocsOf(set: FormSet): RequiredDoc[] {
+  return set.water === 'nanbu' ? ['nanbu', ...(set.sewer === 'haebaru' ? ['sewer' as const] : [])] : ['water', 'sewer'];
+}
+
+/**
+ * 入力画面の「未入力」の印: 欄の id → 理由。共通の欄と、この様式で作る書類の規則を合わせて見る。
+ * ids が複数の規則は、様式にある最初の欄だけに印を付ける（どれかが入れば消える）。
+ * 工事予定期間の前後が逆なら「至」の欄に印（下水道の書類を作る様式だけ）。
+ */
+export function blankPrintedFields(set: FormSet, v: ApplicationValues): Map<string, string> {
+  const has = new Set(set.fields.map((f) => f.id));
+  const docs = requiredDocsOf(set);
+  const out = new Map<string, string>();
+  const rules: Rule[] = [...COMMON_REQUIRED, ...docs.flatMap((d) => RULES[d])];
+  for (const r of missingRules(rules, has, v)) {
+    const id = r.ids.find((x) => has.has(x))!;
+    if (!out.has(id)) out.set(id, `${r.label}が未入力です。空欄のまま印刷されます`);
   }
+  if (docs.includes('sewer') && reversed(has, v) && !out.has('workTo')) out.set('workTo', REVERSED);
   return out;
 }
