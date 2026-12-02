@@ -4,7 +4,9 @@
       "/opt/node22/bin/node",
       "/home/claude/pipecraft-3d/node_modules/.bin/playwright",
       "test",
-      "--project=mobile-android-emu"
+      "e2e/phase5.spec.ts",
+      "e2e/elevation.spec.ts",
+      "e2e/facade.spec.ts"
     ],
     "configFile": "/home/claude/pipecraft-3d/playwright.config.ts",
     "rootDir": "/home/claude/pipecraft-3d/e2e",
@@ -72,6 +74,87 @@
       }
     ],
     "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/home/claude/pipecraft-3d/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "pc-chrome",
+        "testDir": "/home/claude/pipecraft-3d/e2e",
+        "snapshotDir": "/home/claude/pipecraft-3d/e2e",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://localhost:4173",
+          "channel": "chrome",
+          "screenshot": "only-on-failure",
+          "trace": "off",
+          "launchOptions": {
+            "args": [
+              "--use-gl=angle",
+              "--use-angle=swiftshader",
+              "--enable-unsafe-swiftshader"
+            ]
+          },
+          "viewport": {
+            "width": 1400,
+            "height": 860
+          }
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "pc-chrome"
+      },
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/home/claude/pipecraft-3d/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "mobile-iphone-emu",
+        "testDir": "/home/claude/pipecraft-3d/e2e",
+        "snapshotDir": "/home/claude/pipecraft-3d/e2e",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://localhost:4173",
+          "channel": "chrome",
+          "screenshot": "only-on-failure",
+          "trace": "off",
+          "launchOptions": {
+            "args": [
+              "--use-gl=angle",
+              "--use-angle=swiftshader",
+              "--enable-unsafe-swiftshader"
+            ]
+          },
+          "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1",
+          "viewport": {
+            "width": 390,
+            "height": 664
+          },
+          "screen": {
+            "width": 390,
+            "height": 844
+          },
+          "deviceScaleFactor": 3,
+          "isMobile": true,
+          "hasTouch": true,
+          "defaultBrowserType": "chromium"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "mobile-iphone-emu"
+      },
       {
         "grep": {},
         "grepInvert": null,
@@ -150,833 +233,6 @@
   },
   "suites": [
     {
-      "title": "asbuilt.spec.ts",
-      "file": "asbuilt.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "竣工図",
-          "file": "asbuilt.spec.ts",
-          "line": 11,
-          "column": 6,
-          "specs": [
-            {
-              "title": "竣工図にする → 実測長を入れる → 延長が実測 → PDF → やめると戻る",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2305,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:27:11.747Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "cefc7af9fdeeb12ec32e-4a0442f3181ece2c6daa",
-              "file": "asbuilt.spec.ts",
-              "line": 14,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "autoconnect.spec.ts",
-      "file": "autoconnect.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [
-        {
-          "title": "1 回で汚水・給水・給湯・止水栓・通気弁 → 元に戻す 1 回で戻る",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 5877,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:27:14.333Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "1ebec89ca25a15ed94e0-867c862b22b445900111",
-          "file": "autoconnect.spec.ts",
-          "line": 16,
-          "column": 1
-        },
-        {
-          "title": "給水・給湯はヘッダー工法で、排水は VU（2026-11-14 の初期設定）。基礎貫通スリーブ・コーキング・ベンリカンが積算に入る",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 2301,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:27:20.222Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "1ebec89ca25a15ed94e0-bbada4b51009ded0ff14",
-          "file": "autoconnect.spec.ts",
-          "line": 42,
-          "column": 1
-        },
-        {
-          "title": "ヘッダーの質問カード: やさしい言葉で理由と選択肢 →「置く」でヘッダーを置いてつなぐ",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 1967,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:27:22.547Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "1ebec89ca25a15ed94e0-9a9538b30574e38d063d",
-          "file": "autoconnect.spec.ts",
-          "line": 69,
-          "column": 1
-        }
-      ]
-    },
-    {
-      "title": "beginner.spec.ts",
-      "file": "beginner.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [
-        {
-          "title": "キーボード: 作り方・配管の種類は矢印で選べる。表示プリセットは選択中が分かる。案内は✕で閉じる",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [
-                {
-                  "type": "skip",
-                  "description": "PC のみ",
-                  "location": {
-                    "file": "/home/claude/pipecraft-3d/e2e/beginner.spec.ts",
-                    "line": 256,
-                    "column": 8
-                  }
-                }
-              ],
-              "expectedStatus": "skipped",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "skipped",
-                  "duration": 194,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:27:40.031Z",
-                  "annotations": [
-                    {
-                      "type": "skip",
-                      "description": "PC のみ",
-                      "location": {
-                        "file": "/home/claude/pipecraft-3d/e2e/beginner.spec.ts",
-                        "line": 256,
-                        "column": 8
-                      }
-                    }
-                  ],
-                  "attachments": []
-                }
-              ],
-              "status": "skipped"
-            }
-          ],
-          "id": "efec367fdff22baa4e8d-c0ab74b9bbe0c9f247c1",
-          "file": "beginner.spec.ts",
-          "line": 255,
-          "column": 1
-        }
-      ],
-      "suites": [
-        {
-          "title": "初心者シナリオ",
-          "file": "beginner.spec.ts",
-          "line": 32,
-          "column": 6,
-          "specs": [
-            {
-              "title": "新規作成 → 間取り → メーター・屋上タンク・器具 → 配管 → 分岐・変更・削除・戻す → 実測 → 集計 → 3D → 保存・再読込",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 7477,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:27:24.535Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "efec367fdff22baa4e8d-9187afb2ed33dd021c93",
-              "file": "beginner.spec.ts",
-              "line": 35,
-              "column": 3
-            },
-            {
-              "title": "図面・写真から始める（テスト2）と、建物の道具の切り替え",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1795,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:27:32.027Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "efec367fdff22baa4e8d-25657fbcb89a11c66fb0",
-              "file": "beginner.spec.ts",
-              "line": 166,
-              "column": 3
-            },
-            {
-              "title": "サンプル工事と使い方",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1900,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:27:33.850Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "efec367fdff22baa4e8d-71aaf3ffad7e0472c6f2",
-              "file": "beginner.spec.ts",
-              "line": 192,
-              "column": 3
-            }
-          ]
-        },
-        {
-          "title": "レビュー対応",
-          "file": "beginner.spec.ts",
-          "line": 212,
-          "column": 6,
-          "specs": [
-            {
-              "title": "3Dだけの表示でもガイドのボタンで図面の見える表示に戻る・建物の道具の行は Esc / 外のタップ / 道具の変更で閉じる",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1406,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:27:35.763Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "efec367fdff22baa4e8d-c6a1419978ece30af4b0",
-              "file": "beginner.spec.ts",
-              "line": 215,
-              "column": 3
-            },
-            {
-              "title": "小さいスマホ（320×568）でも 戻す・やり直し に届き、図面が残る",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1337,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:27:37.186Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "efec367fdff22baa4e8d-015d6e8225ec8cd8cc71",
-              "file": "beginner.spec.ts",
-              "line": 237,
-              "column": 5
-            },
-            {
-              "title": "スマホ横向き（740×360）でも 戻す・やり直し に届き、図面が残る",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1487,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:27:38.536Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "efec367fdff22baa4e8d-1198660df451008f696e",
-              "file": "beginner.spec.ts",
-              "line": 237,
-              "column": 5
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "cad.spec.ts",
-      "file": "cad.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "Jw_cad 図面の取り込み",
-          "file": "cad.spec.ts",
-          "line": 21,
-          "column": 6,
-          "specs": [
-            {
-              "title": "下敷きパネルから .jww を取り込むと、縮尺確定済みの下敷きになる",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1686,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:27:40.260Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "cae438aa786863fcc3c6-d62d1c4e71c63c615322",
-              "file": "cad.spec.ts",
-              "line": 26,
-              "column": 3
-            },
-            {
-              "title": "新しい工事で図面ファイルを選ぶと、作成後すぐ下敷きになる",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1457,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:27:41.954Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "cae438aa786863fcc3c6-850f62979c23fa214990",
-              "file": "cad.spec.ts",
-              "line": 51,
-              "column": 3
-            },
-            {
-              "title": ".jww でないファイル・未対応の形式は分かる言葉で断る",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1316,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:27:43.442Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "cae438aa786863fcc3c6-f41d7a5df2921ba60e7c",
-              "file": "cad.spec.ts",
-              "line": 65,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "clashsleeve.spec.ts",
-      "file": "clashsleeve.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "干渉・スリーブ表",
-          "file": "clashsleeve.spec.ts",
-          "line": 22,
-          "column": 6,
-          "specs": [
-            {
-              "title": "干渉は要確認から選べる。スリーブ表は位置図と表を PDF に",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2028,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:27:44.773Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "927dc02e29413187d013-0c5349a9184bc0cb65f8",
-              "file": "clashsleeve.spec.ts",
-              "line": 25,
-              "column": 3
-            },
-            {
-              "title": "構造を通る配管が無ければ「スリーブはありません」",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1466,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:27:46.827Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "927dc02e29413187d013-811685d9da392015f52c",
-              "file": "clashsleeve.spec.ts",
-              "line": 55,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "compare.spec.ts",
-      "file": "compare.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "版の比較",
-          "file": "compare.spec.ts",
-          "line": 26,
-          "column": 6,
-          "specs": [
-            {
-              "title": "版を残す → 変える → 比べる（帯・2D・一覧・3D）→ 戻す → 元に戻す",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 4577,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:27:48.313Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "bc75bd59fd35184b0d5e-6a3561ddf7cb09d061f2",
-              "file": "compare.spec.ts",
-              "line": 29,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "connect.spec.ts",
-      "file": "connect.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [
-        {
-          "title": "はみ出した配管の端を選んで「近くの配管につなぐ」→ 分岐。区間の「端を外す」で元どおり離れる",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 1859,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:27:52.915Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "0fb99b082cac6f6b642b-122acef76c53fde19638",
-          "file": "connect.spec.ts",
-          "line": 7,
-          "column": 1
-        }
-      ]
-    },
-    {
-      "title": "dxf.spec.ts",
-      "file": "dxf.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "DXF",
-          "file": "dxf.spec.ts",
-          "line": 21,
-          "column": 6,
-          "specs": [
-            {
-              "title": "申請画面の縦断図を DXF に書き出す",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1649,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:27:54.797Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "78d2dd6966251fb1876e-403e1ebf3fa65ec78ef3",
-              "file": "dxf.spec.ts",
-              "line": 24,
-              "column": 3
-            },
-            {
-              "title": "DXF を下敷きに取り込むと実寸（mm）の線画になる",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2025,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:27:56.455Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "78d2dd6966251fb1876e-e8cd7825b720a9ff6da9",
-              "file": "dxf.spec.ts",
-              "line": 40,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
       "title": "elevation.spec.ts",
       "file": "elevation.spec.ts",
       "column": 0,
@@ -991,19 +247,65 @@
               "timeout": 30000,
               "annotations": [],
               "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
+              "projectId": "pc-chrome",
+              "projectName": "pc-chrome",
               "results": [
                 {
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3131,
+                  "duration": 3482,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-30T19:27:58.498Z",
+                  "startTime": "2026-12-02T12:13:33.838Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile-iphone-emu",
+              "projectName": "mobile-iphone-emu",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3360,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-02T12:14:07.236Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile-android-emu",
+              "projectName": "mobile-android-emu",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3761,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-02T12:14:34.419Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1011,7 +313,7 @@
               "status": "expected"
             }
           ],
-          "id": "9b18b199f55f9fff9316-fb810d1ffdbd423904fa",
+          "id": "9b18b199f55f9fff9316-f55f6a32e5ee17b08f39",
           "file": "elevation.spec.ts",
           "line": 32,
           "column": 1
@@ -1025,19 +327,65 @@
               "timeout": 30000,
               "annotations": [],
               "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
+              "projectId": "pc-chrome",
+              "projectName": "pc-chrome",
               "results": [
                 {
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2171,
+                  "duration": 2050,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-30T19:28:01.645Z",
+                  "startTime": "2026-12-02T12:13:37.555Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile-iphone-emu",
+              "projectName": "mobile-iphone-emu",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2012,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-02T12:14:10.806Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile-android-emu",
+              "projectName": "mobile-android-emu",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2319,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-02T12:14:38.410Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1045,61 +393,10 @@
               "status": "expected"
             }
           ],
-          "id": "9b18b199f55f9fff9316-de4445792258b27bf12a",
+          "id": "9b18b199f55f9fff9316-7e12eff45e1ad5c3e95b",
           "file": "elevation.spec.ts",
           "line": 100,
           "column": 1
-        }
-      ]
-    },
-    {
-      "title": "estimateIssues.spec.ts",
-      "file": "estimateIssues.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "積算の要確認",
-          "file": "estimateIssues.spec.ts",
-          "line": 11,
-          "column": 6,
-          "specs": [
-            {
-              "title": "単価の未登録はまとめて 1 枚。「単価へ」で単価タブ、「一覧」で 1 件ずつ",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1776,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:28:03.850Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "5cd4f6a46097721b1f24-eb2c52b5811dc1b7edad",
-              "file": "estimateIssues.spec.ts",
-              "line": 14,
-              "column": 3
-            }
-          ]
         }
       ]
     },
@@ -1118,19 +415,65 @@
               "timeout": 30000,
               "annotations": [],
               "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
+              "projectId": "pc-chrome",
+              "projectName": "pc-chrome",
               "results": [
                 {
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 6689,
+                  "duration": 10581,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-30T19:28:05.640Z",
+                  "startTime": "2026-12-02T12:13:39.627Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile-iphone-emu",
+              "projectName": "mobile-iphone-emu",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 6863,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-02T12:14:12.849Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile-android-emu",
+              "projectName": "mobile-android-emu",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 6652,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-02T12:14:40.779Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1138,1454 +481,10 @@
               "status": "expected"
             }
           ],
-          "id": "15cd2c68b85b524c259c-e9baee28e8bdd54edfc2",
+          "id": "15cd2c68b85b524c259c-42311f14b64c0fe674d0",
           "file": "facade.spec.ts",
           "line": 51,
           "column": 1
-        }
-      ]
-    },
-    {
-      "title": "faucet.spec.ts",
-      "file": "faucet.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [
-        {
-          "title": "水栓を置いて給水管をつなぐ → ネジ継手・シールテープ・接着剤が積算に入り、部材図PDFを保存",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 2798,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:28:12.343Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "6e36aa866a8388685401-5ef23cf493fb147c07f5",
-          "file": "faucet.spec.ts",
-          "line": 8,
-          "column": 1
-        }
-      ]
-    },
-    {
-      "title": "feedback.spec.ts",
-      "file": "feedback.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "要望欄",
-          "file": "feedback.spec.ts",
-          "line": 39,
-          "column": 6,
-          "specs": [
-            {
-              "title": "入力欄に目印を入れて操作してから送っても、送信内容に目印・金額が入らない",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1655,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:28:15.161Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "eccc8495635fa8823817-d87f4677778d55981f89",
-              "file": "feedback.spec.ts",
-              "line": 40,
-              "column": 3
-            },
-            {
-              "title": "部品を読み込めない（電波が無い）ときも、アプリは動き、理由を出す",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1054,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:28:16.826Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "eccc8495635fa8823817-2d7cb3ba6a60c5a6d1ea",
-              "file": "feedback.spec.ts",
-              "line": 89,
-              "column": 3
-            },
-            {
-              "title": "今の画面を添えて送れ、「AIに渡す」で指示書がコピー（スマホは共有）される",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1733,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:28:17.893Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "eccc8495635fa8823817-b7609e2a152af50df200",
-              "file": "feedback.spec.ts",
-              "line": 97,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "fixturelearn.spec.ts",
-      "file": "fixturelearn.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [
-        {
-          "title": "浴槽の向きを直すと端末が覚え、次に図面を読んだときその向き・壁に置く。消すと元に戻る",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 4731,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:28:19.773Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "78fbad491a71c9e7c4e8-4ed12f3fcb064a893bc6",
-          "file": "fixturelearn.spec.ts",
-          "line": 46,
-          "column": 1
-        }
-      ]
-    },
-    {
-      "title": "fixtureshapes.spec.ts",
-      "file": "fixtureshapes.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [
-        {
-          "title": "器具は 2D で平面の記号、3D で部品の組み合わせ",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 9794,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:28:24.518Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "d4e352a98cd8376c1a0c-289a7096f59684aba67a",
-          "file": "fixtureshapes.spec.ts",
-          "line": 23,
-          "column": 1
-        }
-      ]
-    },
-    {
-      "title": "masu.spec.ts",
-      "file": "masu.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [
-        {
-          "title": "ます表: 縦断図と同じ番号・高さ・次のますまでの延長 → PDF",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 1859,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:28:34.435Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "ae13ef5bb4373dc48271-1caf194ffb9625245e21",
-          "file": "masu.spec.ts",
-          "line": 24,
-          "column": 1
-        }
-      ]
-    },
-    {
-      "title": "material.spec.ts",
-      "file": "material.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [
-        {
-          "title": "材料表: 屋内・床下・屋外・地中の列 → 階ごと → PDF・Excel",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 1644,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:28:36.315Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "fede5766f5093e60967e-591d370d25c29de3c973",
-          "file": "material.spec.ts",
-          "line": 9,
-          "column": 1
-        }
-      ]
-    },
-    {
-      "title": "members.spec.ts",
-      "file": "members.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [
-        {
-          "title": "壁を正面に向けて 窓・軒・外階段・2階の押し込み を描く",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 7559,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:28:37.974Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "01480a904f937bb0a1f8-7718fa01142b89ea02a8",
-          "file": "members.spec.ts",
-          "line": 25,
-          "column": 1
-        }
-      ]
-    },
-    {
-      "title": "mitori.spec.ts",
-      "file": "mitori.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "見取図（案内図）",
-          "file": "mitori.spec.ts",
-          "line": 23,
-          "column": 6,
-          "specs": [
-            {
-              "title": "住所 → 候補 → 地図に印 → タップで移動 → 縮尺 → PDF → 下水道 4 面",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 3031,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:28:45.551Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "7f487e67680a49865cc2-21566e04cdafdd81a7c3",
-              "file": "mitori.spec.ts",
-              "line": 26,
-              "column": 3
-            },
-            {
-              "title": "地図の読み込み中に続けてタップしても、表示中の地図で測る（印が二重に動かない）",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2113,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:28:48.596Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "7f487e67680a49865cc2-d16e239edafaa32f5353",
-              "file": "mitori.spec.ts",
-              "line": 84,
-              "column": 3
-            },
-            {
-              "title": "地図が取れないとき（オフライン）は枠だけの見取図と注意",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1642,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:28:50.727Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "7f487e67680a49865cc2-86ccfd4cc162bcebcbbc",
-              "file": "mitori.spec.ts",
-              "line": 113,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "nanbu.spec.ts",
-      "file": "nanbu.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "南部水道企業団の給水申請",
-          "file": "nanbu.spec.ts",
-          "line": 28,
-          "column": 6,
-          "specs": [
-            {
-              "title": "確認申請書から入れる → 穿孔時の確認 → 給水申請書類一式 (PDF)",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 5002,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:28:52.401Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "ecab49fcd9767b4414ac-b7ade147790b0c2b71b8",
-              "file": "nanbu.spec.ts",
-              "line": 31,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "notes.spec.ts",
-      "file": "notes.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "メモ",
-          "file": "notes.spec.ts",
-          "line": 24,
-          "column": 6,
-          "specs": [
-            {
-              "title": "空いた所と器具に置いて書く → ピン・吹き出し・一覧。器具を動かすとついてくる。済・絞り込み・3D の札・消す・元に戻す",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 5611,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:28:57.426Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "9ac91c6ddef81ae1436f-170672ac7df6fb2450c5",
-              "file": "notes.spec.ts",
-              "line": 27,
-              "column": 3
-            },
-            {
-              "title": "ピンをタップすると選ぶだけ（付けた先から外れない）。ドラッグすると動いて付けた先から外れる",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2179,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:29:03.049Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "9ac91c6ddef81ae1436f-5b519e64f848d55fd0cc",
-              "file": "notes.spec.ts",
-              "line": 91,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "obstacles.spec.ts",
-      "file": "obstacles.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [
-        {
-          "title": "梁にぶつかる配管を A 下をくぐる で回し、積算に「梁かわし 4」。別の配管は C 貫通で要確認",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 5556,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:29:05.253Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "d9494e81a9eb644bf140-b5a992092b2bdbaed4c3",
-          "file": "obstacles.spec.ts",
-          "line": 18,
-          "column": 1
-        }
-      ]
-    },
-    {
-      "title": "phase1.spec.ts",
-      "file": "phase1.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "Phase 1 建物作成 受入テスト",
-          "file": "phase1.spec.ts",
-          "line": 6,
-          "column": 6,
-          "specs": [
-            {
-              "title": "寸法から作成→内壁・ドア・窓・部屋・階追加→表示切替→保存→再読み込みで復元",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 4732,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:29:10.835Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "c331d53f43701d168858-260e5e970d9192303f31",
-              "file": "phase1.spec.ts",
-              "line": 9,
-              "column": 3
-            },
-            {
-              "title": "壁をドラッグ移動・階高変更・Undo",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2252,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:29:15.576Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "c331d53f43701d168858-3b00c8df7576dfaadf4f",
-              "file": "phase1.spec.ts",
-              "line": 72,
-              "column": 3
-            },
-            {
-              "title": "現場の複製・書き出し・読み込み・削除（PC）",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [
-                    {
-                      "type": "skip",
-                      "description": "ファイル操作はPCで検証",
-                      "location": {
-                        "file": "/home/claude/pipecraft-3d/e2e/phase1.spec.ts",
-                        "line": 95,
-                        "column": 10
-                      }
-                    }
-                  ],
-                  "expectedStatus": "skipped",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "skipped",
-                      "duration": 1259,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:29:17.839Z",
-                      "annotations": [
-                        {
-                          "type": "skip",
-                          "description": "ファイル操作はPCで検証",
-                          "location": {
-                            "file": "/home/claude/pipecraft-3d/e2e/phase1.spec.ts",
-                            "line": 95,
-                            "column": 10
-                          }
-                        }
-                      ],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "skipped"
-                }
-              ],
-              "id": "c331d53f43701d168858-0fd51249afff5a56c8ea",
-              "file": "phase1.spec.ts",
-              "line": 94,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "phase2.spec.ts",
-      "file": "phase2.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "Phase 2 2D・3D編集連動",
-          "file": "phase2.spec.ts",
-          "line": 20,
-          "column": 6,
-          "specs": [
-            {
-              "title": "部屋を壁つきで分割→結合（2D）",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2073,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:29:19.123Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "e4611f7184bd5eaa3983-fffb67ce825137c4348c",
-              "file": "phase2.spec.ts",
-              "line": 23,
-              "column": 3
-            },
-            {
-              "title": "3Dで選択した壁をドラッグ→2Dにも反映、角ハンドルで壁長変更、タップだけでは履歴が増えない",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 10380,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:29:21.208Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "e4611f7184bd5eaa3983-132271101190d33b381a",
-              "file": "phase2.spec.ts",
-              "line": 47,
-              "column": 3
-            },
-            {
-              "title": "未選択の壁の上のドラッグは回転（壁は動かない）",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 4482,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:29:31.595Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "e4611f7184bd5eaa3983-55f18ce4ddb78d635aa7",
-              "file": "phase2.spec.ts",
-              "line": 109,
-              "column": 3
-            }
-          ]
-        },
-        {
-          "title": "Phase 2 断面・階ごとの表示",
-          "file": "phase2.spec.ts",
-          "line": 124,
-          "column": 6,
-          "specs": [
-            {
-              "title": "水平断面・縦断面・この階だけ を切り替え、断面で消えた壁は選択できない",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 8616,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:29:36.099Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "e4611f7184bd5eaa3983-3f79080c2f82b7f65138",
-              "file": "phase2.spec.ts",
-              "line": 127,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "phase3.spec.ts",
-      "file": "phase3.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "Phase 3 配管・配線",
-          "file": "phase3.spec.ts",
-          "line": 20,
-          "column": 6,
-          "specs": [
-            {
-              "title": "端点を別の配管の上へドラッグして接続 → 切断 → Undo で順に元に戻る",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2292,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:29:44.732Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "a64b8b583ae028ac2231-3e7462de8cc934c9b142",
-              "file": "phase3.spec.ts",
-              "line": 23,
-              "column": 3
-            },
-            {
-              "title": "立て管: 1F の端点から「上の階へ」→ 2F でその上端から配管を続けて描ける",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2401,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:29:47.035Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "a64b8b583ae028ac2231-e936d5374df9e9f05b1f",
-              "file": "phase3.spec.ts",
-              "line": 58,
-              "column": 3
-            },
-            {
-              "title": "他の階の配管はタップしても選択されず、上から描いてもつながらない",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2337,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:29:49.447Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "a64b8b583ae028ac2231-0c7d739a9d8555420de6",
-              "file": "phase3.spec.ts",
-              "line": 90,
-              "column": 3
-            },
-            {
-              "title": "器具: トイレを置く → 給水口から配管 → 回転で配管の端が追従 → 削除しても配管は残る",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2348,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:29:51.817Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "a64b8b583ae028ac2231-665547ab22f6228877ac",
-              "file": "phase3.spec.ts",
-              "line": 108,
-              "column": 3
-            },
-            {
-              "title": "部品削除: エルボを消すと直線、バルブを入れて外す",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2185,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:29:54.187Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "a64b8b583ae028ac2231-feee22e0cceec3e801e0",
-              "file": "phase3.spec.ts",
-              "line": 143,
-              "column": 3
-            },
-            {
-              "title": "なぞり終わりの点を落とさない: 最後の動きと指を離すのが同時（重いとき）でも、配管は離した所まで",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1571,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:29:56.386Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "a64b8b583ae028ac2231-c8436786267f0ab4ac93",
-              "file": "phase3.spec.ts",
-              "line": 170,
-              "column": 3
-            },
-            {
-              "title": "配管の道具で、点の少し横をタップしただけでは配管を描かない（離した所を足して小さな管ができないこと）",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1604,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:29:57.964Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "a64b8b583ae028ac2231-1bca58d45054e4010562",
-              "file": "phase3.spec.ts",
-              "line": 192,
-              "column": 3
-            },
-            {
-              "title": "3D で器具・配管・立て管が表示され、保存→再読み込みで復元",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 4679,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:29:59.579Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "a64b8b583ae028ac2231-e33cc9510c89805d6933",
-              "file": "phase3.spec.ts",
-              "line": 209,
-              "column": 3
-            },
-            {
-              "title": "高さが違う配管の上で描き終えてもつながらない／同じ高さならつながる",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2431,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:30:04.276Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "a64b8b583ae028ac2231-a736371fe9248d64200e",
-              "file": "phase3.spec.ts",
-              "line": 237,
-              "column": 3
-            },
-            {
-              "title": "小さい器具（コンセント）もタップで選択・移動できる",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2342,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:30:06.716Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "a64b8b583ae028ac2231-a329009378469e116414",
-              "file": "phase3.spec.ts",
-              "line": 259,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "phase4.spec.ts",
-      "file": "phase4.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "Phase 4 自動積算",
-          "file": "phase4.spec.ts",
-          "line": 12,
-          "column": 6,
-          "specs": [
-            {
-              "title": "実測長入力 → 単価登録 → 見積合計が手計算と一致 → PDF・Excel を保存",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 3328,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:30:09.080Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "598377eb1f598f6a1945-becd97d6ece222a6f1bf",
-              "file": "phase4.spec.ts",
-              "line": 15,
-              "column": 3
-            },
-            {
-              "title": "要確認の点を図面で選び、部品を確定すると要確認が消える",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1920,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:30:12.420Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "598377eb1f598f6a1945-a4a8729af11d5c9c6513",
-              "file": "phase4.spec.ts",
-              "line": 69,
-              "column": 3
-            },
-            {
-              "title": "積算設定は保存され、再読み込み後も合計が同じ",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 3486,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:30:14.352Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "598377eb1f598f6a1945-0b533b429ec34471989b",
-              "file": "phase4.spec.ts",
-              "line": 91,
-              "column": 3
-            }
-          ]
         }
       ]
     },
@@ -2611,19 +510,65 @@
                   "timeout": 30000,
                   "annotations": [],
                   "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
+                  "projectId": "pc-chrome",
+                  "projectName": "pc-chrome",
                   "results": [
                     {
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2195,
+                      "duration": 2128,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-30T19:30:17.863Z",
+                      "startTime": "2026-12-02T12:13:50.395Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "mobile-iphone-emu",
+                  "projectName": "mobile-iphone-emu",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2416,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-02T12:14:19.855Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "mobile-android-emu",
+                  "projectName": "mobile-android-emu",
+                  "results": [
+                    {
+                      "workerIndex": 2,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2443,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-02T12:14:47.610Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2631,7 +576,7 @@
                   "status": "expected"
                 }
               ],
-              "id": "c5552fab8f8afd7202b3-7fee3fd95db9c24b6ded",
+              "id": "c5552fab8f8afd7202b3-ea616f54f7a57966b129",
               "file": "phase5.spec.ts",
               "line": 26,
               "column": 3
@@ -2641,6 +586,72 @@
               "ok": true,
               "tags": [],
               "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "pc-chrome",
+                  "projectName": "pc-chrome",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2210,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-02T12:13:52.539Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "ファイル選択の操作は PC で確認（スマホでも同じ部品）",
+                      "location": {
+                        "file": "/home/claude/pipecraft-3d/e2e/phase5.spec.ts",
+                        "line": 72,
+                        "column": 10
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "mobile-iphone-emu",
+                  "projectName": "mobile-iphone-emu",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1369,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-02T12:14:22.282Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "ファイル選択の操作は PC で確認（スマホでも同じ部品）",
+                          "location": {
+                            "file": "/home/claude/pipecraft-3d/e2e/phase5.spec.ts",
+                            "line": 72,
+                            "column": 10
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                },
                 {
                   "timeout": 30000,
                   "annotations": [
@@ -2659,15 +670,15 @@
                   "projectName": "mobile-android-emu",
                   "results": [
                     {
-                      "workerIndex": 0,
+                      "workerIndex": 2,
                       "parallelIndex": 0,
                       "status": "skipped",
-                      "duration": 1275,
+                      "duration": 1361,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-30T19:30:20.064Z",
+                      "startTime": "2026-12-02T12:14:50.082Z",
                       "annotations": [
                         {
                           "type": "skip",
@@ -2685,7 +696,7 @@
                   "status": "skipped"
                 }
               ],
-              "id": "c5552fab8f8afd7202b3-0b115a087d4bd5c8b1fa",
+              "id": "c5552fab8f8afd7202b3-987ef2b708772125dad1",
               "file": "phase5.spec.ts",
               "line": 71,
               "column": 3
@@ -2695,6 +706,72 @@
               "ok": true,
               "tags": [],
               "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "pc-chrome",
+                  "projectName": "pc-chrome",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2013,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-02T12:13:54.762Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "ファイル選択の操作は PC で確認（スマホでも同じ部品）",
+                      "location": {
+                        "file": "/home/claude/pipecraft-3d/e2e/phase5.spec.ts",
+                        "line": 89,
+                        "column": 10
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "mobile-iphone-emu",
+                  "projectName": "mobile-iphone-emu",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1295,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-02T12:14:23.660Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "ファイル選択の操作は PC で確認（スマホでも同じ部品）",
+                          "location": {
+                            "file": "/home/claude/pipecraft-3d/e2e/phase5.spec.ts",
+                            "line": 89,
+                            "column": 10
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                },
                 {
                   "timeout": 30000,
                   "annotations": [
@@ -2713,15 +790,15 @@
                   "projectName": "mobile-android-emu",
                   "results": [
                     {
-                      "workerIndex": 0,
+                      "workerIndex": 2,
                       "parallelIndex": 0,
                       "status": "skipped",
-                      "duration": 1243,
+                      "duration": 1331,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-30T19:30:21.360Z",
+                      "startTime": "2026-12-02T12:14:51.455Z",
                       "annotations": [
                         {
                           "type": "skip",
@@ -2739,7 +816,7 @@
                   "status": "skipped"
                 }
               ],
-              "id": "c5552fab8f8afd7202b3-36e8454f0123ca932e45",
+              "id": "c5552fab8f8afd7202b3-2d568d56f147be0d0f14",
               "file": "phase5.spec.ts",
               "line": 88,
               "column": 3
@@ -2749,6 +826,72 @@
               "ok": true,
               "tags": [],
               "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "pc-chrome",
+                  "projectName": "pc-chrome",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2072,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-02T12:13:56.809Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "ファイル選択の操作は PC で確認（スマホでも同じ部品）",
+                      "location": {
+                        "file": "/home/claude/pipecraft-3d/e2e/phase5.spec.ts",
+                        "line": 110,
+                        "column": 10
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "mobile-iphone-emu",
+                  "projectName": "mobile-iphone-emu",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1261,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-02T12:14:24.963Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "ファイル選択の操作は PC で確認（スマホでも同じ部品）",
+                          "location": {
+                            "file": "/home/claude/pipecraft-3d/e2e/phase5.spec.ts",
+                            "line": 110,
+                            "column": 10
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                },
                 {
                   "timeout": 30000,
                   "annotations": [
@@ -2767,15 +910,15 @@
                   "projectName": "mobile-android-emu",
                   "results": [
                     {
-                      "workerIndex": 0,
+                      "workerIndex": 2,
                       "parallelIndex": 0,
                       "status": "skipped",
-                      "duration": 1243,
+                      "duration": 1306,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-30T19:30:22.611Z",
+                      "startTime": "2026-12-02T12:14:52.803Z",
                       "annotations": [
                         {
                           "type": "skip",
@@ -2793,7 +936,7 @@
                   "status": "skipped"
                 }
               ],
-              "id": "c5552fab8f8afd7202b3-dd370cd03b6d18a66eae",
+              "id": "c5552fab8f8afd7202b3-b59be83a81dce875d777",
               "file": "phase5.spec.ts",
               "line": 109,
               "column": 3
@@ -2807,19 +950,65 @@
                   "timeout": 30000,
                   "annotations": [],
                   "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
+                  "projectId": "pc-chrome",
+                  "projectName": "pc-chrome",
                   "results": [
                     {
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1999,
+                      "duration": 2153,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-30T19:30:23.860Z",
+                      "startTime": "2026-12-02T12:13:58.897Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "mobile-iphone-emu",
+                  "projectName": "mobile-iphone-emu",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2074,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-02T12:14:26.234Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "mobile-android-emu",
+                  "projectName": "mobile-android-emu",
+                  "results": [
+                    {
+                      "workerIndex": 2,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2167,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-02T12:14:54.121Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2827,9 +1016,89 @@
                   "status": "expected"
                 }
               ],
-              "id": "c5552fab8f8afd7202b3-99d5efd43ff20f592038",
+              "id": "c5552fab8f8afd7202b3-0a8329f9569e4921fbd2",
               "file": "phase5.spec.ts",
               "line": 130,
+              "column": 3
+            },
+            {
+              "title": "取り込みの窓は Escape で閉じ、検索欄で打っている間は閉じない",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "pc-chrome",
+                  "projectName": "pc-chrome",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1717,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-02T12:14:01.071Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "mobile-iphone-emu",
+                  "projectName": "mobile-iphone-emu",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1791,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-02T12:14:28.344Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "mobile-android-emu",
+                  "projectName": "mobile-android-emu",
+                  "results": [
+                    {
+                      "workerIndex": 2,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1713,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-02T12:14:56.298Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "c5552fab8f8afd7202b3-99ed778e250cb4e84f93",
+              "file": "phase5.spec.ts",
+              "line": 166,
               "column": 3
             },
             {
@@ -2841,19 +1110,65 @@
                   "timeout": 30000,
                   "annotations": [],
                   "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
+                  "projectId": "pc-chrome",
+                  "projectName": "pc-chrome",
                   "results": [
                     {
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2048,
+                      "duration": 2104,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-30T19:30:25.872Z",
+                      "startTime": "2026-12-02T12:14:02.822Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "mobile-iphone-emu",
+                  "projectName": "mobile-iphone-emu",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2307,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-02T12:14:30.146Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "mobile-android-emu",
+                  "projectName": "mobile-android-emu",
+                  "results": [
+                    {
+                      "workerIndex": 2,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2305,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-02T12:14:58.025Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2861,9 +1176,9 @@
                   "status": "expected"
                 }
               ],
-              "id": "c5552fab8f8afd7202b3-320b1f82eb6c3f8c3dc8",
+              "id": "c5552fab8f8afd7202b3-4edeaeff6748cbbae2e5",
               "file": "phase5.spec.ts",
-              "line": 166,
+              "line": 182,
               "column": 3
             },
             {
@@ -2873,13 +1188,79 @@
               "tests": [
                 {
                   "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "pc-chrome",
+                  "projectName": "pc-chrome",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1788,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-02T12:14:04.957Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
                   "annotations": [
                     {
                       "type": "skip",
                       "description": "ダウンロードは PC で確認",
                       "location": {
                         "file": "/home/claude/pipecraft-3d/e2e/phase5.spec.ts",
-                        "line": 205,
+                        "line": 221,
+                        "column": 10
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "mobile-iphone-emu",
+                  "projectName": "mobile-iphone-emu",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1312,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-02T12:14:32.461Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "ダウンロードは PC で確認",
+                          "location": {
+                            "file": "/home/claude/pipecraft-3d/e2e/phase5.spec.ts",
+                            "line": 221,
+                            "column": 10
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "ダウンロードは PC で確認",
+                      "location": {
+                        "file": "/home/claude/pipecraft-3d/e2e/phase5.spec.ts",
+                        "line": 221,
                         "column": 10
                       }
                     }
@@ -2889,22 +1270,22 @@
                   "projectName": "mobile-android-emu",
                   "results": [
                     {
-                      "workerIndex": 0,
+                      "workerIndex": 2,
                       "parallelIndex": 0,
                       "status": "skipped",
-                      "duration": 1218,
+                      "duration": 1295,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-30T19:30:27.929Z",
+                      "startTime": "2026-12-02T12:15:00.347Z",
                       "annotations": [
                         {
                           "type": "skip",
                           "description": "ダウンロードは PC で確認",
                           "location": {
                             "file": "/home/claude/pipecraft-3d/e2e/phase5.spec.ts",
-                            "line": 205,
+                            "line": 221,
                             "column": 10
                           }
                         }
@@ -2915,1395 +1296,22 @@
                   "status": "skipped"
                 }
               ],
-              "id": "c5552fab8f8afd7202b3-d7746557a57674fc8778",
+              "id": "c5552fab8f8afd7202b3-2d7bb322f9093cec3215",
               "file": "phase5.spec.ts",
-              "line": 204,
+              "line": 220,
               "column": 3
             }
           ]
-        }
-      ]
-    },
-    {
-      "title": "pipes.spec.ts",
-      "file": "pipes.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "配管（Phase 0 技術検証の回帰）",
-          "file": "pipes.spec.ts",
-          "line": 4,
-          "column": 6,
-          "specs": [
-            {
-              "title": "配管描画（直角補正）→分岐→枝管ごと削除→Undo",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2563,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:30:29.160Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "89f95d160ca99fa80a06-72cb5a7ac816db9c16ae",
-              "file": "pipes.spec.ts",
-              "line": 11,
-              "column": 3
-            },
-            {
-              "title": "2Dで点を動かすと3Dに反映、3Dで動かすと2Dに反映（同一データ）",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 4938,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:30:31.734Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "89f95d160ca99fa80a06-3aa93e86186a0c6fe145",
-              "file": "pipes.spec.ts",
-              "line": 41,
-              "column": 3
-            },
-            {
-              "title": "2本指ピンチは拡大縮小のみで配管を描かない（スマホ）",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1521,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:30:36.681Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "89f95d160ca99fa80a06-c03bf315a978163b6358",
-              "file": "pipes.spec.ts",
-              "line": 76,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "placefixture.spec.ts",
-      "file": "placefixture.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [
-        {
-          "title": "器具を置くと ☝️ に戻り、種類を変えられる。続けてタップしても増えない",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 1288,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:30:38.224Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "fd4426396594932b454c-27e2ace287ab775d66eb",
-          "file": "placefixture.spec.ts",
-          "line": 11,
-          "column": 1
-        }
-      ]
-    },
-    {
-      "title": "planauto.spec.ts",
-      "file": "planauto.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "図面から自動で3Dにする",
-          "file": "planauto.spec.ts",
-          "line": 103,
-          "column": 6,
-          "specs": [
-            {
-              "title": "平面図・基礎伏図・立面図の PDF を選ぶと、壁・開口部・基礎の入った建物ができ、平面図が下に敷かれる",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 5219,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:30:39.552Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "05efdc734f30ff52f51d-62b7c08978a439845abf",
-              "file": "planauto.spec.ts",
-              "line": 108,
-              "column": 3
-            },
-            {
-              "title": "器具の候補を確認して置き、真下に配管を落とし、排水を外の桝までつなぐ。取り消しで戻せる",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 6048,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:30:44.788Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "05efdc734f30ff52f51d-9c71bd1ff4d4e0042545",
-              "file": "planauto.spec.ts",
-              "line": 175,
-              "column": 3
-            },
-            {
-              "title": "配置図も選ぶと、家の外形で位置を合わせて ます・水道メーター・敷地の高さが入る",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2883,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:30:50.858Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "05efdc734f30ff52f51d-ce18d1d745cdf0035e40",
-              "file": "planauto.spec.ts",
-              "line": 243,
-              "column": 3
-            },
-            {
-              "title": "配置図の敷地境界（一点鎖線と「隣地境界線」「道路境界線」）・道路の幅員と道路名が入り、平面図に出る",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2382,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:30:53.772Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "05efdc734f30ff52f51d-92ed63a92c9de9550d98",
-              "file": "planauto.spec.ts",
-              "line": 265,
-              "column": 3
-            },
-            {
-              "title": "平面図だけでも作れる。足りない図面は「確かめてほしいこと」に出る",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2177,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:30:56.167Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "05efdc734f30ff52f51d-f3fb743b5766cf1fd11b",
-              "file": "planauto.spec.ts",
-              "line": 286,
-              "column": 3
-            },
-            {
-              "title": "平面図が無いときは、工事を作らずに分かる文で知らせる。選んだ図面は残り、足して作り直せる",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2226,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:30:58.359Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "05efdc734f30ff52f51d-737297999458363b7edc",
-              "file": "planauto.spec.ts",
-              "line": 298,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "roadpermit.spec.ts",
-      "file": "roadpermit.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "道路の手続き",
-          "file": "roadpermit.spec.ts",
-          "line": 8,
-          "column": 6,
-          "specs": [
-            {
-              "title": "チェックリスト → 入力 → 道路の申請書類一式 (PDF)",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 4084,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:31:00.658Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "20792d902ebc3f1c8d3f-557272606b0f56fa693f",
-              "file": "roadpermit.spec.ts",
-              "line": 11,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "scanWalls.spec.ts",
-      "file": "scanWalls.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "スキャン図面から壁を読み取る",
-          "file": "scanWalls.spec.ts",
-          "line": 37,
-          "column": 6,
-          "specs": [
-            {
-              "title": "下敷き → 縮尺 1/50 → 🧱 壁を読み取る → 外壁 4 本と内壁。もう一度は置き換えの確認",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 3066,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:31:04.761Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "4b4c1dfc4cb5ebc2041a-c9b41be2a4b9fb1a4a38",
-              "file": "scanWalls.spec.ts",
-              "line": 40,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "shinsei.spec.ts",
-      "file": "shinsei.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "申請図面",
-          "file": "shinsei.spec.ts",
-          "line": 16,
-          "column": 6,
-          "specs": [
-            {
-              "title": "サンプル工事 → 縦断図（公共マスが先頭・警告なし）→ PDF、立面図 → PDF、設計GL 未入力で「仮」",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2024,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:31:07.849Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "329969f93be34a8ea9fa-25ea4e366f69e7ada0cd",
-              "file": "shinsei.spec.ts",
-              "line": 19,
-              "column": 3
-            },
-            {
-              "title": "排水区間の設計勾配を 1/50 に → 表示が 1/50 で固定、マスのパネルに管底高・深さ",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2035,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:31:09.883Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "329969f93be34a8ea9fa-9a760afd0bf17ced0668",
-              "file": "shinsei.spec.ts",
-              "line": 65,
-              "column": 3
-            },
-            {
-              "title": "自治体プロファイルを複製 → 一覧 2 件 → 現場の選択肢に出る",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 6605,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:31:11.939Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "329969f93be34a8ea9fa-12192f11eaae9b1987e4",
-              "file": "shinsei.spec.ts",
-              "line": 106,
-              "column": 3
-            },
-            {
-              "title": "新しい工事の住所の市町村から、申請書類と決まりの自治体を選ぶ。無ければ標準と知らせる",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1630,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:31:18.570Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "329969f93be34a8ea9fa-db73bebca8ee9c9cb5ae",
-              "file": "shinsei.spec.ts",
-              "line": 188,
-              "column": 3
-            },
-            {
-              "title": "後方互換: site・マスの無い旧データを読み込んでも申請図面が開ける",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1686,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:31:20.211Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "329969f93be34a8ea9fa-6cfae5187be88fe89ffc",
-              "file": "shinsei.spec.ts",
-              "line": 205,
-              "column": 3
-            }
-          ]
-        },
-        {
-          "title": "申請図面: まとめてPDF",
-          "file": "shinsei.spec.ts",
-          "line": 232,
-          "column": 6,
-          "specs": [
-            {
-              "title": "サンプル工事: 一覧で作れる図面が分かり、1 押しで「申請図面一式」の PDF",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1787,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:31:21.911Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "329969f93be34a8ea9fa-969c8490b003ce916fee",
-              "file": "shinsei.spec.ts",
-              "line": 235,
-              "column": 3
-            }
-          ]
-        },
-        {
-          "title": "申請図面: 提出書類一式",
-          "file": "shinsei.spec.ts",
-          "line": 258,
-          "column": 6,
-          "specs": [
-            {
-              "title": "南風原町のサンプル工事: 状態つきの一覧から、まとめて ZIP で保存できる",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2567,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:31:23.707Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "329969f93be34a8ea9fa-78b33d4d425d7904d180",
-              "file": "shinsei.spec.ts",
-              "line": 261,
-              "column": 3
-            },
-            {
-              "title": "排水の注意の一覧: 勾配が足りない配管を「図面で見る」で選んで図面へ戻れる",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2163,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:31:26.285Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "329969f93be34a8ea9fa-00f5dc9acce7c4c95c8c",
-              "file": "shinsei.spec.ts",
-              "line": 308,
-              "column": 3
-            },
-            {
-              "title": "質問に答えた後に図面が変わったら聞き直す: 公共ますが無いときの答えのまま公共ますを置いた工事",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1915,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:31:28.492Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "329969f93be34a8ea9fa-ae29894e24a99d12f2ea",
-              "file": "shinsei.spec.ts",
-              "line": 334,
-              "column": 3
-            }
-          ]
-        },
-        {
-          "title": "手順ガイド: 申請の書類までの手順",
-          "file": "shinsei.spec.ts",
-          "line": 352,
-          "column": 6,
-          "specs": [
-            {
-              "title": "サンプル工事: 申請の手順に切り替え →「自動でつなぐ」→「書類を出す」で提出書類一式が開く",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2747,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:31:30.435Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "329969f93be34a8ea9fa-240046b5feb6e0051125",
-              "file": "shinsei.spec.ts",
-              "line": 355,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "site.spec.ts",
-      "file": "site.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [
-        {
-          "title": "敷地境界を四角で作り、道路の辺・幅員・道路名を入れ、点を動かす・足す・消す・描き直す",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 2808,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:31:33.206Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "5c02723ad68c2a0d50c5-29a102efeb5b520542c5",
-          "file": "site.spec.ts",
-          "line": 11,
-          "column": 1
-        }
-      ]
-    },
-    {
-      "title": "sketch.spec.ts",
-      "file": "sketch.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "なぞって描く（外形スケッチ→立体化→寸法入力）",
-          "file": "sketch.spec.ts",
-          "line": 4,
-          "column": 6,
-          "specs": [
-            {
-              "title": "2階建てを外周1周なぞって作り、実測寸法を順に入れる",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 4803,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:31:36.056Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "c32b2f4f30cc51c2aebc-d6201e4c6f72f40def75",
-              "file": "sketch.spec.ts",
-              "line": 7,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "suiri.spec.ts",
-      "file": "suiri.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "水理計算書",
-          "file": "suiri.spec.ts",
-          "line": 11,
-          "column": 6,
-          "specs": [
-            {
-              "title": "判定 → 設計水圧を下げると不適当 → 口径の提案で適当 → PDF → 1 回戻すと口径が戻る",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2137,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:31:40.875Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "a514448a9f00e4e4120c-b8cc10898611b63bb105",
-              "file": "suiri.spec.ts",
-              "line": 14,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "supplyroute.spec.ts",
-      "file": "supplyroute.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "給水・給湯を床下でつなぐ（案）",
-          "file": "supplyroute.spec.ts",
-          "line": 11,
-          "column": 6,
-          "specs": [
-            {
-              "title": "ボタン → ヘッダーと配管が入り、水理計算の判定を知らせる → 1 回で戻る",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1540,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:31:43.023Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "454b75fbae818df88be0-772b6c4d616de08db382",
-              "file": "supplyroute.spec.ts",
-              "line": 14,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "supports.spec.ts",
-      "file": "supports.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [
-        {
-          "title": "床上排水: 流末を選んで勾配 → 上流ほど高い。レベルバンド・コンクリートビス・キリが集計され、区間ごとに支持金具を変えられる",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 2330,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:31:44.577Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "4b69a3765dfef40904b4-3d47455c68a180d493f1",
-          "file": "supports.spec.ts",
-          "line": 7,
-          "column": 1
-        }
-      ]
-    },
-    {
-      "title": "systems.spec.ts",
-      "file": "systems.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [
-        {
-          "title": "給水の配管の上で排水の線を終えても分岐しない（お知らせが出る）",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 2019,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:31:46.935Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "92e68c7200cf7c3e24cd-f32bee356c80fd92ef10",
-          "file": "systems.spec.ts",
-          "line": 4,
-          "column": 1
-        }
-      ]
-    },
-    {
-      "title": "trace.spec.ts",
-      "file": "trace.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "系統をたどる",
-          "file": "trace.spec.ts",
-          "line": 27,
-          "column": 6,
-          "specs": [
-            {
-              "title": "給水をたどると系統の管・器具が強調され、長さと器具の数が出る。器具から給湯もたどれる",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 4253,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:31:48.972Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "e3923cdec76100746450-17a5ab21e3a21e9fca48",
-              "file": "trace.spec.ts",
-              "line": 30,
-              "column": 3
-            },
-            {
-              "title": "たどり始めた管にバルブを入れても強調は続く。消すと消え、工事を閉じても消える",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 30000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "mobile-android-emu",
-                  "projectName": "mobile-android-emu",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1576,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-30T19:31:53.232Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "e3923cdec76100746450-d726f6db78e28903397b",
-              "file": "trace.spec.ts",
-              "line": 68,
-              "column": 3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "underfloor.spec.ts",
-      "file": "underfloor.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [
-        {
-          "title": "床下: 接続口は給水=青・給湯=赤・排水=茶。床下を選んで洗面台の給水から描くと床下へ下ろして PB、外へ出ると HIVP に替わる",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 2465,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:31:54.861Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "165c30225d6bd92657d8-b41f0f4cb9eb035d82e4",
-          "file": "underfloor.spec.ts",
-          "line": 7,
-          "column": 1
-        },
-        {
-          "title": "床下: 給水ヘッダーを床下に置ける（出口が床から −300）。パネルで床上に戻せる",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 1722,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:31:57.334Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "165c30225d6bd92657d8-01b16115a68dc1a774a0",
-          "file": "underfloor.spec.ts",
-          "line": 59,
-          "column": 1
-        },
-        {
-          "title": "床下: PB の曲がりは継手なしの曲線で描く（2D・3D）。きつい所だけエルボ",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 2943,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:31:59.064Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "165c30225d6bd92657d8-279c8c95c3cb772a19f4",
-          "file": "underfloor.spec.ts",
-          "line": 81,
-          "column": 1
-        },
-        {
-          "title": "床下: 排水を描くと床下から出る所（土間）を起点に器具の方へ 2/100 の勾配が自動でつき、レベルバンドで支持する",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-android-emu",
-              "projectName": "mobile-android-emu",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 2395,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-30T19:32:02.017Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "165c30225d6bd92657d8-0d2c08456a701e8b4c28",
-          "file": "underfloor.spec.ts",
-          "line": 112,
-          "column": 1
         }
       ]
     }
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-11-30T19:27:03.904Z",
-    "duration": 300704.771,
-    "expected": 95,
-    "skipped": 6,
+    "startTime": "2026-12-02T12:13:25.356Z",
+    "duration": 96434.346,
+    "expected": 25,
+    "skipped": 8,
     "unexpected": 0,
     "flaky": 0
   }

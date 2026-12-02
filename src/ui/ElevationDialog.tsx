@@ -37,7 +37,7 @@ export function MountFields({ mount, onChange }: { mount: WallMount; onChange: (
 }
 
 export function ElevationDialog({ wallId, onClose }: { wallId: string | null; onClose: () => void }) {
-  const dlgRef = useDialogFocus();
+  const dlgRef = useDialogFocus(onClose);
   const b = useStore((s) => s.doc.building);
   const floorId = useStore((s) => s.activeFloorId);
   const wall = wallId ? b.walls[wallId] : undefined;

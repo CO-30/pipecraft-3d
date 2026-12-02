@@ -160,3 +160,101 @@ describe('useDialogFocus（窓を開いたらフォーカスを中へ）', () =>
     expect(ev.defaultPrevented).toBe(false);
   });
 });
+
+describe('useDialogFocus(onEscape)（Escape で閉じる）', () => {
+  afterEach(cleanup);
+
+  function EscDialog({ id, onClose, children }: { id: string; onClose?: () => void; children?: React.ReactNode }) {
+    const ref = useDialogFocus(onClose);
+    return <div ref={ref} role="dialog" data-testid={id}>{children}</div>;
+  }
+  function EscHost({ withEsc = true }: { withEsc?: boolean }) {
+    const [open, setOpen] = useState(false);
+    const [open2, setOpen2] = useState(false);
+    return (
+      <div>
+        <button data-testid="opener" onClick={() => setOpen(true)}>開く</button>
+        {open && (
+          <EscDialog id="d1" onClose={withEsc ? () => setOpen(false) : undefined}>
+            <input data-testid="in" />
+            <button data-testid="open2" onClick={() => setOpen2(true)}>上に開く</button>
+            {open2 && (
+              <EscDialog id="d2" onClose={() => setOpen2(false)}>
+                <button data-testid="x">X</button>
+              </EscDialog>
+            )}
+          </EscDialog>
+        )}
+      </div>
+    );
+  }
+  const esc = (o: Partial<KeyboardEventInit> = {}) => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape', ...o });
+
+  it('Escape で閉じ、開く前のボタンへ戻る', () => {
+    const r = render(<EscHost />);
+    const opener = r.getByTestId('opener');
+    opener.focus(); fireEvent.click(opener);
+    esc();
+    expect(r.queryByTestId('d1')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('2 枚重なったら上の窓だけ閉じる', () => {
+    const r = render(<EscHost />);
+    fireEvent.click(r.getByTestId('opener'));
+    fireEvent.click(r.getByTestId('open2'));
+    esc();
+    expect(r.queryByTestId('d2')).toBeNull();
+    expect(r.getByTestId('d1')).toBeTruthy();
+    esc();
+    expect(r.queryByTestId('d1')).toBeNull();
+  });
+
+  it('入力欄の中・変換中の Escape では閉じない（打った文字を失わない）', () => {
+    const r = render(<EscHost />);
+    fireEvent.click(r.getByTestId('opener'));
+    esc({ isComposing: true });
+    expect(r.getByTestId('d1')).toBeTruthy();
+    r.getByTestId('in').focus();
+    esc();
+    expect(r.getByTestId('d1')).toBeTruthy();
+  });
+
+  it('onEscape を渡さない窓は Escape で閉じない（今までどおり）', () => {
+    const r = render(<EscHost withEsc={false} />);
+    fireEvent.click(r.getByTestId('opener'));
+    esc();
+    expect(r.getByTestId('d1')).toBeTruthy();
+  });
+
+  it('閉じた Escape は後ろ（window）の Escape の処理へ届かない', () => {
+    let got = 0;
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') got++; };
+    window.addEventListener('keydown', k);
+    try {
+      const r = render(<EscHost />);
+      fireEvent.click(r.getByTestId('opener'));
+      esc();
+      expect(r.queryByTestId('d1')).toBeNull();
+      expect(got).toBe(0);
+    } finally { window.removeEventListener('keydown', k); }
+  });
+});
+
+describe('useDialogFocus(onEscape) 文字を打たない部品', () => {
+  afterEach(cleanup);
+  function D({ onClose }: { onClose: () => void }) {
+    const ref = useDialogFocus(onClose);
+    return <div ref={ref} role="dialog" data-testid="d"><input type="checkbox" data-testid="cb" /><input type="number" data-testid="num" /></div>;
+  }
+  it('チェックボックスの上の Escape では閉じ、数字の欄では閉じない', () => {
+    let closed = 0;
+    const r = render(<D onClose={() => closed++} />);
+    r.getByTestId('num').focus();
+    fireEvent.keyDown(r.getByTestId('num'), { key: 'Escape' });
+    expect(closed).toBe(0);
+    r.getByTestId('cb').focus();
+    fireEvent.keyDown(r.getByTestId('cb'), { key: 'Escape' });
+    expect(closed).toBe(1);
+  });
+});

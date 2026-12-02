@@ -69,4 +69,42 @@ describe('残りの窓も、開いたらフォーカスを中へ・閉じたら�
     fireEvent.click(dlg.querySelector('button')!);
     expect(document.activeElement).toBe(screen.getByTestId('opener'));
   });
+
+  it('4 つの窓とも Escape で閉じ、開く前のボタンへ戻る', () => {
+    s().newDoc(emptyDoc(), { id: 'p', name: 'テスト工事', createdAt: 1 });
+    s().addWall({ x: 0, y: 0 }, { x: 5000, y: 0 });
+    const wallId = Object.keys(s().doc.building.walls)[0];
+    const cases: [string, (c: () => void) => ReactNode][] = [
+      ['site-dialog', (c) => <SiteImportDialog onClose={c} />],
+      ['elev-dialog', (c) => <ElevationDialog wallId={null} onClose={c} />],
+      ['wall-photo-dialog', (c) => <WallPhotoDialog wallId={wallId} onClose={c} />],
+      ['elev-photo-dialog', (c) => <ElevPhotoDialog title="外壁の写真" onClose={c}><button onClick={c}>閉じる</button></ElevPhotoDialog>],
+    ];
+    for (const [id, dialog] of cases) {
+      render(<Host dialog={dialog} />);
+      const opener = screen.getByTestId('opener');
+      opener.focus(); fireEvent.click(opener);
+      expect(screen.getByTestId(id)).toBeTruthy();
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(screen.queryByTestId(id), id).toBeNull();
+      expect(document.activeElement, id).toBe(opener);
+      cleanup();
+    }
+  });
+
+  it('航空写真の検索・取り込みの最中は Escape で閉じない', async () => {
+    const orig = globalThis.fetch;
+    globalThis.fetch = (() => new Promise(() => {})) as typeof fetch;
+    try {
+      render(<Host dialog={(c) => <SiteImportDialog onClose={c} />} />);
+      fireEvent.click(screen.getByTestId('opener'));
+      fireEvent.change(screen.getByTestId('site-q'), { target: { value: '那覇市' } });
+      fireEvent.click(screen.getByTestId('site-search'));
+      await screen.findByText(/中…/);
+      const dlg = screen.getByRole('dialog', { name: /航空写真/ });
+      dlg.focus();
+      fireEvent.keyDown(dlg, { key: 'Escape' });
+      expect(screen.queryByTestId('site-dialog')).not.toBeNull();
+    } finally { globalThis.fetch = orig; }
+  });
 });

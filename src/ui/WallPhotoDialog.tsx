@@ -14,7 +14,7 @@ import { useDialogFocus } from './useDialogFocus';
 type Box = FaceRect & { type: 'door' | 'window' };
 
 export function WallPhotoDialog({ wallId, onClose }: { wallId: string; onClose: () => void }) {
-  const dlgRef = useDialogFocus();
+  const dlgRef = useDialogFocus(onClose);
   const b = useStore((s) => s.doc.building);
   const wall = b.walls[wallId];
   const L = wall ? wallLength(b, wallId) : 0;
