@@ -452,7 +452,7 @@ export function ElevationView() {
 
 /** 外壁の写真を敷く窓（開いたらフォーカスを中へ・閉じたら「写真を敷く」へ戻す） */
 export function ElevPhotoDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const dlgRef = useDialogFocus();
+  const dlgRef = useDialogFocus(onClose);
   return (
     <div className="modal-back" ref={dlgRef} role="dialog" aria-modal="true" aria-label="外壁の写真を敷く" onClick={onClose}>
       <div className="modal wide-modal" data-testid="elev-photo-dialog" onClick={(e) => e.stopPropagation()}>

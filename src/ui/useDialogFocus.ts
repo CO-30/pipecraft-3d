@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
  * 画面の上に開く窓（ダイアログ）のフォーカスの扱い。返す ref を窓の外枠に付ける。
@@ -7,8 +7,11 @@ import { useCallback, useEffect, useState } from 'react';
  * - Tab / Shift+Tab は窓の中で回す（後ろの図面のボタンへ出ていかない）。窓が重なったら いちばん上の窓だけ。
  * - 閉じたら開く前の要素へ戻す（その要素がもう無ければ何もしない）。
  * - 同じ窓の中で外枠が入れ替わったとき（一覧⇔編集）は、新しい外枠で同じことをする。
+ * - onEscape を渡すと、いちばん上の窓のときだけ Escape でそれを呼ぶ（閉じる）。入力欄の中・日本語の変換中は呼ばない
+ *   （打った文字を失わない）。呼んだ Escape は後ろ（window に付けた Esc の処理）へは届けない。
  */
 const stack: HTMLElement[] = [];
+const escOf = new WeakMap<HTMLElement, { current: (() => void) | undefined }>();
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"]),summary,[contenteditable="true"]';
 
@@ -26,7 +29,24 @@ function focusables(root: HTMLElement): HTMLElement[] {
   });
 }
 
+function onEscape(e: KeyboardEvent) {
+  if (e.isComposing || e.defaultPrevented) return;
+  const top = stack[stack.length - 1];
+  if (!top || !top.isConnected) return;
+  const fn = escOf.get(top)?.current;
+  if (!fn) return;
+  const t = e.target as HTMLElement | null;
+  if (t?.closest?.('input,textarea,select,[contenteditable="true"]')) return;
+  // この仕組みを使っていない別の窓の中なら、その窓に任せる
+  const host = t?.closest?.<HTMLElement>('[role="dialog"],[aria-modal="true"]');
+  if (host && host !== top && !stack.includes(host) && !host.contains(top)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  fn();
+}
+
 function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') { onEscape(e); return; }
   if (e.key !== 'Tab' || e.isComposing) return;
   const top = stack[stack.length - 1];
   if (!top || !top.isConnected) return;
@@ -47,7 +67,9 @@ function onKey(e: KeyboardEvent) {
   }
 }
 
-export function useDialogFocus(): (el: HTMLElement | null) => void {
+export function useDialogFocus(onEscape?: () => void): (el: HTMLElement | null) => void {
+  const esc = useRef(onEscape);
+  useEffect(() => { esc.current = onEscape; });
   // 開く前にフォーカスがあった要素（描画の前に取る。autoFocus より先）
   const [opener] = useState<HTMLElement | null>(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)));
   const [el, setEl] = useState<HTMLElement | null>(null);
@@ -58,6 +80,7 @@ export function useDialogFocus(): (el: HTMLElement | null) => void {
     // 中の窓が先に開いている（同時に開くと子の方が先に動く）なら、その下に入れる
     const below = stack.findIndex((s) => el.contains(s));
     if (below >= 0) stack.splice(below, 0, el); else stack.push(el);
+    escOf.set(el, esc);
     if (stack.length === 1) document.addEventListener('keydown', onKey);
     if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
     return () => {

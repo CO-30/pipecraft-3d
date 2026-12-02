@@ -13,7 +13,7 @@ import { useDialogFocus } from './useDialogFocus';
 const LATLON = /^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/;
 
 export function SiteImportDialog({ onClose }: { onClose: () => void }) {
-  const dlgRef = useDialogFocus();
+  const dlgRef = useDialogFocus(onClose);
   const [q, setQ] = useState('');
   const [places, setPlaces] = useState<Place[] | null>(null);
   const [place, setPlace] = useState<Place | null>(null);

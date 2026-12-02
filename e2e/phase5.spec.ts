@@ -163,6 +163,22 @@ test.describe('Phase 5 図面読み込み・実用化', () => {
     await page.screenshot({ path: evidence('p5-02-aerial') });
   });
 
+  test('取り込みの窓は Escape で閉じ、検索欄で打っている間は閉じない', async ({ page }) => {
+    await createProject(page, 'Escテスト', { blank: true });
+    await show(page, '2D');
+    await useTool(page, 'underlay');
+    await page.getByTestId('ul-site').click();
+    await expect(page.getByTestId('site-dialog')).toBeVisible();
+    await page.getByTestId('site-q').fill('那覇市');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('site-dialog')).toBeVisible();
+    await expect(page.getByTestId('site-q')).toHaveValue('那覇市');
+    await page.getByRole('dialog', { name: /航空写真/ }).focus();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('site-dialog')).toBeHidden();
+    await expect(page.getByTestId('ul-site')).toBeFocused();
+  });
+
   test('現場写真から窓を作る（四隅→正面補正→四角でなぞる）', async ({ page }) => {
     await createProject(page, '写真テスト');
     await show(page, '2D');
