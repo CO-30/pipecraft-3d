@@ -91,4 +91,20 @@ describe('残りの窓も、開いたらフォーカスを中へ・閉じたら�
       cleanup();
     }
   });
+
+  it('航空写真の検索・取り込みの最中は Escape で閉じない', async () => {
+    const orig = globalThis.fetch;
+    globalThis.fetch = (() => new Promise(() => {})) as typeof fetch;
+    try {
+      render(<Host dialog={(c) => <SiteImportDialog onClose={c} />} />);
+      fireEvent.click(screen.getByTestId('opener'));
+      fireEvent.change(screen.getByTestId('site-q'), { target: { value: '那覇市' } });
+      fireEvent.click(screen.getByTestId('site-search'));
+      await screen.findByText(/中…/);
+      const dlg = screen.getByRole('dialog', { name: /航空写真/ });
+      dlg.focus();
+      fireEvent.keyDown(dlg, { key: 'Escape' });
+      expect(screen.queryByTestId('site-dialog')).not.toBeNull();
+    } finally { globalThis.fetch = orig; }
+  });
 });

@@ -29,6 +29,15 @@ function focusables(root: HTMLElement): HTMLElement[] {
   });
 }
 
+/** 文字を打つ欄（チェックボックス・ボタン・スライダーなどは含めない） */
+const NON_TEXT = new Set(['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color', 'file', 'image']);
+function isTyping(t: HTMLElement | null): boolean {
+  if (!t?.closest) return false;
+  if (t.closest('textarea,select,[contenteditable="true"]')) return true;
+  const inp = t.closest('input') as HTMLInputElement | null;
+  return !!inp && !NON_TEXT.has((inp.type || 'text').toLowerCase());
+}
+
 function onEscape(e: KeyboardEvent) {
   if (e.isComposing || e.defaultPrevented) return;
   const top = stack[stack.length - 1];
@@ -36,7 +45,7 @@ function onEscape(e: KeyboardEvent) {
   const fn = escOf.get(top)?.current;
   if (!fn) return;
   const t = e.target as HTMLElement | null;
-  if (t?.closest?.('input,textarea,select,[contenteditable="true"]')) return;
+  if (isTyping(t)) return;
   // この仕組みを使っていない別の窓の中なら、その窓に任せる
   const host = t?.closest?.<HTMLElement>('[role="dialog"],[aria-modal="true"]');
   if (host && host !== top && !stack.includes(host) && !host.contains(top)) return;

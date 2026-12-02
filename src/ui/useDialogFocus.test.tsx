@@ -240,3 +240,21 @@ describe('useDialogFocus(onEscape)（Escape で閉じる）', () => {
     } finally { window.removeEventListener('keydown', k); }
   });
 });
+
+describe('useDialogFocus(onEscape) 文字を打たない部品', () => {
+  afterEach(cleanup);
+  function D({ onClose }: { onClose: () => void }) {
+    const ref = useDialogFocus(onClose);
+    return <div ref={ref} role="dialog" data-testid="d"><input type="checkbox" data-testid="cb" /><input type="number" data-testid="num" /></div>;
+  }
+  it('チェックボックスの上の Escape では閉じ、数字の欄では閉じない', () => {
+    let closed = 0;
+    const r = render(<D onClose={() => closed++} />);
+    r.getByTestId('num').focus();
+    fireEvent.keyDown(r.getByTestId('num'), { key: 'Escape' });
+    expect(closed).toBe(0);
+    r.getByTestId('cb').focus();
+    fireEvent.keyDown(r.getByTestId('cb'), { key: 'Escape' });
+    expect(closed).toBe(1);
+  });
+});

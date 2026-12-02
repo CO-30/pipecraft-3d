@@ -13,7 +13,6 @@ import { useDialogFocus } from './useDialogFocus';
 const LATLON = /^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/;
 
 export function SiteImportDialog({ onClose }: { onClose: () => void }) {
-  const dlgRef = useDialogFocus(onClose);
   const [q, setQ] = useState('');
   const [places, setPlaces] = useState<Place[] | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
@@ -26,6 +25,8 @@ export function SiteImportDialog({ onClose }: { onClose: () => void }) {
   const [eave, setEave] = useState('0');
   const [align, setAlign] = useState(true);
   const [busy, setBusy] = useState('');
+  // 取り込み・検索の最中は Escape では閉じない（途中で窓だけ消えて、後から取り込まれるのを防ぐ）
+  const dlgRef = useDialogFocus(busy ? undefined : onClose);
   const [err, setErr] = useState('');
   const run = async (label: string, fn: () => Promise<void>) => {
     setBusy(label); setErr('');
