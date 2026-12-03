@@ -117,10 +117,7 @@ export function DocCenterDialog({ profile, siteName, date, buildFor, asBuilt, on
   const applyDrainFix = useStore((s) => s.applyDrainFix);
   const [drainAll, setDrainAll] = useState(false);
   const locate = (at: NonNullable<(typeof drainList)[number]['at']>) => {
-    const st = useStore.getState();
-    if (at.floorId) st.setActiveFloor(at.floorId);
-    st.setTool('select');
-    st.select(at.selection);
+    useStore.getState().locateInPlan(at);
     onLocate?.();
   };
 

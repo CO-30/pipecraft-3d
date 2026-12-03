@@ -20,6 +20,7 @@ import { defaultSupportSettings, SUBSTRATE_LABEL, type SupportSettings } from '.
 import type { SupportLine } from '../model/estimate';
 import { NumField, OptNumField } from './Panels';
 import { usePrefs } from './prefs';
+import { locateTarget } from './drainLocate';
 
 export function useEstimate(): Estimate {
   const doc = useStore((s) => s.doc);
@@ -387,17 +388,14 @@ function ExtraRow({ id }: { id: string }) {
 }
 
 function IssuesTab({ est, onClose, onPrice }: { est: Estimate; onClose: () => void; onPrice: () => void }) {
-  const st = useStore.getState();
   const [showPrices, setShowPrices] = useState(false);
   const go = (i: Issue) => {
-    if (i.target.kind === 'price') { onPrice(); return; }
-    const { doc } = useStore.getState();
-    const net = doc.network;
-    const nodeId = i.target.kind === 'node' ? i.target.id : net.segments[i.target.id]?.a;
-    const floorId = nodeId ? net.nodes[nodeId]?.floorId : undefined;
-    if (floorId && doc.building.floors.some((f) => f.id === floorId)) st.setActiveFloor(floorId);
-    st.setTool('select');
-    st.select({ kind: i.target.kind, id: i.target.id });
+    const t = i.target;
+    if (t.kind === 'price') { onPrice(); return; }
+    // 階を切り替えて選び、平面図をそこへ寄せる（3D だけの表示なら図面の見える表示へ）。もう無いものは選ぶだけ（今までどおり）
+    const cur = useStore.getState();
+    const at = locateTarget(cur.doc, { kind: t.kind, id: t.id });
+    if (!at || !cur.locateInPlan(at)) { cur.setTool('select'); cur.select({ kind: t.kind, id: t.id }); }
     onClose();
   };
   if (!est.issues.length) return <p className="empty">要確認の項目はありません。</p>;
