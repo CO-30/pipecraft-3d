@@ -38,12 +38,14 @@ export function shinseiCtx(doc: Doc, meta: { id?: string; name: string; address?
   const drawn = set ? set.defaults(doc, m) : {};
   const qs = confirmQuestions(set, doc.site?.application, values, roadValues(doc, m, EMPTY_CONTRACTOR, {}), { drawn, basis: doc.site?.confirmBasis });
   const open = unconnectedPorts(doc);
-  // 「このまま次へ」: 今の残りがすべて、そのときの残りに入っていれば済み（新しく残った口が出たらまた止まる）
+  // 「つながず次へ」: 今の残りがすべて、そのときの残りに入っていれば済み（新しく残った口が出たらまた止まる）
   const within = (keys: string[] | undefined) => !!keys && open.length > 0 && open.every((p) => keys.includes(portKey(p)));
   const pr = usePrefs.getState();
   const connectSkipped = within(meta?.id ? pr.connectSkip[meta.id] : undefined);
-  // 前回の「自動でつなぐ」の後にも残っていた口だけなら、もう一度まとめてつないでもつながらない
-  const afterAuto = within(meta?.id ? pr.connectLeft[meta.id] : undefined);
+  // 前回の「自動でつなぐ」の後にも残っていた口だけなら、もう一度まとめてつないでもつながらない。
+  // ただし、そのときつないだ配管が元に戻すで消えていたら、もう一度まとめてつなげる
+  const left = meta?.id ? pr.connectLeft[meta.id] : undefined;
+  const afterAuto = !!left && left.segs.every((id) => !!doc.network.segments[id]) && within(left.ports);
   return { openPorts: open.length, openQuestions: qs.filter((q) => !q.answered).length, municipality: !!id && profile.id !== 'standard', afterAuto, connectSkipped };
 }
 
@@ -57,21 +59,29 @@ function goTool(onPlan: () => void, tool: Parameters<ReturnType<typeof useStore.
   if (notice) useStore.setState({ notice });
 }
 
-/** 「残りの口へ」を押した回数（押すたびに次の口へ回る） */
-let leftoverTurn = 0;
+/** 「残りの口へ」で前に見せた口（器具ID:口ID） */
+let lastLeftover: string | undefined;
+
+/** 次に見せる口: 前に見せた口の次（最後なら最初）。前の口をつないで一覧から消えていたら残りの最初から（飛ばさない） */
+export function nextLeftover<T extends { key: string }>(open: T[], last: string | undefined): T | null {
+  if (!open.length) return null;
+  const i = last === undefined ? -1 : open.findIndex((p) => p.key === last);
+  return open[(i + 1) % open.length];
+}
 
 /** 残った口を 1 か所ずつ図面で見せ、配管の道具にする（3D だけ・立面図の表示なら平面図へ） */
 function showLeftover(onPlan: () => void) {
   const st = useStore.getState();
-  const open = unconnectedPorts(st.doc);
-  if (!open.length) return;
-  const p = open[leftoverTurn++ % open.length];
+  const open = unconnectedPorts(st.doc).map((p) => ({ ...p, key: portKey(p) }));
+  const p = nextLeftover(open, lastLeftover);
+  if (!p) return;
+  lastLeftover = p.key;
   const f = st.doc.fixtures[p.fixtureId];
   onPlan();
   st.locateInPlan({ floorId: f?.floorId, selection: { kind: 'fixture', id: p.fixtureId } });
   useStore.getState().setTool('pipe');
   const name = p.port ? `${p.label}の${p.port}` : p.label;
-  // スマホで図面を隠さないよう短く（もう一度押すと次の口・「このまま次へ」は手順ガイドの文にある）
+  // スマホで図面を隠さないよう短く（もう一度押すと次の口・「つながず次へ」は手順ガイドの文にある）
   useStore.setState({ notice: `${name}がつながっていません（残り ${open.length} か所）。器具の丸から指でなぞってつなぎます` });
 }
 
@@ -179,7 +189,7 @@ function ShinseiGuide({ onPlan, onShinsei }: { onPlan: () => void; onShinsei: ()
           </span>
           <span className="guide-caret" aria-hidden>{open ? '▴' : '▾'}</span>
         </button>
-        {leftover && meta && <button className="guide-skip" data-testid="guide-skip" onClick={() => { setOpen(false); usePrefs.getState().setConnectSkip(meta.id, unconnectedPorts(useStore.getState().doc).map(portKey)); }}>このまま次へ</button>}
+        {leftover && meta && <button className="guide-skip" data-testid="guide-skip" onClick={() => { setOpen(false); usePrefs.getState().setConnectSkip(meta.id, unconnectedPorts(useStore.getState().doc).map(portKey)); }}>つながず次へ</button>}
         <button className="primary guide-do" data-testid="guide-do" onClick={() => run(cur)}>{leftover ? '残りの口へ' : S_DO_LABEL[cur.id]} ›</button>
       </div>
       {open && (

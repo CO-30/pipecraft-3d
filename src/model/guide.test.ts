@@ -88,7 +88,7 @@ describe('申請の手順（図面を入れる→器具→自動でつなぐ→�
     expect(s[2].progress).toBe('つながっていない口が 2 か所');
     expect(currentShinseiStep(shinseiSteps(p, { ...ctx, openPorts: 0, openQuestions: 1 })).id).toBe('sQuestions');
   });
-  it('自動でつないでも口が残ったら、残りの数を持ち、文を「残りの口へ／このまま次へ」の案内にする', () => {
+  it('自動でつないでも口が残ったら、残りの数を持ち、文を「残りの口へ／つながず次へ」の案内にする', () => {
     const d = withWalls();
     const f = placeFixture(d, d.building.floors[0].id, 'toilet', { x: 1000, y: 1000 }).doc;
     const p = { ...f, network: addPolyline(f.network, [{ x: 0, y: 0, z: 0 }, { x: 1000, y: 0, z: 0 }], { system: 'sewage', diameter: 100 }).net };
@@ -96,20 +96,20 @@ describe('申請の手順（図面を入れる→器具→自動でつなぐ→�
     expect(s.leftover).toBe(2);
     expect(s.done).toBe(false);
     expect(s.hint).toContain('残りの口へ');
-    expect(s.hint).toContain('このまま次へ');
+    expect(s.hint).toContain('つながず次へ');
     // まだ自動でつないでいない口（手で描いた配管だけの工事・後から置いた器具）は、まとめてつなぐ方へ
     expect(shinseiSteps(p, { ...ctx, openPorts: 2 })[2].leftover).toBeUndefined();
     expect(shinseiSteps(p, { ...ctx, openPorts: 2 })[2].hint).toContain('まとめて自動で');
     expect(shinseiSteps(f, { ...ctx, openPorts: 2, afterAuto: true })[2].leftover).toBeUndefined();
   });
-  it('「このまま次へ」を選んだら済みにして質問へ。残りの数は出したまま（書類の注意は消さない）', () => {
+  it('「つながず次へ」を選んだら済みにして質問へ。残りの数は出したまま（書類の注意は消さない）', () => {
     const d = withWalls();
     const f = placeFixture(d, d.building.floors[0].id, 'toilet', { x: 1000, y: 1000 }).doc;
     const p = { ...f, network: addPolyline(f.network, [{ x: 0, y: 0, z: 0 }, { x: 1000, y: 0, z: 0 }], { system: 'sewage', diameter: 100 }).net };
     const steps = shinseiSteps(p, { ...ctx, openPorts: 2, afterAuto: true, connectSkipped: true, openQuestions: 1 });
     expect(steps[2].done).toBe(true);
     expect(steps[2].leftover).toBe(2);
-    expect(steps[2].progress).toBe('つながっていない口が 2 か所（このまま進めました）');
+    expect(steps[2].progress).toBe('つながっていない口が 2 か所（つながずに進めました）');
     expect(currentShinseiStep(steps).id).toBe('sQuestions');
   });
   it('質問が残っている・自治体が未選択なら「質問」。全部済めば「書類を出す」（書類は最後の工程で、済みにはしない）', () => {

@@ -12,21 +12,33 @@ export type GuideMode = 'estimate' | 'shinsei';
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const put = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 保存できない環境では今回のみ */ } };
 
-const readKeys = (key: string): Record<string, string[]> => {
+/** 「自動でつなぐ」の後にも残った口と、そのとき自動でつないだ配管（元に戻すで消えたら無効。多いときは一部だけ） */
+export type ConnectLeft = { ports: string[]; segs: string[] };
+/** 工事ごとに覚えるのは新しい方から この件数まで（端末に残り続けないように） */
+const MAX_PROJECTS = 50;
+const readMap = <T,>(key: string, ok: (v: unknown) => v is T): Record<string, T> => {
   try {
     const v = JSON.parse(get(key) ?? '{}');
-    return v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, xs]) => Array.isArray(xs))) as Record<string, string[]> : {};
+    return v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => ok(x))) as Record<string, T> : {};
   } catch { return {}; }
+};
+const isKeys = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+const isLeft = (v: unknown): v is ConnectLeft => !!v && typeof v === 'object' && isKeys((v as ConnectLeft).ports) && isKeys((v as ConnectLeft).segs);
+/** 工事 id の値を入れ直して新しい方へ。古い方から MAX_PROJECTS を超えた分を捨てる */
+const putRecent = <T,>(map: Record<string, T>, id: string, value: T): Record<string, T> => {
+  const { [id]: _old, ...rest } = map;
+  const entries = [...Object.entries(rest), [id, value] as [string, T]];
+  return Object.fromEntries(entries.slice(-MAX_PROJECTS));
 };
 
 export const usePrefs = create<{
   lengthUnit: LengthUnit; setLengthUnit(u: LengthUnit): void; guideHidden: boolean; setGuideHidden(v: boolean): void; guideMode: GuideMode; setGuideMode(m: GuideMode): void;
-  /** 申請の手順「自動でつなぐ」で「このまま次へ」を選んだときの残りの口（工事ID → 器具ID:口ID の一覧）。端末ごと */
+  /** 申請の手順「自動でつなぐ」で「つながず次へ」を選んだときの残りの口（工事ID → 器具ID:口ID の一覧）。端末ごと */
   connectSkip: Record<string, string[]>;
   setConnectSkip(projectId: string, keys: string[]): void;
   /** 「自動でつなぐ」の後にも残った口（工事ID → 器具ID:口ID の一覧）。端末ごと */
-  connectLeft: Record<string, string[]>;
-  setConnectLeft(projectId: string, keys: string[]): void;
+  connectLeft: Record<string, ConnectLeft>;
+  setConnectLeft(projectId: string, left: ConnectLeft): void;
 }>((set, getState) => ({
   lengthUnit: get(KEY) === 'm' ? 'm' : 'mm',
   setLengthUnit: (lengthUnit) => { set({ lengthUnit }); put(KEY, lengthUnit); },
@@ -35,8 +47,8 @@ export const usePrefs = create<{
   setGuideHidden: (guideHidden) => { set({ guideHidden }); put(GUIDE_KEY, guideHidden ? '1' : '0'); },
   guideMode: get(MODE_KEY) === 'shinsei' ? 'shinsei' : 'estimate',
   setGuideMode: (guideMode) => { set({ guideMode }); put(MODE_KEY, guideMode); },
-  connectSkip: readKeys(SKIP_KEY),
-  setConnectSkip: (projectId, keys) => { const connectSkip = { ...getState().connectSkip, [projectId]: keys }; set({ connectSkip }); put(SKIP_KEY, JSON.stringify(connectSkip)); },
-  connectLeft: readKeys(LEFT_KEY),
-  setConnectLeft: (projectId, keys) => { const connectLeft = { ...getState().connectLeft, [projectId]: keys }; set({ connectLeft }); put(LEFT_KEY, JSON.stringify(connectLeft)); },
+  connectSkip: readMap(SKIP_KEY, isKeys),
+  setConnectSkip: (projectId, keys) => { const connectSkip = putRecent(getState().connectSkip, projectId, keys); set({ connectSkip }); put(SKIP_KEY, JSON.stringify(connectSkip)); },
+  connectLeft: readMap(LEFT_KEY, isLeft),
+  setConnectLeft: (projectId, left) => { const connectLeft = putRecent(getState().connectLeft, projectId, left); set({ connectLeft }); put(LEFT_KEY, JSON.stringify(connectLeft)); },
 }));

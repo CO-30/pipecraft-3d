@@ -63,12 +63,12 @@ export type ShinseiCtx = {
   municipality: boolean;
   /** 今のつながっていない口が、すべて前回の「自動でつなぐ」の後にも残っていた口（もう一度まとめてつないでもつながらない） */
   afterAuto?: boolean;
-  /** 残った口を「このまま次へ」で進めた（今の残りがすべてそのときの残りに入っている） */
+  /** 残った口を「つながず次へ」で進めた（今の残りがすべてそのときの残りに入っている） */
   connectSkipped?: boolean;
 };
 
 /** まとめてつないでも口が残ったときの案内 */
-const LEFTOVER_HINT = 'まとめてつないでも残った口です。「残りの口へ」で 1 か所ずつ図面で見せます（器具の丸から指でなぞってつなぎます）。使わない口など、つながなくてよければ「このまま次へ」';
+const LEFTOVER_HINT = 'まとめてつないでも残った口です。「残りの口へ」で 1 か所ずつ図面で見せます。使わない口など、つながなくてよい口なら「つながず次へ」';
 
 const SDEF: { id: ShinseiStepId; title: string; hint: string }[] = [
   { id: 'sDrawing', title: '図面を入れる', hint: '建築図面（PDF・写真・Jw_cad）を取り込みます。壁を指でなぞって描いてもかまいません' },
@@ -92,7 +92,7 @@ export function shinseiSteps(doc: Doc, ctx: ShinseiCtx): ShinseiStep[] {
   };
   const progress: Partial<Record<ShinseiStepId, string>> = {
     ...(types.size > 0 && missing.length ? { sFixtures: `${missing.join('・')}がまだです` } : {}),
-    ...(hasPipes && ctx.openPorts > 0 ? { sConnect: `つながっていない口が ${ctx.openPorts} か所${ctx.connectSkipped ? '（このまま進めました）' : ''}` } : {}),
+    ...(hasPipes && ctx.openPorts > 0 ? { sConnect: `つながっていない口が ${ctx.openPorts} か所${ctx.connectSkipped ? '（つながずに進めました）' : ''}` } : {}),
     ...(!ctx.municipality ? { sQuestions: '提出先の自治体がまだです' } : ctx.openQuestions > 0 ? { sQuestions: `あと ${ctx.openQuestions} 件` } : {}),
   };
   const leftover = hasPipes && ctx.openPorts > 0 && ctx.afterAuto ? ctx.openPorts : 0;

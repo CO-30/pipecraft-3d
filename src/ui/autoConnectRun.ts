@@ -23,10 +23,13 @@ export function runAutoConnect(dropDepth?: number): void {
   // お知らせを先に描いてから計算する（長くかかっても止まって見えないように）
   setTimeout(() => {
     try {
+      const before = new Set(Object.keys(useStore.getState().doc.network.segments));
       useStore.getState().autoConnectAll({ drainRules: { cover: p.profileTable.minCover, slopeFor: (d) => minSlopeFor(p, d) }, supply, dropDepth });
-      // まとめてつないでも残った口を覚える（手順ガイドの「残りの口へ」「このまま次へ」に使う）
+      // まとめてつないでも残った口を覚える（手順ガイドの「残りの口へ」「つながず次へ」に使う）。
+      // つないだ配管も少し覚えておき、元に戻すで消えたら「自動でつなぐ」に戻す
       const after = useStore.getState();
-      if (after.meta) usePrefs.getState().setConnectLeft(after.meta.id, unconnectedPorts(after.doc).map(portKey));
+      const added = Object.keys(after.doc.network.segments).filter((id) => !before.has(id)).slice(0, 20);
+      if (after.meta) usePrefs.getState().setConnectLeft(after.meta.id, { ports: unconnectedPorts(after.doc).map(portKey), segs: added });
     } catch (e) {
       useStore.setState({ notice: `つなげませんでした: ${(e as Error).message}。1 つずつのボタンで試してください` });
     } finally {

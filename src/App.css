@@ -248,7 +248,7 @@ header .lbl { margin-left: 2px; }
 .wide .guide-hint { white-space: normal; }
 .guide-caret { color: #64748b; flex: none; }
 .guide-do { flex: none; white-space: nowrap; font-weight: 700; min-height: 44px; }
-/* 自動でつないでも口が残ったときの「このまま次へ」（スマホでも 1 行のまま。押しやすい高さは保つ） */
+/* 自動でつないでも口が残ったときの「つながず次へ」（スマホでも 1 行のまま。押しやすい高さは保つ） */
 .guide-skip { flex: none; white-space: nowrap; min-height: 44px; font-size: 13px; padding: 4px 8px; }
 .guide-list { position: absolute; left: 0; right: 0; top: 100%; background: #fff; border-bottom: 1px solid #e2e8f0; box-shadow: 0 8px 20px rgba(15,23,42,0.15); padding: 6px 10px 10px; max-height: 70dvh; overflow: auto; }
 /* 手順の切り替え（見積まで／申請の書類まで）。● ○ の文字でも分かるように */
@@ -291,6 +291,7 @@ header .lbl { margin-left: 2px; }
 .narrow .guide-text b { font-size: 13px; }
 .narrow .guide-dots i { width: 6px; height: 6px; }
 .narrow .guide-do { padding: 0 10px; font-size: 13px; }
+.narrow .guide-skip { padding: 0 8px; font-size: 12px; }
 
 /* ---- 配管の種類ボタン・選択中の帯・表示プリセット ---- */
 .sys-chips { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
@@ -335,7 +336,7 @@ header .lbl { margin-left: 2px; }
   .narrow .panel { height: clamp(72px, 24dvh, 140px); }
   .narrow .guide-hint, .narrow .guide-dots { display: none; }
   .narrow .guide-row { padding: 2px 6px; }
-  .narrow .guide-main, .narrow .guide-do { min-height: 36px; }
+  .narrow .guide-main, .narrow .guide-do, .narrow .guide-skip { min-height: 36px; }
   .toolbar button { min-height: 44px; }
 }
 /* お知らせは図面の操作を邪魔しない（タッチは下へ通す）。✕ だけ押せる */

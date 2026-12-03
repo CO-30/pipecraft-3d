@@ -25,7 +25,7 @@ function capped(lines: string[]): string[] {
 }
 
 /** つなぎ忘れの器具の接続口（給水・給湯・排水だけ。既設の器具・ヘッダーの出口・メーターの入口は数えない） */
-/** つながっていない口のキー（器具ID:口ID）。手順ガイドの「残りの口」「このまま次へ」で覚えて比べる */
+/** つながっていない口のキー（器具ID:口ID）。手順ガイドの「残りの口」「つながず次へ」で覚えて比べる */
 export const portKey = (p: { fixtureId: string; portId: string }) => `${p.fixtureId}:${p.portId}`;
 
 export function unconnectedPorts(doc: Doc): { fixtureId: string; portId: string; label: string; port: string; drain: boolean }[] {

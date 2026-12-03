@@ -410,7 +410,7 @@ test.describe('手順ガイド: 申請の書類までの手順', () => {
     await expect(page.getByTestId('guide-current')).toContainText('申請');
     expect(await page.evaluate(() => localStorage.getItem('pipecraft3d.guideMode'))).toBe('shinsei');
   });
-  test('自動でつないでも残った口: 「残りの口へ」でその器具を図面で見せ、「このまま次へ」で質問へ進む', async ({ page }) => {
+  test('自動でつないでも残った口: 「残りの口へ」でその器具を図面で見せ、「つながず次へ」で質問へ進む', async ({ page }) => {
     await openSample(page);
     await page.evaluate(() => (window as any).__pc.getState().updateSite({ municipalityProfileId: 'haebaru' }));
     await page.getByTestId('guide-toggle').click();
