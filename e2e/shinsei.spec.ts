@@ -337,6 +337,32 @@ test.describe('申請図面: 提出書類一式', () => {
     expect(sel).toEqual({ kind: 'segment', id: segId });
     await page.screenshot({ path: evidence('doc-center-04-drain-located') });
   });
+  test('「図面で見る」: 3D だけの表示からでも平面図に戻り、その配管を画面のまん中へ寄せる', async ({ page }) => {
+    await openSample(page);
+    const segId = await page.evaluate(() => {
+      const st = (window as any).__pc.getState();
+      const seg = Object.values(st.doc.network.segments as Record<string, any>).find((s) => { const a = st.doc.network.nodes[s.a].pos, b = st.doc.network.nodes[s.b].pos; return s.system === 'sewage' && Math.hypot(a.x - b.x, a.y - b.y) > 500; });
+      st.setSegmentSlope(seg.id, 500);
+      return seg.id as string;
+    });
+    await page.locator('.seg-btns').getByRole('button', { name: '3D', exact: true }).click();
+    await expect(page.getByTestId('plan')).toHaveCount(0);
+    await page.getByTestId('open-shinsei').click();
+    await page.getByTestId('shinsei-docs').click();
+    const row = page.getByTestId('doc-drain-issues').getByTestId('doc-drain-row').filter({ hasText: '勾配 0.2/100' });
+    await row.getByTestId('doc-drain-go').click();
+    const plan = page.getByTestId('plan');
+    await expect(plan).toBeVisible();
+    // 選んだ配管の中ほどが図面のまん中の近く（±40px）にある
+    await expect.poll(async () => {
+      const box = await plan.boundingBox();
+      const seg = await page.locator(`[data-seg="${segId}"] line`).last().boundingBox();
+      if (!box || !seg) return 9999;
+      return Math.max(Math.abs(seg.x + seg.width / 2 - (box.x + box.width / 2)), Math.abs(seg.y + seg.height / 2 - (box.y + box.height / 2)));
+    }).toBeLessThan(40);
+    expect(await page.evaluate(() => (window as any).__pc.getState().selection)).toEqual({ kind: 'segment', id: segId });
+    await page.screenshot({ path: evidence('doc-center-06-locate-zoom') });
+  });
   test('質問に答えた後に図面が変わったら聞き直す: 公共ますが無いときの答えのまま公共ますを置いた工事', async ({ page }) => {
     await openSample(page);
     // サンプルには公共汚水ますがある。「公共ますが無かったときに ます設置 と答えた」工事にする

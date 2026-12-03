@@ -56,6 +56,7 @@ import { elevationSchema } from '../model/schema';
 import { applyDetour, findHits, markPenetration, type DetourStyle } from '../model/obstacles';
 import { addFaceMember, addFaceStair, bumpFace, deleteMember, faceWallAt, MEMBER_LABEL, updateMember, type FaceRect, type Member, type MemberKind } from '../model/members';
 import { addNote, buildingNotePoint, detachNote, noteAnchor, removeNote, removeNotesOnFloor, syncNotes, targetFloorId, updateNote, type Note, type NoteTarget } from '../model/notes';
+import { focusPoint } from '../model/locate';
 import { addOutlineWalls, applyOutlineLength, copyOutlineToEmptyFloors, outlineLoop, straightenOutline, type FixedEnd, type OutlineLengthResult } from '../model/sketch';
 
 /** 床下に描く高さの初期値（床から mm） */
@@ -225,6 +226,10 @@ type State = {
   setDrawHeight(h: number): void;
   setOrthoSnap(v: boolean): void;
   select(sel: Selection): void;
+  /** 「図面で見る」で平面図を寄せる合図（表示用の一時値。保存しない）。seq は押すたびに増える */
+  planFocus: { x: number; y: number; seq: number } | null;
+  /** 「図面で見る」: 階を切り替え・立面図を閉じ・選ぶ道具で選び・平面図をそこへ寄せる。もう無いものは何もせず false */
+  locateInPlan(loc: { floorId?: string; selection: { kind: 'segment' | 'node' | 'fixture'; id: string } }): boolean;
   setActiveFloor(id: string): void;
 
   // 配管
@@ -578,6 +583,7 @@ export const useStore = create<State>((set, get) => {
     fixtureType: 'toilet',
     setFixtureType: (fixtureType) => set({ fixtureType }),
     selection: null,
+    planFocus: null,
     visibility: defaultVisibility(),
     hiddenIds: [],
     ghostIds: [],
@@ -708,6 +714,16 @@ export const useStore = create<State>((set, get) => {
       commit(withNet({ ...get().doc.network, nodes: { ...get().doc.network.nodes, [nodeId]: rest } }));
     },
     select: (selection) => set({ selection }),
+    locateInPlan: (loc) => {
+      const p = focusPoint(get().doc, loc.selection);
+      if (!p) return false;
+      const st = get();
+      if (loc.floorId && st.doc.building.floors.some((f) => f.id === loc.floorId)) st.setActiveFloor(loc.floorId);
+      if (get().activeElevationId) get().openElevation(null);
+      get().setTool('select');
+      set({ selection: loc.selection, planFocus: { ...p, seq: (get().planFocus?.seq ?? 0) + 1 } });
+      return true;
+    },
     setActiveFloor: (activeFloorId) => set({ activeFloorId, selection: null, pendingMerge: null, underFloor: false, ...(get().underFloor && get().drawHeight < 0 ? { drawHeight: 100 } : {}), ...(get().dimWizard?.floorId !== activeFloorId ? { dimWizard: null } : {}) }),
     setUnderFloor: (on) => {
       if (!on) { set({ underFloor: false, ...(get().underFloor && get().drawHeight < 0 ? { drawHeight: 100 } : {}) }); return; }

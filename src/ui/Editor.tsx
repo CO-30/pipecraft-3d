@@ -52,6 +52,9 @@ export function Editor({ save, onBack, startFacade, onFacadeStarted }: { save: S
   useEffect(() => { panelRef.current?.scrollTo?.({ top: 0 }); }, [sel?.kind, sel?.id]);
   // 立面図を開いたら、3Dだけの表示から図面の見える表示へ
   useEffect(() => { if (elevId && layout === '3d') setLayout(isWide ? 'split' : '2d'); }, [elevId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 「図面で見る」を押したら、3Dだけの表示から図面の見える表示へ（そこへ寄せるのは PlanView）
+  const focusSeq = useStore((s) => s.planFocus?.seq);
+  useEffect(() => { if (focusSeq && layout === '3d') setLayout(isWide ? 'split' : '2d'); }, [focusSeq]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className={`app ${isWide ? 'wide' : 'narrow'}`} data-testid="editor">

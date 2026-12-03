@@ -37,3 +37,5 @@ export function locateTarget(doc: Doc, target: DrainIssue['target']): Locate | n
   }
   return null;
 }
+
+export { focusPoint } from '../model/locate';

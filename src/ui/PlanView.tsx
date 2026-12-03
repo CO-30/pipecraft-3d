@@ -8,6 +8,7 @@ import { noteNumbers } from '../model/notes';
 import { DIFF_COLOR, useCompare } from './useCompare';
 import { arcPoints, pbBendArcs, trimmedEnds } from '../model/pbBends';
 import { activeFloorElevation, isUnderFloor, useStore } from '../state/store';
+import { focusView } from './planFocus';
 import { hitTestPlan, orthoSnap, simplify, type HitFilter, type Vec2 } from '../model/geometry';
 import { hitTestBuilding } from '../model/buildingHit';
 import { floorById, roomArea, wallLength } from '../model/building';
@@ -84,6 +85,9 @@ function segZOk(net: Network, hit: NonNullable<ReturnType<typeof hitTestPlan>>, 
   const t = L2 ? Math.max(0, Math.min(1, ((w.x - a.x) * (b.x - a.x) + (w.y - a.y) * (b.y - a.y)) / L2)) : 0.5;
   return Math.abs(a.z + (b.z - a.z) * t - z) <= CONNECT_Z_TOL;
 }
+
+/** 「図面で見る」の合図をどこまで処理したか（図面を開き直しても同じ合図で何度も寄せない） */
+let handledFocusSeq = 0;
 
 /** 表示範囲に建物全体が入る初期ビュー */
 function fitView(w: number, h: number, bounds: { x0: number; y0: number; x1: number; y1: number } | null): ViewT {
@@ -204,6 +208,14 @@ export function PlanView() {
     if (sx >= m && sx <= size.w - m && sy >= m && sy <= size.h - m) return;
     setView({ ...view, ox: view.ox + (size.w / 2 - sx), oy: view.oy + (size.h / 2 - sy) });
   }, [selPoint?.x, selPoint?.y, size.w, size.h]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 「図面で見る」（書類センター・積算の要確認）: 選んだ所をまん中に、小さすぎれば拡大して見せる。
+  // 3D だけの表示から切り替えたときは、この図面が出てから寄せる（押した 1 回につき 1 度だけ）
+  const planFocus = useStore((s) => s.planFocus);
+  useEffect(() => {
+    if (!planFocus || !view || !(size.w > 0 && size.h > 0) || planFocus.seq <= handledFocusSeq) return;
+    handledFocusSeq = planFocus.seq;
+    setView(focusView(view, size, planFocus));
+  }, [planFocus?.seq, !!view, size.w, size.h]); // eslint-disable-line react-hooks/exhaustive-deps
   const toWorld = (p: Vec2): Vec2 => ({ x: (p.x - vw.ox) / vw.scale, y: -(p.y - vw.oy) / vw.scale });
   const toScreen = (p: Vec2): Vec2 => ({ x: p.x * vw.scale + vw.ox, y: -p.y * vw.scale + vw.oy });
   const local = (e: React.PointerEvent): Vec2 => {
