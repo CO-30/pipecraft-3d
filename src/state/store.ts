@@ -56,7 +56,7 @@ import { elevationSchema } from '../model/schema';
 import { applyDetour, findHits, markPenetration, type DetourStyle } from '../model/obstacles';
 import { addFaceMember, addFaceStair, bumpFace, deleteMember, faceWallAt, MEMBER_LABEL, updateMember, type FaceRect, type Member, type MemberKind } from '../model/members';
 import { addNote, buildingNotePoint, detachNote, noteAnchor, removeNote, removeNotesOnFloor, syncNotes, targetFloorId, updateNote, type Note, type NoteTarget } from '../model/notes';
-import { focusPoint, type Locate } from '../ui/drainLocate';
+import { focusPoint } from '../model/locate';
 import { addOutlineWalls, applyOutlineLength, copyOutlineToEmptyFloors, outlineLoop, straightenOutline, type FixedEnd, type OutlineLengthResult } from '../model/sketch';
 
 /** 床下に描く高さの初期値（床から mm） */
@@ -229,7 +229,7 @@ type State = {
   /** 「図面で見る」で平面図を寄せる合図（表示用の一時値。保存しない）。seq は押すたびに増える */
   planFocus: { x: number; y: number; seq: number } | null;
   /** 「図面で見る」: 階を切り替え・立面図を閉じ・選ぶ道具で選び・平面図をそこへ寄せる。もう無いものは何もせず false */
-  locateInPlan(loc: Locate): boolean;
+  locateInPlan(loc: { floorId?: string; selection: { kind: 'segment' | 'node' | 'fixture'; id: string } }): boolean;
   setActiveFloor(id: string): void;
 
   // 配管

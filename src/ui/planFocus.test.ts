@@ -20,6 +20,7 @@ describe('focusView', () => {
   });
   it('もう大きく見ているなら倍率は変えない（縮小しない）', () => {
     expect(focusView({ scale: 0.5, ox: 0, oy: 0 }, size, { x: 0, y: 0 }).scale).toBe(0.5);
+    expect(focusView({ scale: 3, ox: 0, oy: 0 }, size, { x: 0, y: 0 }).scale).toBe(3);
   });
 });
 

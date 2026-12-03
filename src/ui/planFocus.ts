@@ -11,6 +11,6 @@ export const FOCUS_SCALE = 0.12;
 const MAX_SCALE = 2;
 
 export function focusView(view: PlanViewT, size: { w: number; h: number }, p: Vec2, minScale = FOCUS_SCALE): PlanViewT {
-  const scale = Math.min(MAX_SCALE, Math.max(view.scale, minScale));
+  const scale = Math.max(view.scale, Math.min(minScale, MAX_SCALE));
   return { scale, ox: size.w / 2 - p.x * scale, oy: size.h / 2 + p.y * scale };
 }
