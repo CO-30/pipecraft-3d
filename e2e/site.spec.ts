@@ -21,7 +21,11 @@ test('敷地境界を四角で作り、道路の辺・幅員・道路名を入�
   let s = await site(page);
   const p0 = s.boundary!;
 
-  // 辺 1 をタップ → 道路に面する・幅員・道路名
+  // 辺 1 をタップ → 道路に面する・幅員・道路名。
+  // 敷地境界ができると、はみ出す画面（スマホ）では描いた後の効果で表示を合わせ直す。合わせ直す前の位置を押すと辺に当たらない
+  // ことがある（2026-12-03 の全体実行で iPhone エミュ 1 回）ので、画面上の位置が落ち着いてから押す
+  let last = '';
+  await expect.poll(async () => { const q = JSON.stringify(await planToScreen(page, mid(p0, 0).x, mid(p0, 0).y)); const same = q === last; last = q; return same; }, { intervals: [100] }).toBe(true);
   await tap(page, await planToScreen(page, mid(p0, 0).x, mid(p0, 0).y), touch);
   await expect(page.getByTestId('sel-bar')).toContainText('敷地境界の辺 1');
   await page.getByTestId('site-edge-road').check();
