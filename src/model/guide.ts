@@ -49,7 +49,11 @@ export function currentStep(steps: GuideStep[]): GuideStep {
  * 見積の手順（guideSteps）とは別の並び。つなぎ忘れ・質問の数は画面側で数えて渡す（この関数は数えない）。
  */
 export type ShinseiStepId = 'sDrawing' | 'sFixtures' | 'sConnect' | 'sQuestions' | 'sDocs';
-export type ShinseiStep = { id: ShinseiStepId; no: number; title: string; hint: string; done: boolean; progress?: string };
+export type ShinseiStep = {
+  id: ShinseiStepId; no: number; title: string; hint: string; done: boolean; progress?: string;
+  /** 「自動でつなぐ」: 配管があるのにつながっていない口の数（まとめてつないでも残った口）。無ければ省く */
+  leftover?: number;
+};
 export type ShinseiCtx = {
   /** つながっていない器具の口（給水・給湯・排水）の数 */
   openPorts: number;
@@ -57,7 +61,14 @@ export type ShinseiCtx = {
   openQuestions: number;
   /** 提出先の自治体を選んである */
   municipality: boolean;
+  /** 今のつながっていない口が、すべて前回の「自動でつなぐ」の後にも残っていた口（もう一度まとめてつないでもつながらない） */
+  afterAuto?: boolean;
+  /** 残った口を「このまま次へ」で進めた（今の残りがすべてそのときの残りに入っている） */
+  connectSkipped?: boolean;
 };
+
+/** まとめてつないでも口が残ったときの案内 */
+const LEFTOVER_HINT = 'まとめてつないでも残った口です。「残りの口へ」で 1 か所ずつ図面で見せます（器具の丸から指でなぞってつなぎます）。使わない口など、つながなくてよければ「このまま次へ」';
 
 const SDEF: { id: ShinseiStepId; title: string; hint: string }[] = [
   { id: 'sDrawing', title: '図面を入れる', hint: '建築図面（PDF・写真・Jw_cad）を取り込みます。壁を指でなぞって描いてもかまいません' },
@@ -74,17 +85,22 @@ export function shinseiSteps(doc: Doc, ctx: ShinseiCtx): ShinseiStep[] {
   const done: Record<ShinseiStepId, boolean> = {
     sDrawing: Object.keys(doc.underlays ?? {}).length > 0 || Object.keys(doc.building.walls).length > 0 || hasPipes,
     sFixtures: types.size > 0 || hasPipes,
-    sConnect: hasPipes && ctx.openPorts === 0,
+    sConnect: hasPipes && (ctx.openPorts === 0 || !!ctx.connectSkipped),
     sQuestions: ctx.municipality && ctx.openQuestions === 0,
     // 書類は出したかどうかを工事データに残していないので、いつも最後の工程として残す
     sDocs: false,
   };
   const progress: Partial<Record<ShinseiStepId, string>> = {
     ...(types.size > 0 && missing.length ? { sFixtures: `${missing.join('・')}がまだです` } : {}),
-    ...(hasPipes && ctx.openPorts > 0 ? { sConnect: `つながっていない口が ${ctx.openPorts} か所` } : {}),
+    ...(hasPipes && ctx.openPorts > 0 ? { sConnect: `つながっていない口が ${ctx.openPorts} か所${ctx.connectSkipped ? '（このまま進めました）' : ''}` } : {}),
     ...(!ctx.municipality ? { sQuestions: '提出先の自治体がまだです' } : ctx.openQuestions > 0 ? { sQuestions: `あと ${ctx.openQuestions} 件` } : {}),
   };
-  return SDEF.map((d, i) => ({ id: d.id, no: i + 1, title: d.title, hint: d.hint, done: done[d.id], ...(progress[d.id] ? { progress: progress[d.id] } : {}) }));
+  const leftover = hasPipes && ctx.openPorts > 0 && ctx.afterAuto ? ctx.openPorts : 0;
+  return SDEF.map((d, i) => ({
+    id: d.id, no: i + 1, title: d.title, hint: d.id === 'sConnect' && leftover && !ctx.connectSkipped ? LEFTOVER_HINT : d.hint, done: done[d.id],
+    ...(progress[d.id] ? { progress: progress[d.id] } : {}),
+    ...(d.id === 'sConnect' && leftover ? { leftover } : {}),
+  }));
 }
 
 /** 次にやる工程: 最初の未完了の工程（書類はいつも未完了なので、最後はそこに止まる） */

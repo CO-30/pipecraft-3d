@@ -25,8 +25,11 @@ function capped(lines: string[]): string[] {
 }
 
 /** つなぎ忘れの器具の接続口（給水・給湯・排水だけ。既設の器具・ヘッダーの出口・メーターの入口は数えない） */
-export function unconnectedPorts(doc: Doc): { fixtureId: string; label: string; port: string; drain: boolean }[] {
-  const out: { fixtureId: string; label: string; port: string; drain: boolean }[] = [];
+/** つながっていない口のキー（器具ID:口ID）。手順ガイドの「残りの口」「このまま次へ」で覚えて比べる */
+export const portKey = (p: { fixtureId: string; portId: string }) => `${p.fixtureId}:${p.portId}`;
+
+export function unconnectedPorts(doc: Doc): { fixtureId: string; portId: string; label: string; port: string; drain: boolean }[] {
+  const out: { fixtureId: string; portId: string; label: string; port: string; drain: boolean }[] = [];
   for (const f of Object.values(doc.fixtures)) {
     const def = FIXTURE_CATALOG[f.type];
     if (!def || f.params?.existing) continue;
@@ -38,7 +41,7 @@ export function unconnectedPorts(doc: Doc): { fixtureId: string; label: string; 
       if (!PLUMBING.has(p.system)) continue;
       if (isHeader(f.type) && p.id !== 'in') continue; // ヘッダーの出口は使う分だけつなぐ
       if (f.type === 'waterMeter' && p.id === 'in') continue; // 入口（本管側）は図面の外のことがある
-      if (!linked(p.id)) out.push({ fixtureId: f.id, label: def.label, port: isManhole(f.type) ? '' : p.label, drain: DRAIN_SYS.has(p.system) });
+      if (!linked(p.id)) out.push({ fixtureId: f.id, portId: p.id, label: def.label, port: isManhole(f.type) ? '' : p.label, drain: DRAIN_SYS.has(p.system) });
     }
   }
   return out;

@@ -5,6 +5,8 @@
 import { useStore } from '../state/store';
 import { minSlopeFor, resolveProfile } from '../model/municipality';
 import { useProfiles } from './useProfiles';
+import { usePrefs } from './prefs';
+import { portKey, unconnectedPorts } from './inspection';
 import { resolveSupplyRules } from '../model/hydraulics/supplyRules';
 
 /** 計算を待っている間（2 回続けて押しても 1 回だけつなぐ） */
@@ -22,6 +24,9 @@ export function runAutoConnect(dropDepth?: number): void {
   setTimeout(() => {
     try {
       useStore.getState().autoConnectAll({ drainRules: { cover: p.profileTable.minCover, slopeFor: (d) => minSlopeFor(p, d) }, supply, dropDepth });
+      // まとめてつないでも残った口を覚える（手順ガイドの「残りの口へ」「このまま次へ」に使う）
+      const after = useStore.getState();
+      if (after.meta) usePrefs.getState().setConnectLeft(after.meta.id, unconnectedPorts(after.doc).map(portKey));
     } catch (e) {
       useStore.setState({ notice: `つなげませんでした: ${(e as Error).message}。1 つずつのボタンで試してください` });
     } finally {

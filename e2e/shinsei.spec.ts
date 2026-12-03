@@ -410,4 +410,44 @@ test.describe('手順ガイド: 申請の書類までの手順', () => {
     await expect(page.getByTestId('guide-current')).toContainText('申請');
     expect(await page.evaluate(() => localStorage.getItem('pipecraft3d.guideMode'))).toBe('shinsei');
   });
+  test('自動でつないでも残った口: 「残りの口へ」でその器具を図面で見せ、「このまま次へ」で質問へ進む', async ({ page }) => {
+    await openSample(page);
+    await page.evaluate(() => (window as any).__pc.getState().updateSite({ municipalityProfileId: 'haebaru' }));
+    await page.getByTestId('guide-toggle').click();
+    await page.getByTestId('guide-mode-shinsei').click();
+    const cur = page.getByTestId('guide-current');
+    await page.getByTestId('guide-do').click();
+    await expect(cur).toHaveAttribute('data-step', 'sQuestions');
+    // 2 階に洗濯機を置く（まとめてつないでも、2 階の給水ヘッダーの入口が残る）
+    await page.evaluate(() => {
+      const st = (window as any).__pc.getState();
+      st.setActiveFloor(st.doc.building.floors[1].id);
+      st.setFixtureType('washer');
+      st.placeFixtureAt({ x: 4000, y: 3000 });
+      st.setActiveFloor(st.doc.building.floors[0].id);
+    });
+    await expect(cur).toHaveAttribute('data-step', 'sConnect');
+    await expect(page.getByTestId('guide-do')).toContainText('自動でつなぐ');
+    await expect(page.getByTestId('guide-skip')).toHaveCount(0);
+    await page.getByTestId('guide-do').click();
+    await expect(page.getByTestId('guide-do')).toContainText('残りの口へ');
+    await expect(page.getByTestId('guide-skip')).toBeVisible();
+    await expect(cur).toContainText('つながっていない口が');
+    await page.evaluate(() => (window as any).__pc.getState().clearNotice()); // まとめてつないだお知らせを閉じて手順ガイドの行を見る
+    await page.screenshot({ path: evidence('guide-shinsei-04-leftover') });
+    await page.getByTestId('guide-do').click();
+    const st = await page.evaluate(() => { const s = (window as any).__pc.getState(); return { sel: s.selection, tool: s.tool, notice: s.notice, floor: s.activeFloorId, floors: s.doc.building.floors.map((f: any) => f.id), fx: s.selection ? s.doc.fixtures[s.selection.id] : null }; });
+    expect(st.sel?.kind).toBe('fixture');
+    expect(st.tool).toBe('pipe');
+    expect(st.notice).toContain('つながっていません');
+    expect(st.floor).toBe(st.fx.floorId);
+    await expect(page.getByTestId('plan')).toBeVisible();
+    await page.screenshot({ path: evidence('guide-shinsei-05-leftover-shown') });
+    await page.getByTestId('guide-skip').click();
+    await expect(cur).toHaveAttribute('data-step', 'sQuestions');
+    await expect(page.getByTestId('guide-skip')).toHaveCount(0);
+    // 書類の注意は消さない（提出書類一式でつながっていないことは知らせる）
+    await page.getByTestId('guide-do').click();
+    await expect(page.getByTestId('doc-center')).toContainText('つながっていない');
+  });
 });

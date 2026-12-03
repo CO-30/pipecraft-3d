@@ -8,7 +8,7 @@ import { useStore } from '../state/store';
 import { currentShinseiStep, currentStep, guideSteps, shinseiSteps, type GuideStepId, type ShinseiCtx, type ShinseiStep, type ShinseiStepId } from '../model/guide';
 import { usePrefs } from './prefs';
 import { runAutoConnect } from './autoConnectRun';
-import { unconnectedPorts } from './inspection';
+import { portKey, unconnectedPorts } from './inspection';
 import { resolveProfile } from '../model/municipality';
 import { useProfiles } from './useProfiles';
 import { FORM_SETS } from '../forms/formSets';
@@ -29,7 +29,7 @@ const S_DO_LABEL: Record<ShinseiStepId, string> = {
 };
 
 /** 申請の手順の数（つなぎ忘れ・答えていない質問・自治体）。書類センター（提出書類一式）と同じ数え方 */
-export function shinseiCtx(doc: Doc, meta: { name: string; address?: string } | null, userProfiles: Parameters<typeof resolveProfile>[1]): ShinseiCtx {
+export function shinseiCtx(doc: Doc, meta: { id?: string; name: string; address?: string } | null, userProfiles: Parameters<typeof resolveProfile>[1]): ShinseiCtx {
   const id = doc.site?.municipalityProfileId;
   const profile = resolveProfile(id, userProfiles);
   const set = FORM_SETS[profile.id];
@@ -37,7 +37,14 @@ export function shinseiCtx(doc: Doc, meta: { name: string; address?: string } | 
   const values = set ? withDefaults(set, doc, m) : (doc.site?.application ?? {});
   const drawn = set ? set.defaults(doc, m) : {};
   const qs = confirmQuestions(set, doc.site?.application, values, roadValues(doc, m, EMPTY_CONTRACTOR, {}), { drawn, basis: doc.site?.confirmBasis });
-  return { openPorts: unconnectedPorts(doc).length, openQuestions: qs.filter((q) => !q.answered).length, municipality: !!id && profile.id !== 'standard' };
+  const open = unconnectedPorts(doc);
+  // 「このまま次へ」: 今の残りがすべて、そのときの残りに入っていれば済み（新しく残った口が出たらまた止まる）
+  const within = (keys: string[] | undefined) => !!keys && open.length > 0 && open.every((p) => keys.includes(portKey(p)));
+  const pr = usePrefs.getState();
+  const connectSkipped = within(meta?.id ? pr.connectSkip[meta.id] : undefined);
+  // 前回の「自動でつなぐ」の後にも残っていた口だけなら、もう一度まとめてつないでもつながらない
+  const afterAuto = within(meta?.id ? pr.connectLeft[meta.id] : undefined);
+  return { openPorts: open.length, openQuestions: qs.filter((q) => !q.answered).length, municipality: !!id && profile.id !== 'standard', afterAuto, connectSkipped };
 }
 
 /** 道具を切り替えて図面を見せる */
@@ -50,6 +57,24 @@ function goTool(onPlan: () => void, tool: Parameters<ReturnType<typeof useStore.
   if (notice) useStore.setState({ notice });
 }
 
+/** 「残りの口へ」を押した回数（押すたびに次の口へ回る） */
+let leftoverTurn = 0;
+
+/** 残った口を 1 か所ずつ図面で見せ、配管の道具にする（3D だけ・立面図の表示なら平面図へ） */
+function showLeftover(onPlan: () => void) {
+  const st = useStore.getState();
+  const open = unconnectedPorts(st.doc);
+  if (!open.length) return;
+  const p = open[leftoverTurn++ % open.length];
+  const f = st.doc.fixtures[p.fixtureId];
+  onPlan();
+  st.locateInPlan({ floorId: f?.floorId, selection: { kind: 'fixture', id: p.fixtureId } });
+  useStore.getState().setTool('pipe');
+  const name = p.port ? `${p.label}の${p.port}` : p.label;
+  // スマホで図面を隠さないよう短く（もう一度押すと次の口・「このまま次へ」は手順ガイドの文にある）
+  useStore.setState({ notice: `${name}がつながっていません（残り ${open.length} か所）。器具の丸から指でなぞってつなぎます` });
+}
+
 /** 申請の工程の作業を始める */
 function runShinsei(step: ShinseiStep, onPlan: () => void, onShinsei: () => void) {
   switch (step.id) {
@@ -58,6 +83,8 @@ function runShinsei(step: ShinseiStep, onPlan: () => void, onShinsei: () => void
     case 'sConnect': {
       // 器具が無ければつなぐ物が無い。済んでいれば押し直してもつなぎ直さない（元に戻す が増えないように）
       if (!Object.keys(useStore.getState().doc.fixtures).length) { goTool(onPlan, 'fixture', '先に器具を置いてください（下の一覧から器具を選び、図面の置きたい所をタップ）'); return; }
+      // まとめてつないでも残った口は 1 か所ずつ見せる（つなぎ直しても同じ所が残るので、もう一度まとめてはつながない）
+      if (step.leftover) { showLeftover(onPlan); return; }
       if (step.done) { goTool(onPlan, 'select', 'もうつながっています。直すときは配管をタップしてください'); return; }
       goTool(onPlan, 'select');
       runAutoConnect();
@@ -132,8 +159,12 @@ function ShinseiGuide({ onPlan, onShinsei }: { onPlan: () => void; onShinsei: ()
   const doc = useDeferredValue(useStore((s) => s.doc));
   const meta = useStore((s) => s.meta);
   const user = useProfiles((s) => s.user);
-  const steps = useMemo(() => shinseiSteps(doc, shinseiCtx(doc, meta, user)), [doc, meta, user]);
+  const skip = usePrefs((s) => s.connectSkip);
+  const left = usePrefs((s) => s.connectLeft);
+  const steps = useMemo(() => shinseiSteps(doc, shinseiCtx(doc, meta, user)), [doc, meta, user, skip, left]); // eslint-disable-line react-hooks/exhaustive-deps
   const cur = currentShinseiStep(steps);
+  /** 今の工程が「自動でつなぐ」で、まとめてつないでも口が残っている */
+  const leftover = cur.id === 'sConnect' && !!cur.leftover;
   const [open, setOpen] = useState(false);
   const setHidden = usePrefs((s) => s.setGuideHidden);
   const run = (st: ShinseiStep) => { setOpen(false); runShinsei(st, onPlan, onShinsei); };
@@ -148,7 +179,8 @@ function ShinseiGuide({ onPlan, onShinsei }: { onPlan: () => void; onShinsei: ()
           </span>
           <span className="guide-caret" aria-hidden>{open ? '▴' : '▾'}</span>
         </button>
-        <button className="primary guide-do" data-testid="guide-do" onClick={() => run(cur)}>{S_DO_LABEL[cur.id]} ›</button>
+        {leftover && meta && <button className="guide-skip" data-testid="guide-skip" onClick={() => { setOpen(false); usePrefs.getState().setConnectSkip(meta.id, unconnectedPorts(useStore.getState().doc).map(portKey)); }}>このまま次へ</button>}
+        <button className="primary guide-do" data-testid="guide-do" onClick={() => run(cur)}>{leftover ? '残りの口へ' : S_DO_LABEL[cur.id]} ›</button>
       </div>
       {open && (
         <div className="guide-list" data-testid="guide-list">

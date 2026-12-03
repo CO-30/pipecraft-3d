@@ -248,6 +248,8 @@ header .lbl { margin-left: 2px; }
 .wide .guide-hint { white-space: normal; }
 .guide-caret { color: #64748b; flex: none; }
 .guide-do { flex: none; white-space: nowrap; font-weight: 700; min-height: 44px; }
+/* 自動でつないでも口が残ったときの「このまま次へ」（スマホでも 1 行のまま。押しやすい高さは保つ） */
+.guide-skip { flex: none; white-space: nowrap; min-height: 44px; font-size: 13px; padding: 4px 8px; }
 .guide-list { position: absolute; left: 0; right: 0; top: 100%; background: #fff; border-bottom: 1px solid #e2e8f0; box-shadow: 0 8px 20px rgba(15,23,42,0.15); padding: 6px 10px 10px; max-height: 70dvh; overflow: auto; }
 /* 手順の切り替え（見積まで／申請の書類まで）。● ○ の文字でも分かるように */
 .guide-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
