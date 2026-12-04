@@ -7,6 +7,7 @@ import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { emptyDoc, useStore } from '../state/store';
+import { usePrefs } from './prefs';
 import { EstimateScreen } from './EstimateScreen';
 import { placeFixture } from '../model/fixtures';
 
@@ -23,8 +24,10 @@ function newSite(id = 'p') {
   s().newDoc(doc, { id, name: 'テスト', createdAt: 1 });
 }
 
+const reset = () => { localStorage.clear(); usePrefs.setState({ lastIssuer: null }); };
+
 describe('見積書の欄', () => {
-  beforeEach(() => { localStorage.clear(); newSite(); });
+  beforeEach(() => { reset(); newSite(); });
   afterEach(() => cleanup());
 
   it('見積番号・有効期限・支払条件・登録番号・印の欄を入れると工事に保存される', () => {
@@ -67,8 +70,55 @@ describe('見積書の欄', () => {
   });
 });
 
+describe('前の現場の発行者・条件（レビューの指摘）', () => {
+  beforeEach(() => { reset(); newSite(); });
+  afterEach(() => cleanup());
+
+  it('覚えたものが無ければボタンを出さない', () => {
+    render(<EstimateScreen onClose={() => {}} initialTab="quote" />);
+    expect(screen.queryByTestId('q-use-last')).toBeNull();
+  });
+
+  it('次の現場で支払条件だけ先に入れても、覚えた発行者・登録番号は消えない', () => {
+    render(<EstimateScreen onClose={() => {}} initialTab="quote" />);
+    commit('q-issuer', '○○設備');
+    commit('q-reg-no', 'T1234567890123');
+    cleanup();
+    newSite('p2');
+    render(<EstimateScreen onClose={() => {}} initialTab="quote" />);
+    commit('q-payment', '現金');
+    expect(usePrefs.getState().lastIssuer).toMatchObject({ issuer: '○○設備', regNo: 'T1234567890123', payment: '現金' });
+  });
+
+  it('「覚えた内容を消す」で端末から消える', () => {
+    render(<EstimateScreen onClose={() => {}} initialTab="quote" />);
+    commit('q-issuer', '○○設備');
+    cleanup();
+    newSite('p2');
+    render(<EstimateScreen onClose={() => {}} initialTab="quote" />);
+    fireEvent.click(screen.getByTestId('q-forget-last'));
+    expect(usePrefs.getState().lastIssuer).toBeNull();
+    expect(localStorage.getItem('pipecraft3d.lastIssuer')).toBeNull();
+    expect(screen.queryByTestId('q-use-last')).toBeNull();
+  });
+});
+
+describe('見積の注意（レビューの指摘）', () => {
+  beforeEach(() => { reset(); newSite(); });
+  afterEach(() => cleanup());
+
+  it('単価の入っていない品目があれば、見積タブで「器具・ますは載りません」と知らせる。単価の行に「未登録」', () => {
+    render(<EstimateScreen onClose={() => {}} initialTab="quote" />);
+    expect(screen.getByTestId('q-noprice').textContent).toContain('器具・ますは載りません');
+    cleanup();
+    s().setPrice('fix|toilet', { material: 0, labor: 0 });
+    render(<EstimateScreen onClose={() => {}} initialTab="price" />);
+    expect(document.querySelector('[data-key="fix|toilet"]')!.textContent).toContain('未登録');
+  });
+});
+
 describe('器具・ますの単価', () => {
-  beforeEach(() => { localStorage.clear(); newSite(); });
+  beforeEach(() => { reset(); newSite(); });
   afterEach(() => cleanup());
 
   it('単価タブに器具の行があり、「見積に入れる」を外すと行が消える', () => {

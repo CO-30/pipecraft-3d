@@ -46,7 +46,7 @@ export async function buildExcel(r: Report): Promise<Uint8Array> {
   q.addRow(['作成日', dateJa(r.meta.date)]);
   // 空の欄は出さない（PDF と同じ）
   const opt: [string, string | undefined][] = [['見積番号', s.quoteNo], ['有効期限', s.validity], ['支払条件', s.payment]];
-  for (const [k, v] of opt) if (v?.trim()) q.addRow([k, v.trim()]);
+  for (const [k, v] of opt) if (v?.trim()) q.addRow([k, v.trim().replace(/\s*\r?\n\s*/g, ' ')]);
   if (s.issuer) q.addRow(['発行者', s.issuer.replace(/\n/g, ' ')]);
   if (s.regNo?.trim()) q.addRow(['登録番号', s.regNo.trim()]);
   const tot = q.addRow(['御見積金額（税込）', '', '', '', '', r.est.total]);

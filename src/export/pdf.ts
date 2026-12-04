@@ -26,6 +26,29 @@ function fit(font: PDFFont, text: string, size: number, width: number): string {
   return t + '…';
 }
 
+/**
+ * 幅に収まるように折り返す（改行も行の区切り）。maxLines を超える分は最後の行を「…」で切る。
+ * 2 行目からは indent だけ下げる（「支払条件：」の後ろにそろえる）
+ */
+export function wrapText(font: PDFFont, text: string, size: number, width: number, maxLines: number, indent = 0): string[] {
+  const lines: string[] = [];
+  for (const para of text.split(/\r?\n/).map((p) => p.trim()).filter(Boolean)) {
+    let rest = para;
+    while (rest) {
+      const w = lines.length ? width - indent : width;
+      let n = rest.length;
+      while (n > 1 && font.widthOfTextAtSize(rest.slice(0, n), size) > w) n--;
+      lines.push(rest.slice(0, n));
+      rest = rest.slice(n);
+    }
+  }
+  if (lines.length <= maxLines) return lines;
+  const w = maxLines > 1 ? width - indent : width;
+  let last = lines[maxLines - 1];
+  while (last.length > 1 && font.widthOfTextAtSize(`${last}…`, size) > w) last = last.slice(0, -1);
+  return [...lines.slice(0, maxLines - 1), `${last}…`];
+}
+
 function newPage(c: Ctx, title: string) {
   c.page = c.pdf.addPage(A4);
   c.title = title;
@@ -116,13 +139,19 @@ export async function buildPdf(r: Report, fontBytes: Uint8Array | ArrayBuffer, a
   ];
   for (const [k, v] of info) {
     if (!v?.trim()) continue;
-    text(c, fit(font, `${k}：${v.trim()}`, 10, LEFT_W), MARGIN, 10);
-    c.y -= 16;
+    const label = `${k}：`;
+    const indent = font.widthOfTextAtSize(label, 10);
+    // 工事名・住所・支払条件などは 2 行まで（改行も 2 行目へ）。2 行目は「：」の後ろにそろえる
+    wrapText(font, `${label}${v.trim()}`, 10, LEFT_W, 2, indent).forEach((line, i) => {
+      text(c, line, MARGIN + (i ? indent : 0), 10);
+      c.y -= 15;
+    });
+    c.y -= 1;
   }
   const left = c.y;
   // 右の欄
   c.y = top;
-  const rightLine = (t: string) => { text(c, fit(font, t, 10, RIGHT_W), 0, 10, { right }); c.y -= 15; };
+  const rightLine = (t: string) => { text(c, fit(font, t.replace(/\s*\r?\n\s*/g, ' '), 10, RIGHT_W), 0, 10, { right }); c.y -= 15; };
   rightLine(`作成日：${dateJa(r.meta.date)}`);
   if (s.quoteNo?.trim()) rightLine(`見積番号：${s.quoteNo.trim()}`);
   c.y -= 4;
@@ -130,7 +159,7 @@ export async function buildPdf(r: Report, fontBytes: Uint8Array | ArrayBuffer, a
   if (s.regNo?.trim()) rightLine(`登録番号：${s.regNo.trim()}`);
   if (s.seal) {
     c.y -= 4;
-    c.page.drawRectangle({ x: right - SEAL, y: c.y - SEAL, width: SEAL, height: SEAL, borderColor: GRAY, borderWidth: 0.8 });
+    c.page.drawRectangle({ x: right - SEAL, y: c.y - SEAL, width: SEAL, height: SEAL, borderColor: BLACK, borderWidth: 0.8 });
     const yy = c.y;
     c.y -= (SEAL - 9) / 2;
     text(c, '印', right - SEAL / 2 - font.widthOfTextAtSize('印', 9) / 2, 9, { color: GRAY });

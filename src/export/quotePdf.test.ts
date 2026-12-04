@@ -14,7 +14,7 @@ import { defaultEstimate, pipeKey, type EstimateSettings } from '../model/estima
 import { placeFixture } from '../model/fixtures';
 import type { Doc } from '../model/doc';
 import { buildReport, DISCLAIMER } from './report';
-import { buildPdf } from './pdf';
+import { buildPdf, wrapText } from './pdf';
 import { buildExcel } from './excel';
 
 const A = { system: 'water' as const, diameter: 20, material: 'VP' };
@@ -92,6 +92,53 @@ describe('見積書 PDF（お客様用・社内用）', () => {
     for (let i = 0; i < page.length; i++) for (let j = i + 1; j < page.length; j++) if (overlaps(page[i], page[j])) hits.push(`${page[i].str} × ${page[j].str}`);
     expect(hits).toEqual([]);
   }, 20000);
+});
+
+describe('見積書 PDF（レビューの指摘）', () => {
+  const noOverlap = (pages: Box[][]) => {
+    const hits: string[] = [];
+    pages.forEach((page, k) => {
+      for (let i = 0; i < page.length; i++) for (let j = i + 1; j < page.length; j++) if (overlaps(page[i], page[j])) hits.push(`p${k + 1}: ${page[i].str} × ${page[j].str}`);
+    });
+    return hits;
+  };
+
+  it('改行の入った支払条件・長い住所でも重ならず、2行までに折り返して全部の文字を読める', async () => {
+    const r = report({ payment: '工事完了後 月末締め翌月末払い\n振込手数料はご負担ください', title: '那覇市泉崎一丁目〇〇ビル新築工事に伴う給水装置および排水設備の新設工事（第2期・南側棟）' });
+    const pages = await pageTexts(await buildPdf(r, font(), 'customer'));
+    expect(noOverlap(pages)).toEqual([]);
+    const t = joined(pages[0]);
+    expect(t).toContain('振込手数料はご負担ください');
+    expect(t).toContain('第2期・南側棟');
+  }, 20000);
+
+  it('wrapText: 幅で折り返し、改行も区切り。行が余れば最後の行を「…」で切る', async () => {
+    const doc = await PDFDocument.create();
+    doc.registerFontkit((await import('@pdf-lib/fontkit')).default);
+    const f = await doc.embedFont(font(), { subset: false });
+    expect(wrapText(f, 'あいう\nえお', 10, 100, 2)).toEqual(['あいう', 'えお']);
+    const long = 'あ'.repeat(30);
+    const two = wrapText(f, long, 10, 100, 2, 20);
+    expect(two).toHaveLength(2);
+    expect(f.widthOfTextAtSize(two[0], 10)).toBeLessThanOrEqual(100);
+    expect(f.widthOfTextAtSize(two[1], 10)).toBeLessThanOrEqual(80);
+    expect(two[1].endsWith('…')).toBe(true);
+    expect(wrapText(f, 'いい\nうう\nええ', 10, 100, 2).at(-1)).toBe('うう…');
+  });
+
+  it('行が無い見積でも 1 枚で出せる', async () => {
+    const building = addFloor(emptyBuilding()).b;
+    const r = buildReport({ building, network: emptyNetwork(), fixtures: {}, estimate: defaultEstimate() }, { name: '空の現場', date: new Date(2026, 11, 4) });
+    const bytes = await buildPdf(r, font(), 'customer');
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(1);
+  });
+
+  it('行が多くて何枚にもなる見積書でも、どのページも文字が重ならない', async () => {
+    const extras = Array.from({ length: 70 }, (_, i) => ({ id: `x${i}`, name: `追加工事 ${i + 1}`, quantity: 1, unit: '式', unitPrice: 1000 + i }));
+    const pages = await pageTexts(await buildPdf(report({ extras, issuer: '○○設備\n那覇市\nTEL 098\nFAX 098', quoteNo: 'Q-1', regNo: 'T1234567890123', seal: true, note: '備考1\n備考2\n備考3' }), font(), 'customer'));
+    expect(pages.length).toBeGreaterThan(1);
+    expect(noOverlap(pages)).toEqual([]);
+  }, 30000);
 });
 
 describe('見積書 Excel・表', () => {

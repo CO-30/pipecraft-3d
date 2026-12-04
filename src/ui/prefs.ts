@@ -53,7 +53,10 @@ export const usePrefs = create<{
   setConnectLeft(projectId: string, left: ConnectLeft): void;
   /** 前の現場の見積書の発行者・条件 */
   lastIssuer: IssuerMemo | null;
-  setLastIssuer(m: IssuerMemo): void;
+  /** 入れた欄だけ覚え直す（空にした欄は前の値のまま。印の欄は入れたとおり） */
+  rememberIssuer(patch: IssuerMemo): void;
+  /** 覚えた発行者・条件を端末から消す（共用の端末など） */
+  forgetIssuer(): void;
 }>((set, getState) => ({
   lengthUnit: get(KEY) === 'm' ? 'm' : 'mm',
   setLengthUnit: (lengthUnit) => { set({ lengthUnit }); put(KEY, lengthUnit); },
@@ -67,10 +70,16 @@ export const usePrefs = create<{
   connectLeft: readMap(LEFT_KEY, isLeft),
   setConnectLeft: (projectId, left) => { const connectLeft = putRecent(getState().connectLeft, projectId, left); set({ connectLeft }); put(LEFT_KEY, JSON.stringify(connectLeft)); },
   lastIssuer: readIssuer(),
-  setLastIssuer: (m) => {
-    const any = [m.issuer, m.regNo, m.payment, m.validity].some((x) => !!x?.trim()) || m.seal === true;
-    if (!any) return; // 空にしただけのときは前の値を残す
+  rememberIssuer: (patch) => {
+    const m: IssuerMemo = { ...(getState().lastIssuer ?? {}) };
+    for (const k of ['issuer', 'regNo', 'payment', 'validity'] as const) if (patch[k]?.trim()) m[k] = patch[k];
+    if (patch.seal !== undefined) m.seal = patch.seal || undefined;
+    if (![m.issuer, m.regNo, m.payment, m.validity].some((x) => x?.trim()) && !m.seal) return;
     set({ lastIssuer: m });
     put(ISSUER_KEY, JSON.stringify(m));
+  },
+  forgetIssuer: () => {
+    set({ lastIssuer: null });
+    try { localStorage.removeItem(ISSUER_KEY); } catch { /* 消せない環境では今回のみ */ }
   },
 }));

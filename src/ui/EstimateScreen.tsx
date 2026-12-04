@@ -319,7 +319,7 @@ function PriceTab({ est }: { est: Estimate }) {
         <h3>器具・ますの単価</h3>
         <EquipmentSettingsForm />
         {est.equipment.map((l) => <SupportPriceRow key={l.key} line={l} />)}
-        <p className="muted small" data-testid="equipment-note">器具・ますには参考単価がありません。お施主様の支給・別途の器具は、材料単価を 0、施工単価に取付費を入れると、見積書には取付だけが載ります。既設は数えません。</p>
+        <p className="muted small" data-testid="equipment-note">器具・ますには参考単価がありません。単価を入れたものだけ見積書に載ります。お施主様の支給・別途の器具は、材料単価を 0、施工単価に取付費を入れると取付だけが載ります。既設・公共マス・電気と空調の器具は数えません（必要なら見積タブの「その他」に）。</p>
       </section>
       <p className="muted small">単価はこの現場に保存されます。材料費 = 発注数量 × 材料単価、施工費 = 施工数量 × 施工単価（行ごとに円未満四捨五入）。</p>
       <p className="muted small" data-testid="catalog-note">「メーカー参考単価」は {CATALOG_SOURCE} の材料価格です（配管は定尺4mのとき）。ポリブテン管（PB）と継手は {PB_CATALOG_SOURCE}（管は巻・m・直管）。実際の仕入れ値に合わせて上書きしてください。施工単価は含まれません。材質を空欄にした配管は、給水=HIVP・給湯=HTVP・排水/汚水/通気/ドレン=VP として扱います（「自動」で描いた建物の中の給水・給湯は PB）。</p>
@@ -352,12 +352,14 @@ function QuoteTab({ est }: { est: Estimate }) {
   const st = useStore.getState();
   const last = usePrefs((s) => s.lastIssuer);
   const sections: [string, string][] = [['material', '材料費'], ['labor', '施工費']];
-  /** 発行者・条件を入れたら、次の現場のために端末に覚える */
+  /** 発行者・条件を入れたら、次の現場のために端末に覚える（入れた欄だけ。保存できなかったときは覚えない） */
   const setIssuer = (patch: IssuerPatch) => {
+    const before = useStore.getState().doc.estimate;
     st.updateEstimate(patch);
-    const e = useStore.getState().doc.estimate ?? defaultEstimate();
-    usePrefs.getState().setLastIssuer({ issuer: e.issuer, regNo: e.regNo, payment: e.payment, validity: e.validity, seal: e.seal });
+    if (useStore.getState().doc.estimate === before) return;
+    usePrefs.getState().rememberIssuer(patch);
   };
+  const noPrice = est.issues.filter((i) => i.kind === 'noPrice').length;
   const issuerEmpty = ![settings.issuer, settings.regNo, settings.payment, settings.validity].some((x) => x?.trim()) && !settings.seal;
   const regNo = settings.regNo ?? '';
   return (
@@ -365,9 +367,11 @@ function QuoteTab({ est }: { est: Estimate }) {
       {issuerEmpty && last && (
         <p className="row" data-testid="q-last-note">
           <button data-testid="q-use-last" onClick={() => st.updateEstimate({ issuer: last.issuer ?? '', regNo: last.regNo ?? '', payment: last.payment ?? '', validity: last.validity ?? '', seal: last.seal === true })}>前の現場と同じ発行者・条件を入れる</button>
-          <span className="muted small">発行者・登録番号・支払条件・有効期限・印の欄（宛名・見積番号は入れません）</span>
+          <span className="muted small">発行者・登録番号・支払条件・有効期限・印の欄（宛名・見積番号は入れません）。この端末に覚えています</span>
+          <button className="linkish small" data-testid="q-forget-last" onClick={() => usePrefs.getState().forgetIssuer()}>覚えた内容を消す</button>
         </p>
       )}
+      {noPrice > 0 && <p className="warn small" data-testid="q-noprice">⚠ 単価の入っていない品目が {noPrice} あります（「単価」タブ）。見積書では、配管・部品は ¥0 で載り、器具・ますは載りません</p>}
       <section className="grid2">
         <TextField label="宛名（○○ 様）" testId="q-client" value={settings.client ?? ''} onCommit={(v) => st.updateEstimate({ client: v })} />
         <TextField label="工事名（空欄なら現場名）" testId="q-title" value={settings.title ?? ''} onCommit={(v) => st.updateEstimate({ title: v })} />
@@ -546,7 +550,7 @@ function ExportButtons() {
     <div className="row export-btns">
       <button data-testid="export-plan" disabled={!!busy} onClick={() => void image('plan')}>平面図PNG</button>
       <button data-testid="export-3d" disabled={!!busy} onClick={() => void image('3d')}>3D PNG</button>
-      <button data-testid="export-pdf" title="お客様に渡す見積書（要確認・数量表は入りません）" disabled={!!busy} onClick={() => run('pdf')}>{busy === 'pdf' ? '作成中…' : '見積書PDF'}</button>
+      <button data-testid="export-pdf" title="お客様に渡す見積書（要確認・数量表は入りません）" disabled={!!busy} onClick={() => run('pdf')}>{busy === 'pdf' ? '作成中…' : '見積書PDF（お客様用）'}</button>
       <button data-testid="export-pdf-internal" title="数量表・器具・ます・要確認つき（社内で確かめる用）" disabled={!!busy} onClick={() => run('pdfInternal')}>{busy === 'pdfInternal' ? '作成中…' : '社内用PDF'}</button>
       <button data-testid="export-drawing" disabled={!!busy} onClick={() => void drawing()}>{busy === 'drawing' ? '作成中…' : '🖨 部材図PDF（金額なし）'}</button>
       <button data-testid="export-xlsx" disabled={!!busy} onClick={() => run('xlsx')}>{busy === 'xlsx' ? '作成中…' : 'Excel'}</button>
@@ -621,7 +625,7 @@ function SupportPriceRow({ line }: { line: SupportLine }) {
   return (
     <div className="price-row" data-testid="price-row" data-key={line.key}>
       <div className="pname-s">{line.name} {line.spec}
-        {line.priceSource === 'none' && <span className="warn small"> 未登録</span>}
+        {(line.priceSource === 'none' || (line.price?.material === 0 && line.price?.labor === 0)) && <span className="warn small"> 未登録</span>}
         {line.priceSource === 'catalog' && <span className="tag-cat small"> 参考単価</span>}
         {line.priceSource === 'user' && hasCatalog && <button className="small" onClick={() => st.setPrice(line.key, undefined)}>参考単価に戻す</button>}</div>
       <div className="row">
