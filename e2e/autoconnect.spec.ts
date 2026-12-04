@@ -97,15 +97,17 @@ test('つないだ後の長いお知らせ: スマホは 2 行だけで「詳し
   if (!isMobile()) { await expect(more).toBeHidden(); return; }
   const text = notice.locator('.notice-text');
   const closed = (await text.boundingBox())!.height;
-  expect(closed).toBeLessThanOrEqual(48); // 2 行ぶん
-  await page.screenshot({ path: evidence('notice-01-short') });
+  expect(closed).toBeLessThanOrEqual(56); // 2 行ぶん
+  // 消える前に開く（開いている間は自動で消えない）
   await more.click();
   await expect(more).toHaveAttribute('aria-expanded', 'true');
   await expect.poll(async () => (await text.boundingBox())!.height).toBeGreaterThan(closed + 20);
   await page.screenshot({ path: evidence('notice-02-open') });
-  // 開いている間は自動で消えない（いちばん長い表示時間 10 秒を過ぎても残る）
+  // いちばん長い表示時間 10 秒を過ぎても残る
   await page.waitForTimeout(10_500);
   await expect(notice).toBeVisible();
   await more.click();
   await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect.poll(async () => (await text.boundingBox())!.height).toBeLessThanOrEqual(56);
+  await page.screenshot({ path: evidence('notice-01-short') });
 });

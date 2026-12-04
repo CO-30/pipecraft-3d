@@ -69,6 +69,23 @@ describe('お知らせ（長い文はスマホで 2 行だけ見せ「詳しく�
     expect(useStore.getState().notice).toBeNull();
   });
 
+  it('A を開く → B → A と変わっても A は閉じた形から', () => {
+    act(() => useStore.setState({ notice: LONG }));
+    render(<Notice />);
+    fireEvent.click(screen.getByTestId('notice-more'));
+    act(() => useStore.setState({ notice: `${LONG}。別の文` }));
+    act(() => useStore.setState({ notice: LONG }));
+    expect(screen.getByTestId('notice').classList.contains('open')).toBe(false);
+  });
+
+  it('読み上げは本文だけ（ボタンはお知らせの読み上げの外）', () => {
+    act(() => useStore.setState({ notice: LONG }));
+    render(<Notice />);
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe(LONG);
+    expect(status.contains(screen.getByTestId('notice-more'))).toBe(false);
+  });
+
   it('✕ で閉じる', () => {
     act(() => useStore.setState({ notice: LONG }));
     render(<Notice />);
