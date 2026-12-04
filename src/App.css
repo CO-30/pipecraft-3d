@@ -555,3 +555,13 @@ header .lbl { margin-left: 2px; }
   .app.narrow header .est-open, .app.narrow header [data-testid="toggle-vis"] { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; padding: 2px 5px; }
   .app.narrow header .est-open .lbl, .app.narrow header [data-testid="toggle-vis"] .lbl { display: block; margin: 0; font-size: 9px; font-weight: 600; white-space: nowrap; }
 }
+/* 長いお知らせ（狭い画面は 2 行だけ。収まらないときだけ「詳しく」で全文。PC は全文） */
+.toast.notice .notice-more { display: none; }
+@media (max-width: 899px) {
+  .toast.notice { width: max-content; max-width: min(560px, calc(100vw - 24px)); box-sizing: border-box; }
+  .toast.notice:not(.open) .notice-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .toast.notice.open .notice-text { display: block; max-height: 50vh; max-height: 50dvh; overflow-y: auto; pointer-events: auto; }
+  .toast.notice.long { padding-bottom: 6px; }
+  .toast.notice.long .notice-x { top: 4px; transform: none; }
+  .toast.notice.long .notice-more { display: inline-block; pointer-events: auto; margin-top: 4px; min-height: 32px; padding: 2px 10px; border: 1px solid #fff; border-radius: 6px; background: transparent; color: #fff; font-size: 13px; text-decoration: underline; }
+}
