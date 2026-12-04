@@ -18,6 +18,7 @@ import { computeSupports, defaultSupportSettings, SUBSTRATE_LABEL, SUPPORT_LABEL
 import { orderChain, pointsAlong } from './chain';
 import type { Vec3 } from './network';
 import { kisoSleeveItems } from './kisoSleeve';
+import { FIXTURE_CATALOG, FIXTURE_TYPES, isManhole } from './fixtures';
 
 /** 単価の出どころ: user=現場で入力 / catalog=メーカー参考単価 / none=なし */
 export type PriceSource = 'user' | 'catalog' | 'none';
@@ -43,10 +44,22 @@ export type EstimateSettings = {
   consumables?: ConsumableSettings;
   /** 基礎貫通スリーブ（前澤 KSA・KSS、立上りの VU 管）を積算に入れるか・防蟻品を使うか（未設定なら入れる・防蟻品） */
   kisoSleeve?: { enabled: boolean; antiTermite: boolean };
+  /** 器具・ます（メーター・ヘッダー・水栓・マスなど）を見積に入れるか（未設定なら入れる） */
+  equipment?: { enabled: boolean };
   client?: string;
   title?: string;
   issuer?: string;
   note?: string;
+  /** 見積番号 */
+  quoteNo?: string;
+  /** 有効期限（「発行日から30日」など） */
+  validity?: string;
+  /** 支払条件 */
+  payment?: string;
+  /** 適格請求書発行事業者の登録番号（T＋13桁） */
+  regNo?: string;
+  /** 発行者の横に印の欄を付ける */
+  seal?: boolean;
 };
 
 export const defaultEstimate = (): EstimateSettings => ({
@@ -155,6 +168,9 @@ export type SupportLine = {
   laborAmount: number;
 };
 
+/** 器具・ますの行。laborName は施工費の行の名前（器具は「取付」、マスは「設置」） */
+export type EquipmentLine = SupportLine & { laborName: string };
+
 export type QuoteLine = {
   section: 'material' | 'labor' | 'extra';
   name: string;
@@ -181,6 +197,8 @@ export type Estimate = {
   consumables: SupportLine[];
   /** 基礎貫通スリーブ（前澤 KSA・KSS・立上りの VU 管） */
   kiso: SupportLine[];
+  /** 器具・ます（既設は除く） */
+  equipment: EquipmentLine[];
   /** 部材図用: 支持金具の位置 */
   supportMarks: SupportMark[];
   /** 部材図用: 定尺の継ぎ足しソケットの位置 */
@@ -409,8 +427,39 @@ export function computeEstimate(doc: Doc): Estimate {
     kiso.push({ ...it, price: user, priceSource: user ? 'user' : 'none', materialAmount: roundYen(it.count * (user?.material ?? 0)), laborAmount: roundYen(it.count * (user?.labor ?? 0)) });
   }
 
+  // --- 器具・ます（材料集計表と同じ器具。既設は除く。参考単価なし） ---
+  const equipment: EquipmentLine[] = [];
+  if (st.equipment?.enabled ?? true) {
+    const groups = new Map<string, { name: string; spec: string; unit: string; laborName: string; count: number; existing: number; order: number }>();
+    for (const fx of Object.values(doc.fixtures)) {
+      const def = FIXTURE_CATALOG[fx.type];
+      if (!def) continue;
+      const mh = isManhole(fx.type);
+      const shape = fx.params?.shape === 'square' ? 'square' : 'round';
+      const d = fx.params?.diameter ?? def.size.w;
+      const key = mh ? `fix|${fx.type}|${shape}|${d}` : `fix|${fx.type}`;
+      let g = groups.get(key);
+      if (!g) {
+        g = { name: def.label, spec: mh ? `${shape === 'square' ? '□' : 'φ'}${d}` : '', unit: mh ? '個' : '台', laborName: `${def.label} ${mh ? '設置' : '取付'}`, count: 0, existing: 0, order: FIXTURE_TYPES.indexOf(fx.type) };
+        groups.set(key, g);
+      }
+      if (fx.params?.existing) g.existing++;
+      else g.count++;
+    }
+    const sorted = [...groups].filter(([, g]) => g.count > 0).sort(([ka, a], [kb, b]) => a.order - b.order || ka.localeCompare(kb));
+    for (const [key, g] of sorted) {
+      const price = st.prices[key];
+      equipment.push({
+        key, name: g.name, spec: g.spec, count: g.count, unit: g.unit, laborName: g.laborName,
+        note: g.existing ? `既設 ${g.existing}${g.unit}は除く` : '',
+        price, priceSource: price ? 'user' : 'none',
+        materialAmount: roundYen(g.count * (price?.material ?? 0)), laborAmount: roundYen(g.count * (price?.labor ?? 0)),
+      });
+    }
+  }
+
   // --- 単価未登録 ---
-  for (const l of [...supports, ...consumables, ...kiso]) {
+  for (const l of [...supports, ...consumables, ...kiso, ...equipment]) {
     if (!l.price || (l.price.material === 0 && l.price.labor === 0)) issues.push({ kind: 'noPrice', target: { kind: 'price', id: l.key }, message: `${l.name} ${l.spec} の単価が未登録です` });
   }
   for (const l of [...pipes, ...fittings]) {
@@ -426,9 +475,12 @@ export function computeEstimate(doc: Doc): Estimate {
   for (const p of pipes) lines.push({ section: 'material', name: p.name, spec: pipeSpec(p), quantity: p.orderQty, unit: p.orderUnit, unitPrice: p.price?.material ?? 0, amount: p.materialAmount, priceKey: p.key });
   for (const f of fittings) lines.push({ section: 'material', name: f.name, spec: fittingSpec(f), quantity: f.count, unit: '個', unitPrice: f.price?.material ?? 0, amount: f.materialAmount, priceKey: f.key });
   for (const l of [...supports, ...consumables, ...kiso]) lines.push({ section: 'material', name: l.name, spec: l.spec, quantity: l.count, unit: l.unit, unitPrice: l.price?.material ?? 0, amount: l.materialAmount, priceKey: l.key });
+  // 材料単価 0・施工単価ありの器具（施主支給・別途の器具）は取付だけ載せる
+  for (const l of equipment) if ((l.price?.material ?? 0) > 0 || !((l.price?.labor ?? 0) > 0)) lines.push({ section: 'material', name: l.name, spec: l.spec, quantity: l.count, unit: l.unit, unitPrice: l.price?.material ?? 0, amount: l.materialAmount, priceKey: l.key });
   for (const p of pipes) lines.push({ section: 'labor', name: `${p.name} 施工`, spec: pipeSpec(p), quantity: p.laborQty, unit: 'm', unitPrice: p.price?.labor ?? 0, amount: p.laborAmount, priceKey: p.key });
   for (const f of fittings) if ((f.price?.labor ?? 0) > 0) lines.push({ section: 'labor', name: `${f.name} 取付`, spec: fittingSpec(f), quantity: f.count, unit: '個', unitPrice: f.price!.labor, amount: f.laborAmount, priceKey: f.key });
   for (const l of [...supports, ...consumables, ...kiso]) if ((l.price?.labor ?? 0) > 0) lines.push({ section: 'labor', name: `${l.name} 取付`, spec: l.spec, quantity: l.count, unit: l.unit, unitPrice: l.price!.labor, amount: l.laborAmount, priceKey: l.key });
+  for (const l of equipment) if ((l.price?.labor ?? 0) > 0) lines.push({ section: 'labor', name: l.laborName, spec: l.spec, quantity: l.count, unit: l.unit, unitPrice: l.price!.labor, amount: l.laborAmount, priceKey: l.key });
   for (const e of st.extras) lines.push({ section: 'extra', name: e.name, spec: '', quantity: e.quantity, unit: e.unit, unitPrice: e.unitPrice, amount: roundYen(e.quantity * e.unitPrice) });
 
   const sum = (sec: QuoteLine['section']) => lines.filter((l) => l.section === sec).reduce((a, l) => a + l.amount, 0);
@@ -437,7 +489,7 @@ export function computeEstimate(doc: Doc): Estimate {
   const overhead = st.overhead.mode === 'rate' ? roundYen(base * st.overhead.value) : roundYen(st.overhead.value);
   const subtotal = base + overhead;
   const tax = Math.floor(Number((subtotal * st.taxRate).toFixed(6)));
-  return { measures, pipes, fittings, supports, consumables, kiso, supportMarks: sup.marks, stockJointMarks, nodeFittings, lines, issues, materialTotal, laborTotal, extrasTotal, overhead, subtotal, tax, total: subtotal + tax };
+  return { measures, pipes, fittings, supports, consumables, kiso, equipment, supportMarks: sup.marks, stockJointMarks, nodeFittings, lines, issues, materialTotal, laborTotal, extrasTotal, overhead, subtotal, tax, total: subtotal + tax };
 }
 
 const spacingNote = (st: SupportSettings, d: number) => `${(d <= 80 ? st.spacingSmall : st.spacingLarge) / 1000}m`;
@@ -448,6 +500,11 @@ export const fittingSpec = (f: Pick<FittingLine, 'material' | 'size' | 'system'>
   `${SYSTEM_LABEL[f.system]} ${f.material ? `${f.material} ` : ''}${isWire(f.system) ? '' : f.size.split('×').map((d) => `φ${d}`).join('×')}`.trim();
 const lineName = (l: PipeLine | FittingLine) => ('diameter' in l ? `${l.name} ${pipeSpec(l)}` : `${l.name}（${fittingSpec(l)}）`);
 export const priceLineName = lineName;
+
+/** 登録番号（インボイス）の書き方をそろえる: 全角→半角、小文字→大文字、空白・ハイフンを除く */
+export const normalizeRegNo = (v: string) => v.normalize('NFKC').toUpperCase().replace(/[\s\-‐‑–—−ー]/g, '');
+/** 適格請求書発行事業者の登録番号の形（T＋13桁の数字） */
+export const isRegNo = (v: string) => /^T\d{13}$/.test(v);
 
 /** 長さの表示（端末設定の m/mm） */
 export const formatLength = (mm: number, unit: 'mm' | 'm') => (unit === 'm' ? `${roundTo(mm / 1000, 2).toFixed(2)}m` : `${Math.round(mm)}mm`);

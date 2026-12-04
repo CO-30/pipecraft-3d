@@ -20,6 +20,8 @@ export type Report = {
   quote: { section: string; rows: Cell[][] }[];
   totals: [string, number][];
   tables: Table[];
+  /** 器具・ます（既設は除く） */
+  equipment: Table;
   segments: Table;
   issues: Table;
 };
@@ -67,6 +69,12 @@ export function buildReport(doc: Doc, meta: ReportMeta): Report {
     numeric: [false, false, true, false, false],
     rows: [...est.supports, ...est.consumables, ...est.kiso].map((l) => [l.name, l.spec, l.count, l.unit, l.note]),
   };
+  const equipment: Table = {
+    title: '器具・ます',
+    head: ['品名', '仕様', '数量', '単位', '備考'],
+    numeric: [false, false, true, false, false],
+    rows: est.equipment.map((l) => [l.name, l.spec, l.count, l.unit, l.note]),
+  };
   const confirm = new Set(est.nodeFittings.filter((n) => n.needsConfirm).map((n) => n.nodeId));
   if (confirm.size) fittings.rows.push(['（要確認の点）', '', confirm.size, '部品を確定してください']);
 
@@ -89,7 +97,7 @@ export function buildReport(doc: Doc, meta: ReportMeta): Report {
     numeric: [false, false],
     rows: est.issues.map((i) => [ISSUE_LABEL[i.kind], i.message]),
   };
-  return { meta, settings, est, quote, totals, tables: [quantities, fittings, supportsT], segments, issues };
+  return { meta, settings, est, quote, totals, tables: [quantities, fittings, supportsT], equipment, segments, issues };
 }
 
 export const ISSUE_LABEL = { confirmFitting: '部品の確定', lengthDiff: '長さの差', approx: '概算の実測長', noPrice: '単価未登録', obstacle: '部材とのぶつかり', sleeve: '貫通（スリーブ）', clash: '配管どうしの干渉', material: '管種（HT不可）' } as const;

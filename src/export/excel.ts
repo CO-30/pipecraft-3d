@@ -1,5 +1,5 @@
 /**
- * 見積書・数量表の Excel（.xlsx）。シート: 見積書 / 数量表 / 部品一覧 / 区間明細 / 要確認。
+ * 見積書・数量表の Excel（.xlsx）。シート: 見積書 / 数量表 / 部品一覧 / 支持金具・ビス / 器具・ます / 区間明細 / 要確認。
  * 金額は値で出力（数量表と同じ数値。式の再計算で丸めが変わらないようにする）。
  */
 import ExcelJS from 'exceljs';
@@ -44,7 +44,11 @@ export async function buildExcel(r: Report): Promise<Uint8Array> {
   q.addRow(['現場名', r.meta.name]);
   if (r.meta.address) q.addRow(['住所', r.meta.address]);
   q.addRow(['作成日', dateJa(r.meta.date)]);
+  // 空の欄は出さない（PDF と同じ）
+  const opt: [string, string | undefined][] = [['見積番号', s.quoteNo], ['有効期限', s.validity], ['支払条件', s.payment]];
+  for (const [k, v] of opt) if (v?.trim()) q.addRow([k, v.trim()]);
   if (s.issuer) q.addRow(['発行者', s.issuer.replace(/\n/g, ' ')]);
+  if (s.regNo?.trim()) q.addRow(['登録番号', s.regNo.trim()]);
   const tot = q.addRow(['御見積金額（税込）', '', '', '', '', r.est.total]);
   tot.font = { size: 13, bold: true };
   tot.getCell(6).numFmt = YEN;
@@ -67,6 +71,7 @@ export async function buildExcel(r: Report): Promise<Uint8Array> {
   addTable(sheet(wb, '数量表', [12, 18, 12, 16, 13, 12, 12, 13]), quant);
   addTable(sheet(wb, '部品一覧', [22, 30, 8, 36]), fits);
   addTable(sheet(wb, '支持金具・ビス', [26, 18, 8, 6, 50]), sups);
+  addTable(sheet(wb, '器具・ます', [24, 14, 8, 6, 40]), r.equipment);
   addTable(sheet(wb, '区間明細', [6, 8, 16, 13, 13, 13, 16, 8, 50]), r.segments);
   addTable(sheet(wb, '要確認', [16, 80]), r.issues);
 

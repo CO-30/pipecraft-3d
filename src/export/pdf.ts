@@ -80,29 +80,62 @@ function table(c: Ctx, t: Pick<Table, 'head' | 'rows' | 'numeric'>, widths: numb
   c.y -= 10;
 }
 
-export async function buildPdf(r: Report, fontBytes: Uint8Array | ArrayBuffer): Promise<Uint8Array> {
+/** customer＝お客様に渡す見積書だけ／internal＝社内用（数量表・器具・ます・要確認・注意書きつき） */
+export type PdfAudience = 'customer' | 'internal';
+
+/** 見積書の上の欄: 左＝宛名・工事の欄、右＝作成日・発行者の欄。2つの欄は重ならない幅にそろえる */
+const LEFT_W = 280;
+const RIGHT_W = 215;
+const SEAL = 42;
+
+export async function buildPdf(r: Report, fontBytes: Uint8Array | ArrayBuffer, audience: PdfAudience): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   const font = await pdf.embedFont(fontBytes, { subset: false });
-  pdf.setTitle(`${r.meta.name} 見積書`);
+  pdf.setTitle(`${r.meta.name} 見積書${audience === 'internal' ? '（社内用）' : ''}`);
   pdf.setCreator('PipeCraft 3D');
   pdf.setCreationDate(r.meta.date);
   const c: Ctx = { pdf, font, page: pdf.addPage(A4), y: A4[1] - MARGIN, title: '見積書' };
   const s = r.settings;
+  const right = A4[0] - MARGIN;
 
   // ---- 見積書 ----
+  if (audience === 'internal') {
+    text(c, '社内用（数量表・要確認つき）お客様には見積書用の PDF をお渡しください', MARGIN, 8, { color: GRAY });
+    c.y -= 14;
+  }
   text(c, '御 見 積 書', 0, 22, { center: true });
   c.y -= 40;
   const top = c.y;
-  text(c, `${s.client ? s.client : ''}　様`, MARGIN, 14);
+  // 左の欄
+  const sama = '　様';
+  text(c, `${fit(font, s.client ?? '', 14, LEFT_W - font.widthOfTextAtSize(sama, 14))}${sama}`, MARGIN, 14);
   c.y -= 26;
-  const info: [string, string][] = [['工事名', s.title || r.meta.name], ['現場名', r.meta.name], ...(r.meta.address ? [['住所', r.meta.address] as [string, string]] : [])];
-  for (const [k, v] of info) { text(c, `${k}：${fit(font, v, 10, 300)}`, MARGIN, 10); c.y -= 16; }
+  const info: [string, string | undefined][] = [
+    ['工事名', s.title || r.meta.name], ['現場名', r.meta.name], ['住所', r.meta.address], ['有効期限', s.validity], ['支払条件', s.payment],
+  ];
+  for (const [k, v] of info) {
+    if (!v?.trim()) continue;
+    text(c, fit(font, `${k}：${v.trim()}`, 10, LEFT_W), MARGIN, 10);
+    c.y -= 16;
+  }
   const left = c.y;
+  // 右の欄
   c.y = top;
-  text(c, `作成日：${dateJa(r.meta.date)}`, 0, 10, { right: A4[0] - MARGIN });
-  c.y -= 16;
-  if (s.issuer) for (const line of s.issuer.split('\n').slice(0, 4)) { text(c, fit(font, line, 10, 220), 0, 10, { right: A4[0] - MARGIN }); c.y -= 15; }
+  const rightLine = (t: string) => { text(c, fit(font, t, 10, RIGHT_W), 0, 10, { right }); c.y -= 15; };
+  rightLine(`作成日：${dateJa(r.meta.date)}`);
+  if (s.quoteNo?.trim()) rightLine(`見積番号：${s.quoteNo.trim()}`);
+  c.y -= 4;
+  if (s.issuer) for (const line of s.issuer.split('\n').filter((l) => l.trim()).slice(0, 4)) rightLine(line);
+  if (s.regNo?.trim()) rightLine(`登録番号：${s.regNo.trim()}`);
+  if (s.seal) {
+    c.y -= 4;
+    c.page.drawRectangle({ x: right - SEAL, y: c.y - SEAL, width: SEAL, height: SEAL, borderColor: GRAY, borderWidth: 0.8 });
+    const yy = c.y;
+    c.y -= (SEAL - 9) / 2;
+    text(c, '印', right - SEAL / 2 - font.widthOfTextAtSize('印', 9) / 2, 9, { color: GRAY });
+    c.y = yy - SEAL;
+  }
   c.y = Math.min(left, c.y) - 10;
   // 合計金額の枠
   c.page.drawRectangle({ x: MARGIN, y: c.y - 34, width: A4[0] - MARGIN * 2, height: 34, borderColor: BLACK, borderWidth: 1 });
@@ -135,7 +168,12 @@ export async function buildPdf(r: Report, fontBytes: Uint8Array | ArrayBuffer): 
     for (const line of s.note.split('\n')) { ensure(c, 14); text(c, fit(font, line, 9, A4[0] - MARGIN * 2), MARGIN, 9); c.y -= 13; }
   }
 
-  // ---- 数量表・部品一覧 ----
+  if (audience === 'customer') {
+    footer(pdf, font, false);
+    return pdf.save();
+  }
+
+  // ---- 数量表・部品一覧（社内用） ----
   newPage(c, '数量表');
   heading(c, `${r.tables[0].title}（${r.meta.name}）`);
   table(c, r.tables[0], [12, 18, 10, 12, 11, 11, 10, 11]);
@@ -145,17 +183,26 @@ export async function buildPdf(r: Report, fontBytes: Uint8Array | ArrayBuffer): 
     heading(c, r.tables[2].title);
     table(c, r.tables[2], [22, 18, 9, 7, 44]);
   }
+  if (r.equipment.rows.length) {
+    heading(c, r.equipment.title);
+    table(c, r.equipment, [22, 18, 9, 7, 44]);
+  }
   if (r.issues.rows.length) {
     heading(c, `${r.issues.title}（${r.issues.rows.length}件）`);
     table(c, r.issues, [18, 82]);
   }
 
-  // ---- フッター（ページ番号・注意書き） ----
+  footer(pdf, font, true);
+  return pdf.save();
+}
+
+/** ページ番号。社内用だけ積算ツールの注意書きを付ける（お客様用には載せない） */
+function footer(pdf: PDFDocument, font: PDFFont, disclaimer: boolean) {
   const pages = pdf.getPages();
   pages.forEach((p, i) => {
     const size = 7.5;
-    p.drawText(`${i + 1} / ${pages.length}`, { x: A4[0] - MARGIN - font.widthOfTextAtSize(`${i + 1} / ${pages.length}`, size), y: MARGIN - 18, size, font, color: GRAY });
-    p.drawText(fit(font, DISCLAIMER, size, A4[0] - MARGIN * 2 - 50), { x: MARGIN, y: MARGIN - 18, size, font, color: GRAY });
+    const no = `${i + 1} / ${pages.length}`;
+    p.drawText(no, { x: A4[0] - MARGIN - font.widthOfTextAtSize(no, size), y: MARGIN - 18, size, font, color: GRAY });
+    if (disclaimer) p.drawText(fit(font, DISCLAIMER, size, A4[0] - MARGIN * 2 - 50), { x: MARGIN, y: MARGIN - 18, size, font, color: GRAY });
   });
-  return pdf.save();
 }

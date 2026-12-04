@@ -9,8 +9,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useDialogFocus } from './useDialogFocus';
 import { useStore } from '../state/store';
 import {
-  computeEstimate, defaultEstimate, roundYen, defaultSaleUnit, fittingSpec, formatLength, pipeSpec, priceLineName, roundTo, saleUnitLabel,
-  type Estimate, type FittingLine, type Issue, type PipeLine, type SaleUnit,
+  computeEstimate, defaultEstimate, isRegNo, normalizeRegNo, roundYen, defaultSaleUnit, fittingSpec, formatLength, pipeSpec, priceLineName, roundTo, saleUnitLabel,
+  type Estimate, type EstimateSettings, type FittingLine, type Issue, type PipeLine, type SaleUnit,
 } from '../model/estimate';
 import { ISSUE_LABEL, yen } from '../export/report';
 import { PB_CATALOG_SOURCE, CATALOG_SOURCE, catalogFittingPrice, catalogPipePrice, catalogSupportPrice, SUPPORT_CATALOG_SOURCE } from '../model/priceCatalog';
@@ -34,7 +34,7 @@ const TAB_HELP: Record<Tab, string> = {
   qty: '配管の種類・太さごとの長さと発注数量。長さの元は「実測」＝現場で測った長さ、「モデル」＝図面・3Dの経路から計算した長さです',
   parts: '継手（エルボ・チーズなど）・支持金具・器具の数。配管のつながり方から自動で数えています',
   price: '材料と工事の単価。参考単価が入っている所も、お店の値段に合わせて直せます',
-  quote: '数量×単価の金額と合計。PDF・Excel で見積書を出力できます',
+  quote: '数量×単価の金額と合計。お客様に渡す「見積書PDF」と、数量表・要確認つきの「社内用PDF」・Excel を出力できます',
   issues: '自動で決められなかった所や、単価が未設定の所。タップするとその場所へ移動します',
 };
 
@@ -187,6 +187,17 @@ function PartsTab({ est, onIssue }: { est: Estimate; onIssue: () => void }) {
           </tbody>
         </table>
       )}
+      <h3 className="h-sub">器具・ます</h3>
+      {est.equipment.length === 0 ? <p className="empty">器具・ますがありません（または「単価」タブで見積に入れない設定）。</p> : (
+        <table className="est-table" data-testid="equipment-table">
+          <thead><tr><th>品名</th><th>仕様</th><th>数量</th><th>備考</th></tr></thead>
+          <tbody>
+            {est.equipment.map((l) => (
+              <tr key={l.key}><td>{l.name}</td><td>{l.spec}</td><td className="num"><b>{l.count}</b>{l.unit}</td><td className="small">{l.note}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       <p className="muted small">外まわりの基礎を地面の下でくぐる排水は前澤化成「基礎貫通スリーブ」排水用 KSA、給水・給湯は給水用 KSS（さや管・フレキ管・パッキン・スリーブホルダー 2 個のセット）。高さ H は図の立ち下げの高さに一番近い品番。床下で中の基礎（立上り）を通る所は貫通パイプ（VU 管。排水 φ125、給水・給湯 φ50 に 5 本まで）を切って使う本数です。外で立ち上げて基礎を抜ける給水・給湯はコーキングのか所、屋外の立上りは地上の部分を φ40 のさや管で保護する長さ、給湯器の口はベンリカンの本数です。</p>
       <p className="muted small">シールテープは水栓・給湯器などネジでつなぐ箇所ごと（13・16 は0.5m、20 は0.7m、25 は0.9m、それ以上 1.2m）、接着剤は塩ビ継手の受口ごとの目安量（φ13 約1g〜φ100 約20g）から巻・缶に切り上げ。HIVP=HI用、VP・VU=VP用、HTVP=HT用。</p>
       <p className="muted small">床から400mm以内の排水横管はレベルバンド、その他の配管はサドルバンド。継手で区切られた区間ごとに「長さ÷支持間隔」（最低1個）。区間ごとの変更は図面で配管を選んで「支持金具」から。</p>
@@ -304,6 +315,12 @@ function PriceTab({ est }: { est: Estimate }) {
         <p className="muted small" data-testid="kiso-catalog-note">基礎貫通スリーブの参考単価は {KISO_CATALOG_SOURCE} です。スリーブ用 VU 管は 4m 1本の価格です。</p>
         <p className="muted small" data-testid="support-catalog-note">支持金具・ビス・キリはメーカー希望価格のない「オープン価格」品のため、参考単価は {SUPPORT_CATALOG_SOURCE} です（サドル: 昭和コーポレーション ステンレス片サドル、コンクリートビス: マーベル SCS-432、ステンレスビス: 皿木ねじ 4.1×38、キリ: 大西工業 No.24 3.4mm）。レベルバンドはサイズ別の価格が得られないため入力してください。シールテープは日東電工 ニトフロン No.95S 13mm×15m、接着剤はクボタケミックス HI用・HT用 500g の通販税抜価格です。VP・VU用の接着剤は入力してください。</p>
       </section>
+      <section>
+        <h3>器具・ますの単価</h3>
+        <EquipmentSettingsForm />
+        {est.equipment.map((l) => <SupportPriceRow key={l.key} line={l} />)}
+        <p className="muted small" data-testid="equipment-note">器具・ますには参考単価がありません。お施主様の支給・別途の器具は、材料単価を 0、施工単価に取付費を入れると、見積書には取付だけが載ります。既設は数えません。</p>
+      </section>
       <p className="muted small">単価はこの現場に保存されます。材料費 = 発注数量 × 材料単価、施工費 = 施工数量 × 施工単価（行ごとに円未満四捨五入）。</p>
       <p className="muted small" data-testid="catalog-note">「メーカー参考単価」は {CATALOG_SOURCE} の材料価格です（配管は定尺4mのとき）。ポリブテン管（PB）と継手は {PB_CATALOG_SOURCE}（管は巻・m・直管）。実際の仕入れ値に合わせて上書きしてください。施工単価は含まれません。材質を空欄にした配管は、給水=HIVP・給湯=HTVP・排水/汚水/通気/ドレン=VP として扱います（「自動」で描いた建物の中の給水・給湯は PB）。</p>
       <section>
@@ -327,16 +344,42 @@ function TextField({ label, value, onCommit, testId, multiline }: { label: strin
   );
 }
 
+/** 発行者・条件（前の現場と同じにできる欄） */
+type IssuerPatch = Pick<EstimateSettings, 'issuer' | 'regNo' | 'payment' | 'validity' | 'seal'>;
+
 function QuoteTab({ est }: { est: Estimate }) {
   const settings = useStore((s) => s.doc.estimate) ?? defaultEstimate();
   const st = useStore.getState();
+  const last = usePrefs((s) => s.lastIssuer);
   const sections: [string, string][] = [['material', '材料費'], ['labor', '施工費']];
+  /** 発行者・条件を入れたら、次の現場のために端末に覚える */
+  const setIssuer = (patch: IssuerPatch) => {
+    st.updateEstimate(patch);
+    const e = useStore.getState().doc.estimate ?? defaultEstimate();
+    usePrefs.getState().setLastIssuer({ issuer: e.issuer, regNo: e.regNo, payment: e.payment, validity: e.validity, seal: e.seal });
+  };
+  const issuerEmpty = ![settings.issuer, settings.regNo, settings.payment, settings.validity].some((x) => x?.trim()) && !settings.seal;
+  const regNo = settings.regNo ?? '';
   return (
     <div className="quote-tab">
+      {issuerEmpty && last && (
+        <p className="row" data-testid="q-last-note">
+          <button data-testid="q-use-last" onClick={() => st.updateEstimate({ issuer: last.issuer ?? '', regNo: last.regNo ?? '', payment: last.payment ?? '', validity: last.validity ?? '', seal: last.seal === true })}>前の現場と同じ発行者・条件を入れる</button>
+          <span className="muted small">発行者・登録番号・支払条件・有効期限・印の欄（宛名・見積番号は入れません）</span>
+        </p>
+      )}
       <section className="grid2">
         <TextField label="宛名（○○ 様）" testId="q-client" value={settings.client ?? ''} onCommit={(v) => st.updateEstimate({ client: v })} />
         <TextField label="工事名（空欄なら現場名）" testId="q-title" value={settings.title ?? ''} onCommit={(v) => st.updateEstimate({ title: v })} />
-        <TextField label="発行者（会社名・住所・電話）" multiline value={settings.issuer ?? ''} onCommit={(v) => st.updateEstimate({ issuer: v })} />
+        <TextField label="見積番号" testId="q-quote-no" value={settings.quoteNo ?? ''} onCommit={(v) => st.updateEstimate({ quoteNo: v.trim() })} />
+        <TextField label="有効期限（例: 発行日から30日）" testId="q-validity" value={settings.validity ?? ''} onCommit={(v) => setIssuer({ validity: v.trim() })} />
+        <TextField label="発行者（会社名・住所・電話）" testId="q-issuer" multiline value={settings.issuer ?? ''} onCommit={(v) => setIssuer({ issuer: v })} />
+        <TextField label="支払条件（例: 完了後 月末締め翌月末払い）" testId="q-payment" multiline value={settings.payment ?? ''} onCommit={(v) => setIssuer({ payment: v.trim() })} />
+        <div>
+          <TextField label="登録番号（インボイス・T＋13桁）" testId="q-reg-no" value={regNo} onCommit={(v) => setIssuer({ regNo: normalizeRegNo(v) })} />
+          {regNo && !isRegNo(regNo) && <p className="warn small" data-testid="q-reg-no-warn">⚠ 登録番号は T＋13桁の数字です（今: {regNo}）</p>}
+          <label className="field inline"><input type="checkbox" data-testid="q-seal" checked={!!settings.seal} onChange={(e) => setIssuer({ seal: e.target.checked })} /> 発行者の横に印の欄を付ける</label>
+        </div>
         <TextField label="備考" multiline value={settings.note ?? ''} onCommit={(v) => st.updateEstimate({ note: v })} />
       </section>
       <div className="table-wrap">
@@ -432,9 +475,10 @@ function IssuesTab({ est, onClose, onPrice }: { est: Estimate; onClose: () => vo
 }
 
 function ExportButtons() {
-  const [busy, setBusy] = useState<'' | 'pdf' | 'xlsx' | 'img' | 'drawing'>('');
+  const [busy, setBusy] = useState<'' | 'pdf' | 'pdfInternal' | 'xlsx' | 'img' | 'drawing'>('');
   const [err, setErr] = useState('');
-  const run = async (kind: 'pdf' | 'xlsx') => {
+  /** pdf＝お客様に渡す見積書だけ／pdfInternal＝社内用（数量表・器具・ます・要確認つき） */
+  const run = async (kind: 'pdf' | 'pdfInternal' | 'xlsx') => {
     const { doc, meta } = useStore.getState();
     if (!meta) return;
     setBusy(kind);
@@ -444,12 +488,13 @@ function ExportButtons() {
       const date = new Date();
       const report = buildReport(doc, { name: meta.name, address: meta.address, date });
       const base = `${safeName(meta.name)}_見積書_${dateStamp(date)}`;
-      if (kind === 'pdf') {
+      if (kind === 'pdf' || kind === 'pdfInternal') {
         const [{ buildPdf }, font] = await Promise.all([
           import('../export/pdf'),
           fetch(`${import.meta.env.BASE_URL}fonts/NotoSansJP-JIS.ttf`).then((r) => { if (!r.ok) throw new Error('フォントを読み込めません'); return r.arrayBuffer(); }),
         ]);
-        downloadBytes(await buildPdf(report, font), `${base}.pdf`, 'application/pdf');
+        const internal = kind === 'pdfInternal';
+        downloadBytes(await buildPdf(report, font, internal ? 'internal' : 'customer'), internal ? `${safeName(meta.name)}_見積書_社内用_${dateStamp(date)}.pdf` : `${base}.pdf`, 'application/pdf');
       } else {
         const { buildExcel } = await import('../export/excel');
         downloadBytes(await buildExcel(report), `${base}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -501,7 +546,8 @@ function ExportButtons() {
     <div className="row export-btns">
       <button data-testid="export-plan" disabled={!!busy} onClick={() => void image('plan')}>平面図PNG</button>
       <button data-testid="export-3d" disabled={!!busy} onClick={() => void image('3d')}>3D PNG</button>
-      <button data-testid="export-pdf" disabled={!!busy} onClick={() => run('pdf')}>{busy === 'pdf' ? '作成中…' : 'PDF'}</button>
+      <button data-testid="export-pdf" title="お客様に渡す見積書（要確認・数量表は入りません）" disabled={!!busy} onClick={() => run('pdf')}>{busy === 'pdf' ? '作成中…' : '見積書PDF'}</button>
+      <button data-testid="export-pdf-internal" title="数量表・器具・ます・要確認つき（社内で確かめる用）" disabled={!!busy} onClick={() => run('pdfInternal')}>{busy === 'pdfInternal' ? '作成中…' : '社内用PDF'}</button>
       <button data-testid="export-drawing" disabled={!!busy} onClick={() => void drawing()}>{busy === 'drawing' ? '作成中…' : '🖨 部材図PDF（金額なし）'}</button>
       <button data-testid="export-xlsx" disabled={!!busy} onClick={() => run('xlsx')}>{busy === 'xlsx' ? '作成中…' : 'Excel'}</button>
       {err && <span className="err" role="alert">{err}</span>}
@@ -553,6 +599,17 @@ function KisoSettingsForm() {
       <label className="field inline"><input type="checkbox" data-testid="kiso-enabled" checked={k.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> 基礎貫通スリーブを集計する</label>
       <label className="field inline"><input type="checkbox" data-testid="kiso-anti-termite" checked={k.antiTermite} onChange={(e) => set({ antiTermite: e.target.checked })} /> シロアリ対策品（防蟻 -B）を使う</label>
       <span className="muted small">沖縄などシロアリの多い地域では、すき間をふさぐテープ・パッキンの付いた防蟻品がおすすめです</span>
+    </div>
+  );
+}
+
+function EquipmentSettingsForm() {
+  const raw = useStore((s) => s.doc.estimate?.equipment);
+  const enabled = raw?.enabled ?? true;
+  const st = useStore.getState();
+  return (
+    <div className="row" data-testid="equipment-settings">
+      <label className="field inline"><input type="checkbox" data-testid="equipment-enabled" checked={enabled} onChange={(e) => st.updateEstimate({ equipment: { enabled: e.target.checked } })} /> 器具・ます（メーター・ヘッダー・水栓・マスなど）を見積に入れる</label>
     </div>
   );
 }

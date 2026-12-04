@@ -33,7 +33,7 @@ describe('出力', () => {
   });
 
   it('PDF: 日本語（フォント外の文字を含む）で生成でき、見積書＋数量表のページがある', async () => {
-    const bytes = await buildPdf(sampleReport(), font());
+    const bytes = await buildPdf(sampleReport(), font(), 'internal');
     const doc = await PDFDocument.load(bytes);
     expect(doc.getPageCount()).toBe(2);
     expect(doc.getTitle()).toContain('見積書');
@@ -41,15 +41,15 @@ describe('出力', () => {
   });
 
   it('PDF: 行が多いと改ページする', async () => {
-    const bytes = await buildPdf(sampleReport(60), font());
+    const bytes = await buildPdf(sampleReport(60), font(), 'internal');
     expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThan(3);
   }, 20000);
 
-  it('Excel: 5シート、見積金額・数量表の値を読み戻せる', async () => {
+  it('Excel: 見積書と表のシート、見積金額・数量表の値を読み戻せる', async () => {
     const r = sampleReport();
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load((await buildExcel(r)).buffer as ArrayBuffer);
-    expect(wb.worksheets.map((w) => w.name)).toEqual(['見積書', '数量表', '部品一覧', '支持金具・ビス', '区間明細', '要確認']);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['見積書', '数量表', '部品一覧', '支持金具・ビス', '器具・ます', '区間明細', '要確認']);
     const q = wb.getWorksheet('見積書')!;
     let total: unknown;
     q.eachRow((row) => { if (row.getCell(1).value === '御見積金額（税込）') total = row.getCell(6).value; });

@@ -7,6 +7,18 @@ const GUIDE_KEY = 'pipecraft3d.guideHidden';
 const MODE_KEY = 'pipecraft3d.guideMode';
 const SKIP_KEY = 'pipecraft3d.connectSkip';
 const LEFT_KEY = 'pipecraft3d.connectLeft';
+const ISSUER_KEY = 'pipecraft3d.lastIssuer';
+/** 前の現場の見積書の発行者・条件（次の現場で「前の現場と同じ」を入れる。端末ごと。宛名・見積番号は覚えない） */
+export type IssuerMemo = { issuer?: string; regNo?: string; payment?: string; validity?: string; seal?: boolean };
+const readIssuer = (): IssuerMemo | null => {
+  try {
+    const v = JSON.parse(get(ISSUER_KEY) ?? 'null');
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    const str = (x: unknown) => (typeof x === 'string' && x.trim() ? x : undefined);
+    const m: IssuerMemo = { issuer: str(v.issuer), regNo: str(v.regNo), payment: str(v.payment), validity: str(v.validity), seal: v.seal === true ? true : undefined };
+    return Object.values(m).some((x) => x !== undefined) ? m : null;
+  } catch { return null; }
+};
 /** 手順ガイドの並び: 見積まで（estimate）／申請の書類まで（shinsei） */
 export type GuideMode = 'estimate' | 'shinsei';
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -39,6 +51,9 @@ export const usePrefs = create<{
   /** 「自動でつなぐ」の後にも残った口（工事ID → 器具ID:口ID の一覧）。端末ごと */
   connectLeft: Record<string, ConnectLeft>;
   setConnectLeft(projectId: string, left: ConnectLeft): void;
+  /** 前の現場の見積書の発行者・条件 */
+  lastIssuer: IssuerMemo | null;
+  setLastIssuer(m: IssuerMemo): void;
 }>((set, getState) => ({
   lengthUnit: get(KEY) === 'm' ? 'm' : 'mm',
   setLengthUnit: (lengthUnit) => { set({ lengthUnit }); put(KEY, lengthUnit); },
@@ -51,4 +66,11 @@ export const usePrefs = create<{
   setConnectSkip: (projectId, keys) => { const connectSkip = putRecent(getState().connectSkip, projectId, keys); set({ connectSkip }); put(SKIP_KEY, JSON.stringify(connectSkip)); },
   connectLeft: readMap(LEFT_KEY, isLeft),
   setConnectLeft: (projectId, left) => { const connectLeft = putRecent(getState().connectLeft, projectId, left); set({ connectLeft }); put(LEFT_KEY, JSON.stringify(connectLeft)); },
+  lastIssuer: readIssuer(),
+  setLastIssuer: (m) => {
+    const any = [m.issuer, m.regNo, m.payment, m.validity].some((x) => !!x?.trim()) || m.seal === true;
+    if (!any) return; // 空にしただけのときは前の値を残す
+    set({ lastIssuer: m });
+    put(ISSUER_KEY, JSON.stringify(m));
+  },
 }));
