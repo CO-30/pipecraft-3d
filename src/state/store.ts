@@ -16,6 +16,7 @@ import { DEFAULT_COVER, type DrainRules } from '../model/drainRoute';
 import { routeDrainMain } from '../model/drainMain';
 import { routeSupplies as routeSuppliesUnder } from '../model/supplyRoute';
 import { autoConnect } from '../model/autoConnect';
+import { connectHeadline } from '../model/connectHeadline';
 import type { Question } from '../model/question';
 import type { HeaderMode } from '../model/supplyRoute';
 
@@ -988,12 +989,16 @@ export const useStore = create<State>((set, get) => {
       const noMat = added.filter((id) => !r.doc.network.segments[id].material);
       const net = assignAutoMaterials(r.doc.network, r.doc.building, noMat);
       const c = r.supplies ? calcSupply({ ...r.doc, network: net }, rules, readSuiriSettings(r.doc.site?.application)) : null;
-      const verdict = !c ? '' : 'error' in c ? `水理計算: できませんでした（${c.error}）` : `水理計算: ${c.ok ? '適当' : '不適当（申請画面の「水理計算書」で口径の提案を使ってください）'}`;
+      // 判定は短く先頭へ。できなかった理由・不適当のときの直し方は後ろの詳しい内容へ
+      const verdict = !c ? '' : 'error' in c ? '水理計算: できませんでした' : `水理計算: ${c.ok ? '適当' : '不適当'}`;
+      const verdictMore = !c ? '' : 'error' in c ? `水理計算ができなかった理由: ${c.error}` : c.ok ? '' : '水理計算が不適当です。申請画面の「水理計算書」で口径の提案を使ってください';
       commit({ ...r.doc, network: tagNodeFloors(net, r.doc.building.floors, get().activeFloorId) }, { selection: null });
       // 分岐でつなげない所があれば質問（いまの図に対して。図が変わったら答えても実行しない）
       set({ question: r.questions[0] ?? null, questionDoc: r.questions.length ? get().doc : null });
       const issues = get().drainIssues.length;
-      set({ notice: [...r.summary, verdict, issues ? `排水の注意が ${issues} 件あります（申請の「📂 提出書類一式」で、場所へ移動・直し方を選べます）` : '', '元に戻す 1 回で全部戻せます。3D で確かめて、合わない所は直してください'].filter(Boolean).join('。') });
+      // 先頭は件数の一文（スマホは 2 行だけ見せる）。水理計算の判定・排水の注意の件数はそこに入れ、後ろは詳しい内容
+      const head = connectHeadline(doc.network, get().doc.network, { verdict, issues });
+      set({ notice: [head, ...r.summary, verdictMore, issues ? '排水の注意は申請の「📂 提出書類一式」で、場所へ移動・直し方を選べます' : '', '元に戻す 1 回で全部戻せます。3D で確かめて、合わない所は直してください'].filter(Boolean).join('。') });
       return added.length;
     },
     placeFixtureAt: (p) => {
