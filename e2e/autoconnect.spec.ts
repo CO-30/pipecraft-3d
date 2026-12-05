@@ -94,7 +94,7 @@ test('つないだ後の長いお知らせ: スマホは 2 行だけで「詳し
   // 全文は文書の中にある（読み上げ・検索用）
   await expect(notice).toContainText('元に戻す 1 回で全部戻せます', { timeout: 15000 });
   // 2 行で見える先頭は件数の一文（まず結果が分かる）
-  await expect(notice.locator('.notice-text')).toHaveText(/^まとめてつなぎました（案）。水理計算: (適当|不適当)(・排水の注意 \d+ 件)?。排水 \d+\.\dm・給水 \d+\.\dm・お湯 \d+\.\dm/);
+  await expect(notice.locator('.notice-text')).toHaveText(/^まとめてつなぎました（案）。水理計算: (適当|不適当)(・排水の注意 \d+ 件)?。増えた管 排水 \d+\.\dm・給水 \d+\.\dm・お湯 \d+\.\dm/);
   const more = page.getByTestId('notice-more');
   if (!isMobile()) { await expect(more).toBeHidden(); return; }
   const text = notice.locator('.notice-text');

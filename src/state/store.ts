@@ -997,7 +997,7 @@ export const useStore = create<State>((set, get) => {
       set({ question: r.questions[0] ?? null, questionDoc: r.questions.length ? get().doc : null });
       const issues = get().drainIssues.length;
       // 先頭は件数の一文（スマホは 2 行だけ見せる）。水理計算の判定・排水の注意の件数はそこに入れ、後ろは詳しい内容
-      const head = connectHeadline(doc.network, get().doc.network, { manholes: r.newManholes, verdict, issues });
+      const head = connectHeadline(doc.network, get().doc.network, { verdict, issues });
       set({ notice: [head, ...r.summary, verdictMore, issues ? '排水の注意は申請の「📂 提出書類一式」で、場所へ移動・直し方を選べます' : '', '元に戻す 1 回で全部戻せます。3D で確かめて、合わない所は直してください'].filter(Boolean).join('。') });
       return added.length;
     },

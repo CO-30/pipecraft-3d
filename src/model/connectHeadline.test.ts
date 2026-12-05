@@ -13,14 +13,14 @@ describe('connectHeadline: 自動でつないだ結果の短い一文', () => {
   it('新しく増えた配管だけの長さを系統ごとに m で（排水は汚水・雑排水をまとめる。細かく切れた管も合わせる。0 の系統は書かない）', () => {
     const prev = net([['sewage', 9000]]);
     const next = net([['sewage', 9000], ['sewage', 2000], ['drain', 1500], ['water', 3000], ['water', 1240], ['hotWater', 2000], ['vent', 300]]);
-    expect(connectHeadline(prev, next, {})).toBe('まとめてつなぎました（案）。排水 3.5m・給水 4.2m・お湯 2.0m・通気 0.3m');
+    expect(connectHeadline(prev, next, {})).toBe('まとめてつなぎました（案）。増えた管 排水 3.5m・給水 4.2m・お湯 2.0m・通気 0.3m');
   });
-  it('給湯が無ければお湯を書かない。新しいマスの数', () => {
-    expect(connectHeadline(net([]), net([['sewage', 1000], ['water', 1000]]), { manholes: 2 })).toBe('まとめてつなぎました（案）。排水 1.0m・給水 1.0m（マスを新しく 2 個）');
+  it('給湯が無ければお湯を書かない', () => {
+    expect(connectHeadline(net([]), net([['sewage', 1000], ['water', 1000]]), {})).toBe('まとめてつなぎました（案）。増えた管 排水 1.0m・給水 1.0m');
   });
   it('水理計算の判定と排水の注意の件数を長さより先に（スマホの 2 行で見える）', () => {
     expect(connectHeadline(net([]), net([['sewage', 1000]]), { verdict: '水理計算: 適当', issues: 3 }))
-      .toBe('まとめてつなぎました（案）。水理計算: 適当・排水の注意 3 件。排水 1.0m');
+      .toBe('まとめてつなぎました（案）。水理計算: 適当・排水の注意 3 件。増えた管 排水 1.0m');
   });
   it('数えるものが無いとき・注意が 0 件のときは書かない', () => {
     expect(connectHeadline(net([['sewage', 1000]]), net([['sewage', 1000]]), { issues: 0 })).toBe('まとめてつなぎました（案）');
@@ -29,9 +29,12 @@ describe('connectHeadline: 自動でつないだ結果の短い一文', () => {
     const prev = net([['sewage', 4000]]);
     // 4m の管が 1.5m と 2.5m に分かれ、1m の枝が増えた
     const split: Network = net([['sewage', 1500], ['sewage', 2500], ['sewage', 1000]]);
-    expect(connectHeadline(prev, split, {})).toBe('まとめてつなぎました（案）。排水 1.0m');
+    expect(connectHeadline(prev, split, {})).toBe('まとめてつなぎました（案）。増えた管 排水 1.0m');
+  });
+  it('前に落とした短い管を長く引き直したときは、増えた分だけ', () => {
+    expect(connectHeadline(net([['sewage', 300]]), net([['sewage', 2300]]), {})).toBe('まとめてつなぎました（案）。増えた管 排水 2.0m');
   });
   it('ごく短い（0.05m 未満）だけの系統は 0.0m と書かない', () => {
-    expect(connectHeadline(net([]), net([['sewage', 1000], ['vent', 20]]), {})).toBe('まとめてつなぎました（案）。排水 1.0m');
+    expect(connectHeadline(net([]), net([['sewage', 1000], ['vent', 20]]), {})).toBe('まとめてつなぎました（案）。増えた管 排水 1.0m');
   });
 });
