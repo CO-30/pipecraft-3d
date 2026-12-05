@@ -126,6 +126,10 @@ describe('共通ストア: まとめて自動でつなぐ', () => {
     expect(s().autoConnectAll()).toBeGreaterThan(0);
     expect(Object.keys(s().doc.network.segments).length).toBeGreaterThan(n0);
     expect(s().notice).toContain('通気弁');
+    // スマホの 2 行で結果が分かるよう、件数の一文から。水理計算の判定は 1 回だけ。詳しい文は後ろに残す
+    expect(s().notice).toMatch(/^まとめてつなぎました（案）。水理計算: (適当|不適当)(・排水の注意 \d+ 件)?。排水 \d+\.\dm・給水 \d+\.\dm・お湯 \d+\.\dm/);
+    expect(s().notice!.match(/水理計算: /g)?.length).toBe(1);
+    expect(s().notice).toContain('元に戻す 1 回で全部戻せます');
     s().undo();
     expect(Object.keys(s().doc.network.segments).length).toBe(n0);
   });
