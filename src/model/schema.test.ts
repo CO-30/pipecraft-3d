@@ -73,4 +73,15 @@ describe('敷地の北の向き（2026-12-06 追加）', () => {
     expect(siteSchema.parse({ north: 360, designGL: 0 })).toEqual({ designGL: 0 });
     expect(siteSchema.parse({ north: -1 }).north).toBeUndefined();
   });
+
+  test('保存した waterIntake（取出し）は読み込み直しても残る。壊れていればその項目だけ捨てる。無い古いデータもそのまま読める', async () => {
+    const { siteSchema } = await import('./schema');
+    const w = { main: { material: 'DIP', diameter: 75 }, service: { material: 'SUS' }, tapOffset: -1200 };
+    expect(siteSchema.parse({ waterIntake: w }).waterIntake).toEqual(w);
+    expect(siteSchema.parse({ waterIntake: { main: { material: 'HIVP', diameter: 50 } } }).waterIntake).toEqual({ main: { material: 'HIVP', diameter: 50 } });
+    expect(siteSchema.parse({ designGL: 0 })).toEqual({ designGL: 0 });
+    // 壊れた waterIntake は捨てて、工事の読み込みは止めない
+    expect(siteSchema.parse({ waterIntake: { main: { material: 'HIVP', diameter: 'x' } }, designGL: 0 })).toEqual({ designGL: 0 });
+    expect(siteSchema.parse({ waterIntake: { service: { material: 'PB' } } }).waterIntake).toBeUndefined();
+  });
 });

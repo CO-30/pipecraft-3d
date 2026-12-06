@@ -177,6 +177,13 @@ export const siteSchema = z.object({
   siteAreaRead: z.number().finite().positive().optional(),
   /** 真北の向き（平面図の上から時計回りの度。2026-12-06 追加。省略可） */
   north: z.number().finite().min(0).lt(360).optional().catch(undefined),
+  /** 給水の取出し（配水管・サドル分水栓・引込。2026-12-07 追加。省略可。壊れていればこの項目だけ捨てる） */
+  waterIntake: z.object({
+    main: z.object({ material: z.string().min(1), diameter: z.number().finite().positive() }).optional(),
+    service: z.object({ material: z.enum(['HI', 'SUS', 'PE']) }).optional(),
+    /** 分水栓の位置の手直し（自動の位置から道路の辺に沿って mm） */
+    tapOffset: z.number().finite().optional(),
+  }).optional().catch(undefined),
 });
 
 /** 図面・3D のメモ（v5 の途中で追加したため省略可） */
