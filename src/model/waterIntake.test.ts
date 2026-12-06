@@ -1,0 +1,67 @@
+import { describe, expect, test } from 'vitest';
+import { headerHouse } from '../export/testWaterHouse';
+import type { Doc } from './doc';
+import { resolveIntake } from './waterIntake';
+
+/** headerHouse（量水器 (-1500,-1000)）に敷地境界と南側の道路を足す */
+function withSite(roadWidth?: number, extraRoad = false): Doc {
+  const doc = headerHouse();
+  return {
+    ...doc,
+    site: {
+      ...doc.site,
+      boundary: [{ x: -3000, y: -3000 }, { x: 12000, y: -3000 }, { x: 12000, y: 8000 }, { x: -3000, y: 8000 }],
+      roads: [
+        { edge: 0, ...(roadWidth ? { width: roadWidth } : {}) },
+        ...(extraRoad ? [{ edge: 1, width: 4000 }] : []),
+      ],
+    },
+  };
+}
+
+describe('resolveIntake: 量水器と道路から取出し（分水栓・引込）を自動で決める', () => {
+  test('量水器から道路中心線へ最短の点が分水栓。引込の長さはその距離', () => {
+    const r = resolveIntake(withSite(5000));
+    if ('reason' in r) throw new Error(r.reason);
+    expect(r.tap).toEqual({ x: -1500, y: -5500 }); // 中心線 y=-5500 の真上
+    expect(r.meter.x).toBeCloseTo(-1500, 0);
+    expect(r.serviceLenMm).toBeCloseTo(4500, 0);
+    expect(r.roadEdge).toBe(0);
+    // 既定: 配水管 HIVP φ50・引込 HI・口径は量水器につながる給水管の最大（headerHouse は 20）
+    expect(r.main).toEqual({ material: 'HIVP', diameter: 50 });
+    expect(r.service).toEqual({ material: 'HI', diameter: 20 });
+  });
+  test('道路が 2 本（角地）なら近い中心線を選ぶ', () => {
+    const r = resolveIntake(withSite(5000, true));
+    if ('reason' in r) throw new Error(r.reason);
+    expect(r.roadEdge).toBe(0);
+  });
+  test('tapOffset で辺に沿ってずらせる。中心線の端で止まる', () => {
+    const doc = withSite(5000);
+    const r1 = resolveIntake({ ...doc, site: { ...doc.site, waterIntake: { tapOffset: 2000 } } });
+    if ('reason' in r1) throw new Error(r1.reason);
+    expect(r1.tap).toEqual({ x: 500, y: -5500 });
+    const r2 = resolveIntake({ ...doc, site: { ...doc.site, waterIntake: { tapOffset: -999999 } } });
+    if ('reason' in r2) throw new Error(r2.reason);
+    expect(r2.tap).toEqual({ x: -3000, y: -5500 }); // 端で止まる
+    expect(Number.isFinite(r2.serviceLenMm)).toBe(true);
+  });
+  test('手直し: 配水管の管種・径、引込の管種', () => {
+    const doc = withSite(5000);
+    const r = resolveIntake({ ...doc, site: { ...doc.site, waterIntake: { main: { material: 'DIP', diameter: 75 }, service: { material: 'SUS' } } } });
+    if ('reason' in r) throw new Error(r.reason);
+    expect(r.main).toEqual({ material: 'DIP', diameter: 75 });
+    expect(r.service).toEqual({ material: 'SUS', diameter: 20 });
+  });
+  test('幅員が無い（中心線が引けない）→ 理由', () => {
+    const r = resolveIntake(withSite(undefined));
+    expect('reason' in r && r.reason).toContain('幅員');
+  });
+  test('量水器が無い → 理由。境界・道路が無い → 理由', () => {
+    const doc = withSite(5000);
+    const noMeter: Doc = { ...doc, fixtures: Object.fromEntries(Object.entries(doc.fixtures).filter(([, f]) => f.type !== 'waterMeter')) };
+    expect('reason' in resolveIntake(noMeter) && (resolveIntake(noMeter) as { reason: string }).reason).toContain('量水器');
+    const noSite = headerHouse();
+    expect('reason' in resolveIntake(noSite)).toBe(true);
+  });
+});
