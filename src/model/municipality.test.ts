@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { BUILTIN_PROFILES, cityOf, profileForAddress, DEFAULT_COLORS, duplicateProfile, formatSlope, isBuiltinProfile, minSlopeFor, municipalityProfileSchema, parseProfileJson, resolveProfile, STANDARD_PROFILE } from './municipality';
+import { meterNoteLines, waterOf } from './municipality';
 
 describe('自治体プロファイル', () => {
   test('STANDARD_PROFILE は schema を通り、同梱として扱われる', () => {
@@ -7,7 +8,7 @@ describe('自治体プロファイル', () => {
     expect(STANDARD_PROFILE.id).toBe('standard');
     expect(isBuiltinProfile('standard')).toBe(true);
     expect(isBuiltinProfile('mp_x')).toBe(false);
-    expect(BUILTIN_PROFILES).toHaveLength(9);
+    expect(BUILTIN_PROFILES).toHaveLength(10);
     expect(BUILTIN_PROFILES[0]).toBe(STANDARD_PROFILE);
   });
   test('parseProfileJson は rows が空ならエラー、壊れた JSON もエラー', () => {
@@ -51,14 +52,14 @@ describe('自治体プロファイル', () => {
 });
 
 describe('同梱の自治体プロファイル', () => {
-  test('沖縄本島南部 6 自治体が入っていて、schema を通り、確認できていない項目は unverified に入っている', () => {
+  test('沖縄本島南部 7 自治体が入っていて、schema を通り、確認できていない項目は unverified に入っている', () => {
     const ids = BUILTIN_PROFILES.map((p) => p.id);
-    expect(ids).toEqual(['standard', 'okinawa-city', 'itoman', 'haebaru', 'naha', 'tomigusuku', 'ginowan', 'yonabaru', 'yaese']);
+    expect(ids).toEqual(['standard', 'okinawa-city', 'itoman', 'uruma', 'haebaru', 'naha', 'tomigusuku', 'ginowan', 'yonabaru', 'yaese']);
     for (const p of BUILTIN_PROFILES.slice(1)) {
       expect(municipalityProfileSchema.safeParse(p).success, p.id).toBe(true);
       expect(p.unverified.length, p.id).toBeGreaterThan(0);
-      expect(p.source.url, p.id).toMatch(/^https?:\/\//);
-      expect(['2026-11-10', '2026-11-12', '2026-11-16', '2026-11-18'], p.id).toContain(p.source.checkedAt);
+      if (p.id !== 'uruma') expect(p.source.url, p.id).toMatch(/^https?:\/\//); // うるま市は実物の図面がソース（URL なし）
+      expect(['2026-11-10', '2026-11-12', '2026-11-16', '2026-11-18', '2026-12-07'], p.id).toContain(p.source.checkedAt);
       expect(isBuiltinProfile(p.id)).toBe(true);
     }
   });
@@ -148,7 +149,7 @@ describe('住所から自治体プロファイルを選ぶ（profileForAddress�
   });
   test('「沖縄県」を沖縄市と取り違えない。プロファイルの無い市町村は市町村名だけ返す', () => {
     expect(profileForAddress('沖縄県宜野湾市大山', BUILTIN_PROFILES)).toMatchObject({ city: '宜野湾市', profile: { id: 'ginowan' } });
-    expect(profileForAddress('沖縄県うるま市石川', BUILTIN_PROFILES)).toEqual({ city: 'うるま市' });
+    expect(profileForAddress('沖縄県うるま市石川', BUILTIN_PROFILES)).toMatchObject({ city: 'うるま市', profile: { id: 'uruma' } });
     expect(profileForAddress('千葉県市原市五井', BUILTIN_PROFILES)).toEqual({ city: '市原市' });
     expect(profileForAddress('', BUILTIN_PROFILES)).toEqual({});
   });
@@ -199,4 +200,34 @@ test('南風原町の下水道の図面は受理された実物（2026-11-18）�
   expect(BUILTIN_PROFILES.find((x) => x.id === 'yaese')!.unverified.join(' ')).toContain('下水道');
   // 沖縄市は今までどおり
   expect(BUILTIN_PROFILES.find((x) => x.id === 'okinawa-city')!.profileTable).toMatchObject({ manholeText: 'phiH', manholeLeader: 'vertical', glMarks: 'perManhole' });
+});
+
+describe('給水の取出しの文言（water）: 実物3邸（2026-12-07 入手）どおり', () => {
+  const by = (id: string) => BUILTIN_PROFILES.find((p) => p.id === id)!;
+  test('schema: water は省略可。waterOf の既定は 市配水管・meterNote 空', () => {
+    expect(municipalityProfileSchema.safeParse(STANDARD_PROFILE).success).toBe(true);
+    expect(waterOf(STANDARD_PROFILE)).toEqual({ publicPipeLabel: '市配水管', meterNote: [] });
+    const r = municipalityProfileSchema.safeParse({ ...STANDARD_PROFILE, water: { publicPipeLabel: '町配水管', meterNote: ['量水器{d}mm'] } });
+    expect(r.success && r.data.water?.publicPipeLabel).toBe('町配水管');
+  });
+  test('うるま市プロファイル（タニ邸の実物）', () => {
+    const uruma = by('uruma');
+    expect(uruma.name).toBe('うるま市');
+    expect(waterOf(uruma).publicPipeLabel).toBe('市配水管');
+    expect(meterNoteLines(uruma, 20)).toEqual(['G型伸縮止水栓20mm', '量水器20mm(壁埋込型)', '逆止弁付ｼﾓｸ20mm', 'ｸﾞﾛｰﾌﾞﾊﾞﾙﾌﾞ20mm']);
+    expect(meterNoteLines(uruma, 25)).toEqual(['G型伸縮止水栓25mm', '量水器25mm(壁埋込型)', '逆止弁付ｼﾓｸ25mm', 'ｸﾞﾛｰﾌﾞﾊﾞﾙﾌﾞ25mm']);
+  });
+  test('糸満市（上地邸の実物）', () => {
+    expect(meterNoteLines(by('itoman'), 20)).toEqual(['逆止弁付ｼﾓｸ20mm', '量水器20mm', '止水栓20mm', '(壁埋込型)']);
+    expect(waterOf(by('itoman')).publicPipeLabel).toBe('市配水管');
+  });
+  test('八重瀬町・南風原町（南部水道企業団。大底邸の実物）は 町配水管', () => {
+    for (const id of ['yaese', 'haebaru']) {
+      expect(waterOf(by(id)).publicPipeLabel).toBe('町配水管');
+      expect(meterNoteLines(by(id), 25)).toEqual(['逆止弁付シモク25', '量水器25㎜', '伸縮止水栓25㎜', '壁埋込']);
+    }
+  });
+  test('住所から うるま市 が選ばれる', () => {
+    expect(profileForAddress('うるま市与那城屋慶名1292-1', BUILTIN_PROFILES).profile?.id).toBe('uruma');
+  });
 });
