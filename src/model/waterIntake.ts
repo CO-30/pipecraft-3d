@@ -14,8 +14,8 @@ export type Intake = {
   tap: Vec2;
   meter: Vec2;
   roadEdge: number;
-  /** 配水管を描く線（道路中心線） */
-  center: [Vec2, Vec2];
+  /** 配水管を描く線（境界から幅員の 1/4。道路中心線の一点鎖線と重ならない位置） */
+  mainLine: [Vec2, Vec2];
   main: { material: string; diameter: number };
   service: { material: string; diameter: number };
   serviceLenMm: number;
@@ -49,16 +49,21 @@ export function resolveIntake(doc: Doc): Intake | { reason: string } {
   const pts = doc.site?.boundary;
   const roads = doc.site?.roads ?? [];
   if (!pts?.length || !roads.length) return { reason: '敷地境界と道路を入れると配水管と分水栓を描けます' };
-  // 幅員の入った道路（中心線が引ける）のうち、量水器にいちばん近いもの
-  let best: { edge: number; center: [Vec2, Vec2]; near: { q: Vec2; t: number; d: number } } | undefined;
+  // 幅員の入った道路のうち、量水器にいちばん近いもの。配水管は境界から幅員の 1/4 の位置（中心線と重ねない）
+  let best: { edge: number; mainLine: [Vec2, Vec2]; near: { q: Vec2; t: number; d: number } } | undefined;
   for (const r of roads) {
     const lines = roadLines(pts, r);
-    if (!lines?.center) continue;
-    const near = nearestOnSegment(lines.center[0], lines.center[1], meter);
-    if (!best || near.d < best.near.d) best = { edge: r.edge, center: lines.center, near };
+    if (!lines || !r.width) continue;
+    const q = r.width / 4;
+    const mainLine: [Vec2, Vec2] = [
+      { x: lines.edge[0].x + lines.out.x * q, y: lines.edge[0].y + lines.out.y * q },
+      { x: lines.edge[1].x + lines.out.x * q, y: lines.edge[1].y + lines.out.y * q },
+    ];
+    const near = nearestOnSegment(mainLine[0], mainLine[1], meter);
+    if (!best || near.d < best.near.d) best = { edge: r.edge, mainLine, near };
   }
   if (!best) return { reason: '道路の幅員を入れると配水管と分水栓を描けます' };
-  const [a, b] = best.center;
+  const [a, b] = best.mainLine;
   const L = Math.hypot(b.x - a.x, b.y - a.y);
   // 分水栓: 最短の点から、手直し（辺に沿って mm）。中心線の端で止まる
   const off = doc.site?.waterIntake?.tapOffset ?? 0;
@@ -67,7 +72,7 @@ export function resolveIntake(doc: Doc): Intake | { reason: string } {
   const d = meterDiameter(doc);
   const w = doc.site?.waterIntake;
   return {
-    tap, meter, roadEdge: best.edge, center: best.center,
+    tap, meter, roadEdge: best.edge, mainLine: best.mainLine,
     main: w?.main ?? { material: 'HIVP', diameter: 50 },
     service: { material: w?.service?.material ?? 'HI', diameter: d },
     serviceLenMm: Math.hypot(tap.x - meter.x, tap.y - meter.y),

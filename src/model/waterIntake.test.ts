@@ -20,12 +20,12 @@ function withSite(roadWidth?: number, extraRoad = false): Doc {
 }
 
 describe('resolveIntake: 量水器と道路から取出し（分水栓・引込）を自動で決める', () => {
-  test('量水器から道路中心線へ最短の点が分水栓。引込の長さはその距離', () => {
+  test('量水器から配水管の線へ最短の点が分水栓。引込の長さはその距離', () => {
     const r = resolveIntake(withSite(5000));
     if ('reason' in r) throw new Error(r.reason);
-    expect(r.tap).toEqual({ x: -1500, y: -5500 }); // 中心線 y=-5500 の真上
+    expect(r.tap).toEqual({ x: -1500, y: -4250 }); // 配水管線 y=-3000-5000/4 の真上
     expect(r.meter.x).toBeCloseTo(-1500, 0);
-    expect(r.serviceLenMm).toBeCloseTo(4500, 0);
+    expect(r.serviceLenMm).toBeCloseTo(3250, 0);
     expect(r.roadEdge).toBe(0);
     // 既定: 配水管 HIVP φ50・引込 HI・口径は量水器につながる給水管の最大（headerHouse は 20）
     expect(r.main).toEqual({ material: 'HIVP', diameter: 50 });
@@ -40,10 +40,10 @@ describe('resolveIntake: 量水器と道路から取出し（分水栓・引込�
     const doc = withSite(5000);
     const r1 = resolveIntake({ ...doc, site: { ...doc.site, waterIntake: { tapOffset: 2000 } } });
     if ('reason' in r1) throw new Error(r1.reason);
-    expect(r1.tap).toEqual({ x: 500, y: -5500 });
+    expect(r1.tap).toEqual({ x: 500, y: -4250 });
     const r2 = resolveIntake({ ...doc, site: { ...doc.site, waterIntake: { tapOffset: -999999 } } });
     if ('reason' in r2) throw new Error(r2.reason);
-    expect(r2.tap).toEqual({ x: -3000, y: -5500 }); // 端で止まる
+    expect(r2.tap).toEqual({ x: -3000, y: -4250 }); // 端で止まる
     expect(Number.isFinite(r2.serviceLenMm)).toBe(true);
   });
   test('手直し: 配水管の管種・径、引込の管種', () => {
