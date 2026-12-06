@@ -63,3 +63,14 @@ describe('排水の自動計算のピン（手で固定した値）', () => {
     expect(isSlopePinned({ ...s, slopeLocked: true })).toBe(true);
   });
 });
+
+describe('敷地の北の向き（2026-12-06 追加）', () => {
+  test('保存した north（0〜359°）は読み込み直しても残る。範囲外は受け付けない。無い古いデータもそのまま読める', async () => {
+    const { siteSchema } = await import('./schema');
+    expect(siteSchema.parse({ north: 15 }).north).toBe(15);
+    expect(siteSchema.parse({ designGL: 0 })).toEqual({ designGL: 0 });
+    // 範囲外は北の向きだけ捨てる（工事の読み込みは止めない）
+    expect(siteSchema.parse({ north: 360, designGL: 0 })).toEqual({ designGL: 0 });
+    expect(siteSchema.parse({ north: -1 }).north).toBeUndefined();
+  });
+});

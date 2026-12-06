@@ -83,3 +83,19 @@ test('敷地境界を四角で作り、道路の辺・幅員・道路名を入�
   await expect(page.locator('[data-site-vertex]')).toHaveCount(4);
   await page.screenshot({ path: evidence('site-02-redraw') });
 });
+
+test('敷地の「北の向き」を選ぶと工事データに入り、角度でも直せる（申請の平面図の方位記号）', async ({ page }) => {
+  await page.goto('/');
+  await createProject(page, '北の向き');
+  await show(page, '2D');
+  await useTool(page, 'site');
+  await expect(page.getByTestId('site-north-none')).toBeVisible();
+  await page.getByTestId('site-north').selectOption('90');
+  await expect.poll(async () => (await page.evaluate(() => (window as any).__pc.getState().doc.site?.north))).toBe(90);
+  await expect(page.getByTestId('site-north-none')).toHaveCount(0);
+  await page.getByTestId('site-north-deg').fill('15');
+  await page.getByTestId('site-north-deg').press('Enter');
+  await expect.poll(async () => (await page.evaluate(() => (window as any).__pc.getState().doc.site?.north))).toBe(15);
+  await page.getByTestId('site-north-field').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: evidence('site-north-01') });
+});

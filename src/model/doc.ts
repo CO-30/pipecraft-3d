@@ -15,7 +15,8 @@ export type SiteSettings = { designGL?: number; municipalityProfileId?: string; 
   /** 敷地境界（いちばん下の階の図面座標 mm の多角形。辺 i は boundary[i] → boundary[i+1]） */ boundary?: { x: number; y: number }[];
   /** 道路に面する辺（境界の辺の番号）と幅員(mm)・道路名。幅員が分からなければ空 */ roads?: SiteRoad[];
   /** 境界をどうやって入れたか（drawing: 図面から読んだまま、hand: 手で描いた・直した） */ boundaryFrom?: 'drawing' | 'hand';
-  /** 図面に書かれた敷地面積（㎡。読めたときだけ。手で直した境界と比べる） */ siteAreaRead?: number };
+  /** 図面に書かれた敷地面積（㎡。読めたときだけ。手で直した境界と比べる） */ siteAreaRead?: number;
+  /** 真北の向き（平面図の上から時計回りの度、0〜359）。入れたときだけ申請の平面図に方位記号を描く */ north?: number };
 
 /** 道路に面する境界の辺。edge: 境界の辺の番号、width: 幅員(mm)、name: 道路名（町道292号 など）、
  * widthGuess: 図面の線の間隔から測った幅員の目安(mm。確かめるまで図面には書かない） */

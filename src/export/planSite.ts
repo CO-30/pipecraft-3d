@@ -76,3 +76,25 @@ export function drawGroundMarks({ sheet, placer, later, X, Y }: PlanCtx, doc: Do
     });
   }
 }
+
+/** 方位記号の大きさ（mm）: 丸の半径と、丸の中心から「N」までの距離。記号が占める範囲は中心から NORTH_REACH まで */
+const NORTH_R = 4.5, NORTH_N = 6.8;
+export const NORTH_REACH = 9;
+
+/**
+ * 方位記号（○ に黒い矢じり、矢の先に「N」）。north: 真北の向き（紙の上から時計回りの度）。
+ * 入っていなければ何も描かない（仮の向きを申請図面に書かない）。白黒でも見えるよう黒い塗り。
+ * 置いた範囲は placer に伝え、図の文字が重ならないようにする
+ */
+export function drawNorthArrow(sheet: Sheet, placer: LabelPlacer, north: number | undefined, cx: number, cy: number): void {
+  if (north === undefined || !Number.isFinite(north)) return;
+  const a = (north * Math.PI) / 180, ux = Math.sin(a), uy = -Math.cos(a), vx = -uy, vy = ux;
+  const P = (t: number, s = 0): [number, number] => [cx + ux * t + vx * s, cy + uy * t + vy * s];
+  sheet.ops.push({ t: 'circle', cx, cy, r: NORTH_R, stroke: '#111827', fill: '#ffffff', lw: 0.25 });
+  // 矢: 尾から先まで細い線、先の半分は黒く塗った矢じり
+  sheet.ops.push({ t: 'line', x1: P(-NORTH_R)[0], y1: P(-NORTH_R)[1], x2: P(NORTH_R)[0], y2: P(NORTH_R)[1], w: 0.25, color: '#111827' });
+  sheet.ops.push({ t: 'poly', pts: [P(NORTH_R + 0.8), P(-1.2, 1.6), P(0), P(-1.2, -1.6)], close: true, color: '#111827', fill: '#111827' });
+  const size = 3, [nx, ny] = P(NORTH_N);
+  sheet.ops.push({ t: 'text', x: nx, y: ny + size * 0.35, s: 'N', size, anchor: 'middle', bold: true });
+  placer.block({ x1: cx - NORTH_REACH, y1: cy - NORTH_REACH, x2: cx + NORTH_REACH, y2: cy + NORTH_REACH });
+}
