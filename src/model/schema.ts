@@ -175,6 +175,8 @@ export const siteSchema = z.object({
   roads: z.array(z.object({ edge: z.number().int().min(0), width: z.number().finite().positive().optional(), name: z.string().optional(), widthGuess: z.number().finite().positive().optional() })).optional(),
   boundaryFrom: z.enum(['drawing', 'hand']).optional(),
   siteAreaRead: z.number().finite().positive().optional(),
+  /** 真北の向き（平面図の上から時計回りの度。2026-12-06 追加。省略可） */
+  north: z.number().finite().min(0).lt(360).optional().catch(undefined),
 });
 
 /** 図面・3D のメモ（v5 の途中で追加したため省略可） */

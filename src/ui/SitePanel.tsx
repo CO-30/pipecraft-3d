@@ -33,6 +33,48 @@ function EdgeField({ edge, value, label, testId, placeholder, numeric, unit }: {
   return <label className="field inline">{label}{unit ? <span className="unit-input">{input}<span>{unit}</span></span> : input}</label>;
 }
 
+const DIRS: [number, string][] = [[0, '上'], [45, '右上'], [90, '右'], [135, '右下'], [180, '下'], [225, '左下'], [270, '左'], [315, '左上']];
+
+/** 真北の向き（申請の平面図の方位記号）。8 方向から選ぶか、角度(°)を入れる。空なら方位記号を描かない */
+function NorthField() {
+  const north = useStore((s) => s.doc.site?.north);
+  const [deg, setDeg] = useState(north === undefined ? '' : String(north));
+  useEffect(() => setDeg(north === undefined ? '' : String(north)), [north]);
+  const set = (v: number | undefined) => { if (v !== north) useStore.getState().updateSite({ north: v }); };
+  const commitDeg = (input: HTMLInputElement) => {
+    const back = () => setDeg(north === undefined ? '' : String(north));
+    // 打ちかけ（「-」だけ等）は空として届くので、消したことにしない
+    if (input.validity?.badInput) return back();
+    const t = deg.trim();
+    if (t === '') return set(undefined);
+    const n = Number(t);
+    if (!Number.isFinite(n)) return back();
+    const v = ((Math.round(n) % 360) + 360) % 360;
+    setDeg(String(v)); // 15.4 → 15、375 → 15 のように、入る値を欄にも出す
+    set(v);
+  };
+  const sel = north === undefined ? '' : DIRS.some(([d]) => d === north) ? String(north) : 'other';
+  return (
+    <div data-testid="site-north-field">
+      <div className="ptitle">方位（真北の向き）</div>
+      <label className="field inline">図面で北は
+        <select data-testid="site-north" value={sel} onChange={(e) => { if (e.target.value !== 'other') set(e.target.value === '' ? undefined : Number(e.target.value)); }}>
+          <option value="">未設定</option>
+          {DIRS.map(([d, l]) => <option key={d} value={d}>{l}（{d}°）</option>)}
+          {sel === 'other' && <option value="other">{north}°</option>}
+        </select>
+      </label>
+      <label className="field inline">角度（上から時計回り）
+        <span className="unit-input"><input data-testid="site-north-deg" type="number" inputMode="numeric" value={deg} placeholder="例: 15"
+          onChange={(e) => setDeg(e.target.value)} onBlur={(e) => commitDeg(e.currentTarget)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /><span>°</span></span>
+      </label>
+      {north === undefined
+        ? <p className="muted small" data-testid="site-north-none">未設定のときは、排水平面図・給水平面図に方位記号を描きません。配置図の方位（真北の矢印）を見て入れてください。</p>
+        : <p className="muted small">排水平面図・給水平面図の右上に方位記号（N）を描きます。</p>}
+    </div>
+  );
+}
+
 export function SitePanel() {
   const site = useStore((s) => s.doc.site);
   const sel = useStore((s) => s.selection);
@@ -44,6 +86,7 @@ export function SitePanel() {
         <div className="ptitle">敷地境界・道路</div>
         <p className="muted small">敷地境界はまだありません。指で敷地のまわりを 1 周なぞって描くか、建物のまわりの四角から始めて点を動かします（いちばん下の階に描きます）。</p>
         <button className="primary" data-testid="site-rect" onClick={() => st.siteRectAroundBuilding()}>🏠 建物のまわりに四角で作る</button>
+        <NorthField />
       </div>
     );
   }
@@ -85,6 +128,7 @@ export function SitePanel() {
       )}
       {vi < 0 && ei < 0 && <p className="muted small">点をドラッグで動かします。辺をタップすると、道路に面するか・幅員・道路名を入れられます。</p>}
       <button className="danger" data-testid="site-clear" onClick={() => st.setSiteBoundary(null)}>敷地境界を消す（描き直す）</button>
+      <NorthField />
     </div>
   );
 }

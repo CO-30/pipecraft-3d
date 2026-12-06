@@ -16,7 +16,7 @@ import { groupRuns } from '../model/drainRuns';
 import { dateJa } from './report';
 import { SCALES } from './drawingPdf';
 import { around, LabelPlacer, textWidth, type LabelLine } from './labelLayout';
-import { drawGroundMarks, drawSiteLines, sitePoints } from './planSite';
+import { drawGroundMarks, drawNorthArrow, drawSiteLines, NORTH_REACH, sitePoints } from './planSite';
 import { drawFrame, drawTitleBlock, GRAY, PAPER_MM, titleWidth, WARN, type Sheet } from './sheet';
 import { drawLegendBox, type SheetMeta } from './profileSheet';
 
@@ -82,13 +82,15 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   sheet.ops.push({ t: 'text', x: 25 + textWidth('平面図', 6) + 4, y: 22, s: `S=1/${scale}`, size: 3, color: GRAY });
 
   const placer = new LabelPlacer(sheet, { x1: 11, y1: 26, x2: W - 11, y2: H - 11 });
+  // 方位記号（敷地で北の向きを入れたときだけ）: 右上の余白
+  drawNorthArrow(sheet, placer, doc.site?.north, W - 16 - NORTH_REACH, 21);
   const later: (() => void)[] = [];
   for (const p of plans) {
     const ox = cursor, oy = area.y + (area.h - (p.box.maxY - p.box.minY) / scale) / 2;
     cursor += (p.box.maxX - p.box.minX) / scale + GAP;
-    const X = (x: number) => ox + (x - p.box.minX) / scale, Y = (y: number) => oy + (y - p.box.minY) / scale;
+    const X = (x: number) => ox + (x - p.box.minX) / scale, Y = (y: number) => oy + (p.box.maxY - y) / scale; // 北（y が大きい方）が紙の上（画面の平面図と同じ向き）
     // 階の名前（図の下）
-    later.push(() => placer.place(around((X(p.box.minX) + X(p.box.maxX)) / 2, Y(p.box.maxY) - 2, [{ s: p.f.name, size: 3.2 }], { gap: 0, prefer: [90, -90] })));
+    later.push(() => placer.place(around((X(p.box.minX) + X(p.box.maxX)) / 2, Y(p.box.minY) - 2, [{ s: p.f.name, size: 3.2 }], { gap: 0, prefer: [90, -90] })));
     // 敷地境界（一点鎖線）と道路（1 階の図だけ。planSite.ts）
     const ctx = { sheet, placer, later, X, Y };
     if (p.f.id === floors[0].id) drawSiteLines(ctx, doc);

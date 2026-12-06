@@ -17,7 +17,7 @@ import { groupRuns } from '../model/drainRuns';
 import { dateJa } from './report';
 import { SCALES } from './drawingPdf';
 import { around, LabelPlacer, textWidth, type LabelLine } from './labelLayout';
-import { drawGroundMarks, drawSiteLines, sitePoints } from './planSite';
+import { drawGroundMarks, drawNorthArrow, drawSiteLines, NORTH_REACH, sitePoints } from './planSite';
 import { chainLine, drawFrame, drawSymbol, drawTitleBlock, GRAY, PAPER_MM, titleWidth, WARN, type Sheet } from './sheet';
 import type { SheetMeta } from './profileSheet';
 
@@ -117,6 +117,8 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   sheet.ops.push({ t: 'text', x: 25 + textWidth(title, 6) + 4, y: 22, s: `S=1/${scale}`, size: 3, color: GRAY });
 
   const placer = new LabelPlacer(sheet, { x1: 11, y1: top - 4, x2: W - 11, y2: H - 11 });
+  // 方位記号（敷地で北の向きを入れたときだけ）: 右上の余白（ヘッダー・量水器の枠があればその左）
+  drawNorthArrow(sheet, placer, doc.site?.north, Math.max(25 + textWidth(title, 6) + 4 + textWidth(`S=1/${scale}`, 3) + 6 + NORTH_REACH, (notes.length ? W - 12 - noteW - 6 : W - 16) - NORTH_REACH), 21);
   const later: (() => void)[] = [];
   const len3d = meta.lengthOf ?? ((id: string) => { const s = net.segments[id], A = net.nodes[s.a].pos, B = net.nodes[s.b].pos; return Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z); });
   const lineColor = (s: Segment) => (s.existing ? colors.existing : colors.newWork);
@@ -124,10 +126,10 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   for (const p of plans) {
     const ox = cursor, oy = area.y + (area.h - (p.box.maxY - p.box.minY) / scale) / 2;
     cursor += (p.box.maxX - p.box.minX) / scale + GAP;
-    const X = (x: number) => ox + (x - p.box.minX) / scale, Y = (y: number) => oy + (y - p.box.minY) / scale;
+    const X = (x: number) => ox + (x - p.box.minX) / scale, Y = (y: number) => oy + (p.box.maxY - y) / scale; // 北（y が大きい方）が紙の上（画面の平面図と同じ向き）
     const ctx = { sheet, placer, later, X, Y };
     const first = p.f.id === floors[0].id;
-    later.push(() => placer.place(around((X(p.box.minX) + X(p.box.maxX)) / 2, Y(p.box.maxY) - 2, [{ s: p.f.name, size: 3.2 }], { gap: 0, prefer: [90, -90] })));
+    later.push(() => placer.place(around((X(p.box.minX) + X(p.box.maxX)) / 2, Y(p.box.minY) - 2, [{ s: p.f.name, size: 3.2 }], { gap: 0, prefer: [90, -90] })));
     if (first) drawSiteLines(ctx, doc);
     // 壁
     for (const w of Object.values(b.walls)) {
