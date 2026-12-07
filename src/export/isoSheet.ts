@@ -5,7 +5,7 @@
  * 排水は 新設＝赤、既設＝青、公共＝黒。
  */
 import type { IsoModel } from '../model/isometric';
-import type { MunicipalityProfile } from '../model/municipality';
+import { meterNoteLines, waterOf, type MunicipalityProfile } from '../model/municipality';
 import { dateJa } from './report';
 import { chainLine, drawFrame, drawHeaderBlock, drawSymbol, drawTitleBlock, GRAY, INK, paperSize, sheetToSvg, titleWidth, type Sheet } from './sheet';
 import type { SheetMeta } from './profileSheet';
@@ -30,7 +30,7 @@ export function drawIsometric(sheet: Sheet, iso: IsoModel, profile: Municipality
   const ox = box.x + pad + ((box.w - pad * 2) - w * k) / 2, oy = box.y + pad + ((box.h - pad * 2) - h * ky) / 2;
   const X = (x: number) => ox + (x - bounds.minX) * k, Y = (y: number) => oy + (y - bounds.minY) * ky;
   const colors = profile.colors;
-  const lineColor = (l: IsoModel['lines'][number]) => (l.existing ? colors.existing : colors.newWork);
+  const lineColor = (l: IsoModel['lines'][number]) => (l.publicMain ? INK : l.existing ? colors.existing : colors.newWork);
   const isHot = (l: IsoModel['lines'][number]) => iso.kind === 'water' && l.system === 'hotWater';
   // 文字は「線・記号を全部描いてから」空いている場所に置く（重なり回避。labelLayout.ts）
   // 給水の図は文字が多いので、引出線が配管・ほかの引出線をまたがない置き方を優先する
@@ -40,11 +40,21 @@ export function drawIsometric(sheet: Sheet, iso: IsoModel, profile: Municipality
   for (const q of lines) {
     if (isHot(q.l)) chainLine(sheet, q.x1, q.y1, q.x2, q.y2, { w: 0.5, color: q.c, dash: 2.4 });
     else sheet.ops.push({ t: 'line', x1: q.x1, y1: q.y1, x2: q.x2, y2: q.y2, w: 0.5, color: q.c });
+    if (q.l.publicMain) {
+      // 配水管の端の切断記号（進行方向に 45° の短い線。実物どおり）
+      const L = Math.hypot(q.x2 - q.x1, q.y2 - q.y1) || 1, ux = (q.x2 - q.x1) / L, uy = (q.y2 - q.y1) / L;
+      for (const [ex, ey] of [[q.x1, q.y1], [q.x2, q.y2]] as const)
+        sheet.ops.push({ t: 'line', x1: ex - (ux - uy) * 0.9, y1: ey - (uy + ux) * 0.9, x2: ex + (ux - uy) * 0.9, y2: ey + (uy + ux) * 0.9, w: 0.35 });
+    }
     placer.blockSeg(q.x1, q.y1, q.x2, q.y2, q.l.segId);
   }
   const points = iso.points.map((p) => ({ p, x: X(p.x), y: Y(p.y), c: p.existing ? colors.existing : colors.newWork }));
   for (const { p, x, y, c } of points) {
-    if (p.isManhole) sheet.ops.push({ t: 'circle', cx: x, cy: y, r: 1.4, stroke: c, fill: '#ffffff', lw: 0.3 });
+    if (p.tapping) {
+      // サドル分水栓: 丸＋斜線（給水平面図と同じ）
+      sheet.ops.push({ t: 'circle', cx: x, cy: y, r: 0.9, stroke: colors.newWork, fill: '#ffffff', lw: 0.3 });
+      sheet.ops.push({ t: 'line', x1: x - 0.9, y1: y + 0.9, x2: x + 0.9, y2: y - 0.9, w: 0.3, color: colors.newWork });
+    } else if (p.isManhole) sheet.ops.push({ t: 'circle', cx: x, cy: y, r: 1.4, stroke: c, fill: '#ffffff', lw: 0.3 });
     else {
       // 記号は器具の種類で選ぶ（ヘッダーは太い横棒）
       const sym = p.type === 'waterHeader' || p.type === 'hotWaterHeader' ? 'header' : (p.type && profile.symbols[p.type]) || 'triangle';
@@ -57,7 +67,7 @@ export function drawIsometric(sheet: Sheet, iso: IsoModel, profile: Municipality
   // 器具・マスの名前（高さは名前の下の行）。記号のすぐ横が空いていなければ離して引出線
   for (const { p, x, y, c } of points) {
     if (water && p.valve) continue; // バルブは記号と凡例で示す（1 個ごとに文字を書かない）
-    const label: LabelLine[] = p.isManhole ? [{ s: p.label, size: 2.2, color: c }] : [{ s: p.label, size: 2.2, color: INK }, ...(p.height !== undefined ? [{ s: p.height, size: 2, color: GRAY }] : [])];
+    const label: LabelLine[] = p.isManhole ? [{ s: p.label, size: 2.2, color: c }] : [{ s: p.label, size: 2.2, color: INK }, ...(p.sub ? [{ s: p.sub, size: 2.2, color: INK }] : []), ...(p.height !== undefined ? [{ s: p.height, size: 2, color: GRAY }] : [])];
     placer.place(around(x, y, label, { gap: 2, prefer: p.isManhole ? [45, 0, -45] : [0, -45, 45], leaderColor: GRAY }));
   }
   // 管種口径×長さ: 長い線から順に、線に沿って書く。文字より短い線は横に出して引出線
@@ -81,6 +91,13 @@ export function drawIsometric(sheet: Sheet, iso: IsoModel, profile: Municipality
   }
   for (const q of [...lines].sort((a, b) => Math.hypot(b.x2 - b.x1, b.y2 - b.y1) - Math.hypot(a.x2 - a.x1, a.y2 - a.y1))) {
     if (skip.has(q.l.segId)) continue;
+    if (q.l.publicMain) {
+      // 配水管の名前は大きめの 2 行（実物: 「市配水管」「HIVPφ50」）
+      const two: LabelLine[] = [{ s: waterOf(profile).publicPipeLabel, size: 3 }, { s: q.l.spec ?? '', size: 3 }];
+      const mx = (q.x1 + q.x2) / 2, my = (q.y1 + q.y2) / 2;
+      placer.place(around(mx, my, two, { gap: 2.5, prefer: [-90, 90, -45, 45, 0, 180] }), { ignoreSeg: q.l.segId });
+      continue;
+    }
     if (stacked && !q.l.main && q.l.spec && q.l.len) {
       const len = runLen.has(q.l.segId) ? (runLen.get(q.l.segId)! / 1000).toFixed(1) : q.l.len;
       const two: LabelLine[] = [{ s: len, size: 2.2, color: INK }, { s: q.l.spec, size: 2.2, color: INK }];
@@ -136,7 +153,21 @@ export function renderIsoSheet(iso: IsoModel, profile: MunicipalityProfile, meta
   const headerBottom = drawHeaderBlock(sheet, profile.paper.headerFields, { '縮尺': 'NO SCALE' }, 22);
   if (!profile.paper.headerFields.length) sheet.ops.push({ t: 'text', x: sheet.width - 25, y: 27, s: 'NO SCALE', size: 3, anchor: 'end', color: GRAY });
   const titleH = 7 * profile.paper.titleBlockFields.length + 6;
-  const top = Math.max(32, headerBottom + 4);
+  // メーター部材の注記枠（自治体の文言。実物どおり 1 行ずつ罫線の箱。右上）
+  const meterLines = iso.intake ? meterNoteLines(profile, iso.intake.serviceDiameter) : [];
+  let noteBottom = headerBottom;
+  if (meterLines.length) {
+    const ROW = 5.2, NOTE = 3.2;
+    const noteTop = Math.max(headerBottom + 4, 30); // 受付番号の帯が無い様式では右上の「NO SCALE」の下から
+    const boxW = Math.max(...meterLines.map((s) => s.length)) * NOTE + 6; // 等幅近似で十分（右寄せの箱）
+    meterLines.forEach((s, i) => {
+      const x = sheet.width - 25 - boxW, y = noteTop + ROW * i;
+      sheet.ops.push({ t: 'rect', x, y, w: boxW, h: ROW, lw: 0.25 });
+      sheet.ops.push({ t: 'text', x: x + boxW / 2, y: y + ROW * 0.72, s, size: NOTE, anchor: 'middle' });
+    });
+    noteBottom = noteTop + 5.2 * meterLines.length;
+  }
+  const top = Math.max(32, noteBottom + 4);
   const box = { x: 25, y: top, w: sheet.width - 50, h: sheet.height - top - titleH - 30 };
   drawIsometric(sheet, iso, profile, box);
   sheet.content = box;

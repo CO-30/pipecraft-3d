@@ -172,7 +172,7 @@ export function buildIsometric(doc: Doc, kind: IsoKind, profile: MunicipalityPro
       const tapP = { x: meterPt.x + dir.x * L, y: meterPt.y + dir.y * L };
       const half = L * 0.45;
       lines.push({ segId: '_intakeService', x1: tapP.x, y1: tapP.y, x2: meterPt.x, y2: meterPt.y, label: `${r.service.material}${r.service.diameter}×${serviceLenText(r.serviceLenMm)}`, spec: `${r.service.material}${r.service.diameter}`, system: 'water' });
-      lines.push({ segId: '_intakeMain', x1: tapP.x - roadDir.x * half, y1: tapP.y - roadDir.y * half, x2: tapP.x + roadDir.x * half, y2: tapP.y + roadDir.y * half, label: '', system: 'water', publicMain: true });
+      lines.push({ segId: '_intakeMain', x1: tapP.x - roadDir.x * half, y1: tapP.y - roadDir.y * half, x2: tapP.x + roadDir.x * half, y2: tapP.y + roadDir.y * half, label: '', spec: `${r.main.material}φ${r.main.diameter}`, system: 'water', publicMain: true });
       points.push({ nodeId: '_tap', x: tapP.x, y: tapP.y, label: 'サドル分水栓', sub: `${r.main.material}${r.main.diameter}×${r.service.diameter}`, tapping: true });
       intake = { serviceDiameter: r.service.diameter };
     }
