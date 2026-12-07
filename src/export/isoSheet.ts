@@ -135,6 +135,7 @@ function legend(sheet: Sheet, iso: IsoModel, profile: MunicipalityProfile, x: nu
     const yy = y + 6 + 4 * i;
     if (label === '給湯') chainLine(sheet, x + 2, yy, x + 12, yy, { w: 0.5, color, dash: 2.4 });
     else sheet.ops.push({ t: 'line', x1: x + 2, y1: yy, x2: x + 12, y2: yy, color, w: 0.5 });
+    if (color === INK && iso.kind === 'water') for (const ex of [x + 2, x + 12]) sheet.ops.push({ t: 'line', x1: ex - 0.7, y1: yy + 0.7, x2: ex + 0.7, y2: yy - 0.7, w: 0.35 }); // 配水管: 端の切断記号（白黒でも給水と見分く）
     sheet.ops.push({ t: 'text', x: x + 14, y: yy + 0.9, s: label, size: 2.2 });
   });
   if (valve) {
@@ -165,7 +166,7 @@ export function renderIsoSheet(iso: IsoModel, profile: MunicipalityProfile, meta
       sheet.ops.push({ t: 'rect', x, y, w: boxW, h: ROW, lw: 0.25 });
       sheet.ops.push({ t: 'text', x: x + boxW / 2, y: y + ROW * 0.72, s, size: NOTE, anchor: 'middle' });
     });
-    noteBottom = noteTop + 5.2 * meterLines.length;
+    noteBottom = noteTop + ROW * meterLines.length;
   }
   const top = Math.max(32, noteBottom + 4);
   const box = { x: 25, y: top, w: sheet.width - 50, h: sheet.height - top - titleH - 30 };

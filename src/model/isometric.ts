@@ -167,7 +167,7 @@ export function buildIsometric(doc: Doc, kind: IsoKind, profile: MunicipalityPro
       const unit2 = (v: { x: number; y: number }) => { const p2 = isoProject({ ...v, z: 0 }); const n = Math.hypot(p2.x, p2.y); return n > 1e-6 ? { x: p2.x / n, y: p2.y / n } : undefined; };
       const [A, B] = r.mainLine;
       const roadDir = unit2({ x: B.x - A.x, y: B.y - A.y }) ?? { x: 1, y: 0 };
-      // 引込の向き: 量水器→分水栓の実方向。零（真上）なら道路と直角（平面で見て外向き）
+      // 引込の向き: 量水器→分水栓の実方向。零（真上）なら道路と直角の向き
       const dir = unit2({ x: r.tap.x - r.meter.x, y: r.tap.y - r.meter.y }) ?? unit2({ x: -(B.y - A.y), y: B.x - A.x }) ?? { x: -1, y: 0 };
       const tapP = { x: meterPt.x + dir.x * L, y: meterPt.y + dir.y * L };
       const half = L * 0.45;
