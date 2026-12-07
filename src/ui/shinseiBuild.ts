@@ -219,12 +219,14 @@ export function buildShinsei(kind: Kind, c: ShinseiCtx): ShinseiBuild {
     const sheet = renderIsoSheet(iso, profile, { siteName, date, title: asBuilt.on ? asBuiltTitle('立面図（展開図）') : '立面図（展開図）', titleValues });
     const warnings: string[] = [];
     if (asBuilt.on) {
-      const ids = iso.lines.map((l) => l.segId);
+      // 取出し（配水管・引込）の合成 ID（_intake…）は実測の対象でないため、実在する区間だけを一覧にする
+      const real = iso.lines.filter((l) => doc.network.segments[l.segId]);
+      const ids = real.map((l) => l.segId);
       const un = unmeasuredSegments(doc, ids);
       if (profileMissing) warnings.unshift(`現場の自治体プロファイル（${profileId}）がこの端末に見つからないため、標準で描いています`);
       const geo = geometricLength(doc);
       const modelLen = Object.fromEntries(ids.map((id) => [id, geo(id)]));
-      const labels = Object.fromEntries(iso.lines.map((l, i) => [l.segId, `区間${i + 1} ${l.label.replace(/×[\d.]+$/, '')}`]));
+      const labels = Object.fromEntries(real.map((l, i) => [l.segId, `区間${i + 1} ${l.label.replace(/×[\d.]+$/, '')}`]));
       warnings.push(...asBuiltNotes(doc, ids, modelLen, labels, un.length));
       return { sheets: [sheet], svg: '', warnings, error: null, kind, asBuilt: { segIds: ids, unmeasured: un.length, modelLen, labels } };
     }

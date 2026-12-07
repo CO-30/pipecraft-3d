@@ -11,12 +11,13 @@ import type { ProfileModel } from './profileDrawing';
 import type { SystemType, Vec3 } from './network';
 import { isDrain } from './slope';
 import { drawingMaterial } from './materials';
+import { resolveIntake, serviceLenText } from './waterIntake';
 
 export type IsoKind = 'water' | 'drain';
 /** spec: 管種口径（VU50）、len: 長さ（m 1 桁）。main: 両端が桝（桝どうしの本管） */
-export type IsoLine = { segId: string; x1: number; y1: number; x2: number; y2: number; label: string; system: SystemType; existing?: boolean; spec?: string; len?: string; main?: boolean; /** 両端の点の ID と長さ(mm)（同じ管の続きをまとめて書くため） */ a?: string; b?: string; lenMm?: number };
-export type IsoPoint = { nodeId: string; x: number; y: number; label: string; /** 器具の種類（記号の選択用） */ type?: FixtureType; height?: string; isPublic?: boolean; isManhole?: boolean; existing?: boolean; /** 配管の途中のバルブ（止水栓）。給水の図では文字を書かず、記号と凡例で示す */ valve?: boolean };
-export type IsoModel = { kind: IsoKind; lines: IsoLine[]; points: IsoPoint[]; /** 器具の接続口・バルブの点の ID（代表の点だけの points と違い全部。管をまとめるときにここで切る） */ fixed?: string[]; bounds: { minX: number; minY: number; maxX: number; maxY: number } };
+export type IsoLine = { segId: string; x1: number; y1: number; x2: number; y2: number; label: string; system: SystemType; existing?: boolean; spec?: string; len?: string; main?: boolean; /** 道路の中の配水管（黒・端に切断記号。名前は描画側で付ける） */ publicMain?: boolean; /** 両端の点の ID と長さ(mm)（同じ管の続きをまとめて書くため） */ a?: string; b?: string; lenMm?: number };
+export type IsoPoint = { nodeId: string; x: number; y: number; label: string; /** 器具の種類（記号の選択用） */ type?: FixtureType; height?: string; isPublic?: boolean; isManhole?: boolean; existing?: boolean; /** サドル分水栓 */ tapping?: boolean; /** 名前の下に黒で書く 2 行目（分水栓の「HIVP50×20」） */ sub?: string; /** 配管の途中のバルブ（止水栓）。給水の図では文字を書かず、記号と凡例で示す */ valve?: boolean };
+export type IsoModel = { kind: IsoKind; lines: IsoLine[]; points: IsoPoint[]; /** 取出しを描いたとき、メーター注記枠に使う口径 */ intake?: { serviceDiameter: number }; /** 器具の接続口・バルブの点の ID（代表の点だけの points と違い全部。管をまとめるときにここで切る） */ fixed?: string[]; bounds: { minX: number; minY: number; maxX: number; maxY: number } };
 
 /** 間隔のならし: 隣り合う位置の間隔を 全体の 1/SPREAD_MIN 以上に広げる。長い間隔を縮めるのは 全体の 1/SPREAD_MAX まで */
 const SPREAD_MIN = 60, SPREAD_MAX = 6;
@@ -151,9 +152,34 @@ export function buildIsometric(doc: Doc, kind: IsoKind, profile: MunicipalityPro
       ...(fx.params?.existing ? { existing: true } : {}),
     });
   }
+  // 取出し（配水管・サドル分水栓・引込）: 給水の図で、取出しが決まり量水器が図に出ているときだけ足す。
+  // 線の長さは見栄え（NO SCALE。全体の 0.35 倍）、文字の長さだけ実長。向きは実際の方位の投影
+  let intake: { serviceDiameter: number } | undefined;
+  if (kind === 'water') {
+    const r = resolveIntake(doc);
+    const meterFx = Object.values(doc.fixtures).find((f) => f.type === 'waterMeter');
+    const meterPt = meterFx && points.find((q) => net.nodes[q.nodeId]?.fixtureId === meterFx.id);
+    if (!('reason' in r) && meterPt) {
+      const xs0 = [...lines.flatMap((l) => [l.x1, l.x2]), ...points.map((q) => q.x)];
+      const ys0 = [...lines.flatMap((l) => [l.y1, l.y2]), ...points.map((q) => q.y)];
+      const E = Math.max(Math.max(...xs0) - Math.min(...xs0), Math.max(...ys0) - Math.min(...ys0), 1000);
+      const L = Math.min(8000, Math.max(1200, E * 0.35));
+      const unit2 = (v: { x: number; y: number }) => { const p2 = isoProject({ ...v, z: 0 }); const n = Math.hypot(p2.x, p2.y); return n > 1e-6 ? { x: p2.x / n, y: p2.y / n } : undefined; };
+      const [A, B] = r.mainLine;
+      const roadDir = unit2({ x: B.x - A.x, y: B.y - A.y }) ?? { x: 1, y: 0 };
+      // 引込の向き: 量水器→分水栓の実方向。零（真上）なら道路と直角の向き
+      const dir = unit2({ x: r.tap.x - r.meter.x, y: r.tap.y - r.meter.y }) ?? unit2({ x: -(B.y - A.y), y: B.x - A.x }) ?? { x: -1, y: 0 };
+      const tapP = { x: meterPt.x + dir.x * L, y: meterPt.y + dir.y * L };
+      const half = L * 0.45;
+      lines.push({ segId: '_intakeService', x1: tapP.x, y1: tapP.y, x2: meterPt.x, y2: meterPt.y, label: `${r.service.material}${r.service.diameter}×${serviceLenText(r.serviceLenMm)}`, spec: `${r.service.material}${r.service.diameter}`, system: 'water' });
+      lines.push({ segId: '_intakeMain', x1: tapP.x - roadDir.x * half, y1: tapP.y - roadDir.y * half, x2: tapP.x + roadDir.x * half, y2: tapP.y + roadDir.y * half, label: '', spec: `${r.main.material}φ${r.main.diameter}`, system: 'water', publicMain: true });
+      points.push({ nodeId: '_tap', x: tapP.x, y: tapP.y, label: 'サドル分水栓', sub: `${r.main.material}${r.main.diameter}×${r.service.diameter}`, tapping: true });
+      intake = { serviceDiameter: r.service.diameter };
+    }
+  }
   const xs = [...lines.flatMap((l) => [l.x1, l.x2]), ...points.map((p) => p.x)];
   const ys = [...lines.flatMap((l) => [l.y1, l.y2]), ...points.map((p) => p.y)];
   const bounds = xs.length ? { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) } : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   const fixed = [...used].filter((id) => !!net.nodes[id].fixtureId || net.nodes[id].kind === 'valve');
-  return { kind, lines, points, fixed, bounds };
+  return { kind, lines, points, fixed, bounds, ...(intake ? { intake } : {}) };
 }
