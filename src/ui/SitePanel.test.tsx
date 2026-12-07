@@ -37,3 +37,53 @@ describe('敷地の「北の向き」（申請の平面図の方位記号）', (
     });
   }
 });
+
+describe('取出し（分水栓）の入力', () => {
+  afterEach(() => cleanup());
+
+  const lot = () => {
+    s().setSiteBoundary([{ x: -3000, y: -3000 }, { x: 12000, y: -3000 }, { x: 12000, y: 8000 }, { x: -3000, y: 8000 }]);
+    s().setSiteRoad(0, { width: 5000 });
+  };
+
+  it('道路・量水器が揃うと欄が出て、配水管（管種・径）・引込の管種の手直しが保存される。既定値に戻すと手直しが消える', async () => {
+    const { headerHouse } = await import('../export/testWaterHouse');
+    s().newDoc(headerHouse(), { id: 'p2', name: 'テスト工事', createdAt: 1 });
+    lot();
+    render(<SitePanel />);
+    const mat = screen.getByTestId('intake-main-material') as HTMLInputElement;
+    fireEvent.change(mat, { target: { value: 'DIP' } });
+    fireEvent.blur(mat);
+    expect(s().doc.site?.waterIntake?.main).toEqual({ material: 'DIP', diameter: 50 });
+    const dia = screen.getByTestId('intake-main-diameter') as HTMLInputElement;
+    fireEvent.change(dia, { target: { value: '75' } });
+    fireEvent.blur(dia);
+    expect(s().doc.site?.waterIntake?.main).toEqual({ material: 'DIP', diameter: 75 });
+    fireEvent.change(screen.getByTestId('intake-service'), { target: { value: 'SUS' } });
+    expect(s().doc.site?.waterIntake?.service).toEqual({ material: 'SUS' });
+    // 既定値（HIVP・50・HI）に戻すと waterIntake が空になる
+    fireEvent.change(mat, { target: { value: 'HIVP' } });
+    fireEvent.blur(mat);
+    fireEvent.change(dia, { target: { value: '50' } });
+    fireEvent.blur(dia);
+    fireEvent.change(screen.getByTestId('intake-service'), { target: { value: 'HI' } });
+    expect(s().doc.site?.waterIntake?.main).toBeUndefined();
+    expect(s().doc.site?.waterIntake?.service).toBeUndefined();
+    // 元に戻すが効く
+    s().undo();
+    expect(s().doc.site?.waterIntake?.service).toEqual({ material: 'SUS' });
+  });
+
+  it('描けないときは理由を出す（量水器なし／幅員なし）', async () => {
+    const { headerHouse } = await import('../export/testWaterHouse');
+    s().newDoc(emptyDoc(), { id: 'p3', name: 'テスト工事', createdAt: 1 });
+    render(<SitePanel />);
+    expect(screen.getByTestId('intake-reason').textContent).toContain('量水器');
+    cleanup();
+    s().newDoc(headerHouse(), { id: 'p4', name: 'テスト工事', createdAt: 1 });
+    s().setSiteBoundary([{ x: -3000, y: -3000 }, { x: 12000, y: -3000 }, { x: 12000, y: 8000 }, { x: -3000, y: 8000 }]);
+    s().setSiteRoad(0, {});
+    render(<SitePanel />);
+    expect(screen.getByTestId('intake-reason').textContent).toContain('幅員');
+  });
+});

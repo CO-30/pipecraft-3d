@@ -1,7 +1,9 @@
-/** 「建物 ▸ 敷地」の設定: 敷地境界を作る・点を消す・辺を道路にする・幅員と道路名を入れる */
+/** 「建物 ▸ 敷地」の設定: 敷地境界を作る・点を消す・辺を道路にする・幅員と道路名を入れる・取出し（分水栓） */
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../state/store';
 import { edgeLength, siteArea } from '../model/site';
+import { resolveIntake, serviceLenText } from '../model/waterIntake';
+import type { WaterIntakeSettings } from '../model/doc';
 
 const m3 = (mm: number) => (mm / 1000).toFixed(3);
 
@@ -75,6 +77,63 @@ function NorthField() {
   );
 }
 
+/** 欄の値を blur で確定する小さな入力（取出し用） */
+function CommitInput({ testId, value, placeholder, numeric, unit, onCommit }: { testId: string; value: string; placeholder: string; numeric?: boolean; unit?: string; onCommit: (t: string) => void }) {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  const input = (
+    <input data-testid={testId} value={v} placeholder={placeholder} {...(numeric ? { type: 'number', inputMode: 'decimal' as const } : {})}
+      onChange={(e) => setV(e.target.value)} onBlur={() => onCommit(v)}
+      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+  );
+  return unit ? <span className="unit-input">{input}<span>{unit}</span></span> : input;
+}
+
+/**
+ * 取出し（分水栓）: 位置は量水器と道路から自動。ここでは配水管の管種・径と引込の管種だけ手直しする。
+ * 既定値（HIVP・50・HI）のままなら waterIntake に何も保存しない（古い保存と同じ形のまま）
+ */
+function IntakeSection() {
+  const doc = useStore((s) => s.doc);
+  const r = resolveIntake(doc);
+  const w = doc.site?.waterIntake;
+  const set = (patch: Partial<WaterIntakeSettings>) => {
+    const merged: WaterIntakeSettings = { ...w, ...patch };
+    for (const k of Object.keys(merged) as (keyof WaterIntakeSettings)[]) if (merged[k] === undefined) delete merged[k];
+    useStore.getState().updateSite({ waterIntake: Object.keys(merged).length ? merged : undefined });
+  };
+  if ('reason' in r) {
+    return (
+      <div data-testid="intake-section">
+        <div className="ptitle">取出し（分水栓）</div>
+        <p className="muted small" data-testid="intake-reason">{r.reason}</p>
+      </div>
+    );
+  }
+  const setMain = (material: string, diameter: number) => set({ main: material === 'HIVP' && diameter === 50 ? undefined : { material, diameter } });
+  return (
+    <div data-testid="intake-section">
+      <div className="ptitle">取出し（分水栓）</div>
+      <p className="muted small">分水栓は量水器から配水管へいちばん近い点に描きます（引込 {serviceLenText(r.serviceLenMm)}m・{r.service.material}{r.service.diameter}）。</p>
+      <label className="field inline">配水管の管種
+        <CommitInput testId="intake-main-material" value={r.main.material} placeholder="HIVP" onCommit={(t) => setMain(t.trim() || 'HIVP', r.main.diameter)} />
+      </label>
+      <label className="field inline">配水管の径
+        <CommitInput testId="intake-main-diameter" value={String(r.main.diameter)} placeholder="50" numeric unit="mm"
+          onCommit={(t) => { const n = Number(t.trim()); if (t.trim() !== '' && Number.isFinite(n) && n > 0 && n <= 1000) setMain(r.main.material, Math.round(n)); }} />
+      </label>
+      <label className="field inline">引込の管種
+        <select data-testid="intake-service" value={r.service.material} onChange={(e) => set({ service: e.target.value === 'HI' ? undefined : { material: e.target.value as 'SUS' | 'PE' } })}>
+          <option value="HI">HI（既定）</option>
+          <option value="SUS">SUS（ステンレス）</option>
+          <option value="PE">PE（ポリエチレン）</option>
+        </select>
+      </label>
+      <p className="muted small">給水平面図に 配水管・サドル分水栓・引込・メーター部材の枠（自治体の文言）を描きます。</p>
+    </div>
+  );
+}
+
 export function SitePanel() {
   const site = useStore((s) => s.doc.site);
   const sel = useStore((s) => s.selection);
@@ -87,6 +146,7 @@ export function SitePanel() {
         <p className="muted small">敷地境界はまだありません。指で敷地のまわりを 1 周なぞって描くか、建物のまわりの四角から始めて点を動かします（いちばん下の階に描きます）。</p>
         <button className="primary" data-testid="site-rect" onClick={() => st.siteRectAroundBuilding()}>🏠 建物のまわりに四角で作る</button>
         <NorthField />
+        <IntakeSection />
       </div>
     );
   }
@@ -129,6 +189,7 @@ export function SitePanel() {
       {vi < 0 && ei < 0 && <p className="muted small">点をドラッグで動かします。辺をタップすると、道路に面するか・幅員・道路名を入れられます。</p>}
       <button className="danger" data-testid="site-clear" onClick={() => st.setSiteBoundary(null)}>敷地境界を消す（描き直す）</button>
       <NorthField />
+      <IntakeSection />
     </div>
   );
 }
