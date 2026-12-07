@@ -87,3 +87,19 @@ describe('取出し（分水栓）の入力', () => {
     expect(screen.getByTestId('intake-reason').textContent).toContain('幅員');
   });
 });
+
+describe('取出しの欄の入力の弾き方（独立レビュー M-5）', () => {
+  afterEach(() => cleanup());
+  it('径に不正な値（abc・0）を入れて blur すると、欄が元の値に戻る', async () => {
+    const { headerHouse } = await import('../export/testWaterHouse');
+    s().newDoc(headerHouse(), { id: 'p5', name: 'テスト工事', createdAt: 1 });
+    s().setSiteBoundary([{ x: -3000, y: -3000 }, { x: 12000, y: -3000 }, { x: 12000, y: 8000 }, { x: -3000, y: 8000 }]);
+    s().setSiteRoad(0, { width: 5000 });
+    render(<SitePanel />);
+    const dia = screen.getByTestId('intake-main-diameter') as HTMLInputElement;
+    fireEvent.change(dia, { target: { value: '0' } });
+    fireEvent.blur(dia);
+    expect(dia.value).toBe('50');
+    expect(s().doc.site?.waterIntake?.main).toBeUndefined();
+  });
+});

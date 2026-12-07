@@ -132,7 +132,8 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
 
   const placer = new LabelPlacer(sheet, { x1: 11, y1: top - 4, x2: W - 11, y2: H - 11 });
   // 方位記号（敷地で北の向きを入れたときだけ）: 右上の余白（ヘッダー・量水器の枠があればその左）
-  drawNorthArrow(sheet, placer, doc.site?.north, Math.max(25 + textWidth(title, 6) + 4 + textWidth(`S=1/${scale}`, 3) + 6 + NORTH_REACH, (notes.length ? W - 12 - noteW - 6 : W - 16) - NORTH_REACH), 21);
+  const boxW = Math.max(notes.length ? noteW : 0, meterLines.length ? meterW : 0); // 右上の枠（ヘッダー・注記枠）の広い方を方位記号が避ける
+  drawNorthArrow(sheet, placer, doc.site?.north, Math.max(25 + textWidth(title, 6) + 4 + textWidth(`S=1/${scale}`, 3) + 6 + NORTH_REACH, (boxW ? W - 12 - boxW - 6 : W - 16) - NORTH_REACH), 21);
   const later: (() => void)[] = [];
   const len3d = meta.lengthOf ?? ((id: string) => { const s = net.segments[id], A = net.nodes[s.a].pos, B = net.nodes[s.b].pos; return Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z); });
   const lineColor = (s: Segment) => (s.existing ? colors.existing : colors.newWork);

@@ -65,7 +65,7 @@ export function resolveIntake(doc: Doc): Intake | { reason: string } {
   if (!best) return { reason: '道路の幅員を入れると配水管と分水栓を描けます' };
   const [a, b] = best.mainLine;
   const L = Math.hypot(b.x - a.x, b.y - a.y);
-  // 分水栓: 最短の点から、手直し（辺に沿って mm）。中心線の端で止まる
+  // 分水栓: 最短の点から、手直し（辺に沿って mm）。配水管の線の端で止まる
   const off = doc.site?.waterIntake?.tapOffset ?? 0;
   const t = L ? Math.max(0, Math.min(1, best.near.t + off / L)) : 0;
   const tap = { x: Math.round(a.x + (b.x - a.x) * t), y: Math.round(a.y + (b.y - a.y) * t) };

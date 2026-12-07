@@ -150,3 +150,21 @@ describe('給水の取出し（配水管・サドル分水栓・引込・メー�
     }
   });
 });
+
+describe('独立レビューの指摘の修正', () => {
+  const uruma2 = BUILTIN_PROFILES.find((p) => p.id === 'uruma')!;
+  it('方位記号がメーター注記枠に重ならない（ヘッダーの無い工事・北の向きあり）', () => {
+    const { doc } = crowdedWater(); // ヘッダー無し → 上の枠の行は「量水器」だけ → 注記枠で置き換わり notes が空になる形
+    const d: Doc = { ...doc, site: { ...doc.site, boundary: lot, roads: [{ edge: 0, width: 5000 }], north: 15 } };
+    const sheet = renderWaterPlanSheet(d, uruma2, meta)!;
+    const rects = sheet.ops.filter((o) => o.t === 'rect' && (o as { h: number }).h === 5.2) as { x: number; y: number; w: number; h: number }[];
+    expect(rects.length).toBeGreaterThanOrEqual(4); // 注記枠 4 行
+    const circles = sheet.ops.filter((o) => o.t === 'circle' && (o as { r: number }).r > 3) as { cx: number; cy: number; r: number }[];
+    expect(circles.length).toBe(1); // 方位記号の丸
+    const n = circles[0];
+    for (const r of rects) {
+      const overlap = n.cx + 9 > r.x && n.cx - 9 < r.x + r.w && n.cy + 9 > r.y && n.cy - 9 < r.y + r.h;
+      expect(overlap, `方位記号(${n.cx},${n.cy})が枠(${r.x},${r.y},${r.w})に重なる`).toBe(false);
+    }
+  });
+});

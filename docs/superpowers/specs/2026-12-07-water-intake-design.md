@@ -22,7 +22,7 @@
   - `main?: { material: string; diameter: number }` 配水管（既定 HIVP 50）
   - `service?: { material: 'HI' | 'SUS' | 'PE' }` 引込の管種（既定 HI。口径はメーター口径）
   - `tapOffset?: number` 分水栓の位置の手直し（自動位置から道路の辺に沿って mm）
-- 位置は自動: 量水器（waterMeter の器具）から道路中心線（`roadLines().center`）へ最短の点＝分水栓。中心線が無い（幅員未入力）・境界や道路が無い・量水器が無い → 取出しは描かない（作り物を書かない）。
+- 位置は自動: 量水器（waterMeter の器具）から配水管の線へ最短の点＝分水栓。配水管の線は境界から幅員の 1/4 の位置（道路中心線の一点鎖線と重ねない。タニ実物も歩道側）。幅員未入力・境界や道路が無い・量水器が無い → 取出しは描かない（作り物を書かない）。
 - 引込の長さ＝分水栓→量水器の水平距離（実測の代わり。竣工図も同じ）。
 
 ## 自治体プロファイル
@@ -36,10 +36,10 @@
 ## 給水平面図の描画（waterPlanSheet.ts）
 
 1. 取出しが自動で決まるとき（上の条件）だけ、1 階の図に:
-   - 配水管: 道路中心線を黒 0.5 で描き、両端に切断の斜線。線に沿って「{publicPipeLabel}」「{main.material}φ{main.diameter}」（size 3.2、LabelPlacer）。
+   - 配水管: 上の線を黒 0.5 で描き、両端に切断の斜線。線に沿って「{publicPipeLabel}」「{main.material}φ{main.diameter}」（size 3.2、LabelPlacer）。
    - 分水栓: 中心線上の点に記号（円 r0.8 ＋ 45° の短線）。ラベル「サドル分水栓」「{main.material}{main.diameter}×{メーター口径}」を下線付き引出しで。
    - 引込: 分水栓→量水器の赤線 0.4。ラベル「{service.material}{メーター口径}×{長さ}」。
-2. メーター注記枠: `water.meterNote` があれば右上の既存の枠（ヘッダー・量水器）の下に、枠線で囲んで 1 行ずつ（size 3.2）。このとき waterCallouts の「量水器20mm」の行は出さない（注記枠に含まれるため）。
+2. メーター注記枠: 取出しが描けて `water.meterNote` があれば（取出しが描けない工事では従来どおり「量水器20mm」の行だけ）、右上の既存の枠（ヘッダー・量水器）の下に、枠線で囲んで 1 行ずつ（size 3.2）。このとき waterCallouts の「量水器20mm」の行は出さない（注記枠に含まれるため）。
 3. 文字は全部 LabelPlacer（noOverlap 維持）。
 
 ## UI（SitePanel「🗺️ 敷地」）

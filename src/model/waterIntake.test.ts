@@ -65,3 +65,34 @@ describe('resolveIntake: 量水器と道路から取出し（分水栓・引込�
     expect('reason' in resolveIntake(noSite)).toBe(true);
   });
 });
+
+describe('独立レビューの指摘（M-3）: 選択と異常データ', () => {
+  test('角地で東の道路が近ければ edge 1 を選ぶ', () => {
+    const doc = headerHouse();
+    // 量水器 (-1500,-1000)。東の道路(edge1, x=12000, 幅4000)が近くなるよう、量水器を東へ
+    const east: Doc = {
+      ...doc,
+      fixtures: Object.fromEntries(Object.entries(doc.fixtures).map(([id, f]) => [id, f.type === 'waterMeter' ? { ...f, x: 11500, y: 4000 } : f])),
+      site: {
+        ...doc.site,
+        boundary: [{ x: -3000, y: -3000 }, { x: 12000, y: -3000 }, { x: 12000, y: 8000 }, { x: -3000, y: 8000 }],
+        roads: [{ edge: 0, width: 5000 }, { edge: 1, width: 4000 }],
+      },
+    };
+    const r = resolveIntake(east);
+    if ('reason' in r) throw new Error(r.reason);
+    expect(r.roadEdge).toBe(1);
+    expect(r.tap).toEqual({ x: 13000, y: 4000 }); // x=12000+4000/4
+  });
+  test('量水器が道路の向こう側（敷地の外）でも NaN を出さない', () => {
+    const doc = headerHouse();
+    const out: Doc = {
+      ...doc,
+      fixtures: Object.fromEntries(Object.entries(doc.fixtures).map(([id, f]) => [id, f.type === 'waterMeter' ? { ...f, x: -1500, y: -20000 } : f])),
+      site: { ...doc.site, boundary: [{ x: -3000, y: -3000 }, { x: 12000, y: -3000 }, { x: 12000, y: 8000 }, { x: -3000, y: 8000 }], roads: [{ edge: 0, width: 5000 }] },
+    };
+    const r = resolveIntake(out);
+    if ('reason' in r) throw new Error(r.reason);
+    expect(Number.isFinite(r.tap.x) && Number.isFinite(r.tap.y) && Number.isFinite(r.serviceLenMm)).toBe(true);
+  });
+});

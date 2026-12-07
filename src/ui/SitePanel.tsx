@@ -83,7 +83,7 @@ function CommitInput({ testId, value, placeholder, numeric, unit, onCommit }: { 
   useEffect(() => setV(value), [value]);
   const input = (
     <input data-testid={testId} value={v} placeholder={placeholder} {...(numeric ? { type: 'number', inputMode: 'decimal' as const } : {})}
-      onChange={(e) => setV(e.target.value)} onBlur={() => onCommit(v)}
+      onChange={(e) => setV(e.target.value)} onBlur={() => { onCommit(v); setV(value); }} // 弾かれた値を欄に残さない（保存されれば value が変わって追いつく）
       onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
   );
   return unit ? <span className="unit-input">{input}<span>{unit}</span></span> : input;
