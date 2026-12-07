@@ -99,3 +99,30 @@ test('敷地の「北の向き」を選ぶと工事データに入り、角度�
   await page.getByTestId('site-north-field').scrollIntoViewIfNeeded();
   await page.screenshot({ path: evidence('site-north-01') });
 });
+
+test('敷地と道路を入れると、給水平面図に取出し（配水管・サドル分水栓・引込）が出る', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('open-sample').click();
+  await expect(page.getByTestId('editor')).toBeVisible();
+  // 境界（配管のまわり）と幅員つきの道路を入れる（手で描く操作は上のテストで確認済み。ここは店の早道で）
+  await page.evaluate(() => {
+    const s = (window as any).__pc.getState();
+    const ps = Object.values(s.doc.network.nodes).map((n: any) => n.pos) as { x: number; y: number }[];
+    const x0 = Math.min(...ps.map((p) => p.x)) - 1500, x1 = Math.max(...ps.map((p) => p.x)) + 1500;
+    const y0 = Math.min(...ps.map((p) => p.y)) - 1500, y1 = Math.max(...ps.map((p) => p.y)) + 1500;
+    s.setSiteBoundary([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]);
+    s.setSiteRoad(0, { width: 5000 });
+  });
+  await show(page, '2D');
+  await useTool(page, 'site');
+  await expect(page.getByTestId('intake-section')).toContainText('取出し（分水栓）');
+  await expect(page.getByTestId('intake-main-material')).toBeVisible();
+  // 申請図面 → 給水平面図に 配水管・サドル分水栓・引込・凡例の配水管
+  await page.getByTestId('open-shinsei').click();
+  await page.getByTestId('shinsei-kind-wplan').click();
+  const preview = page.getByTestId('shinsei-preview');
+  await expect(preview).toContainText('サドル分水栓');
+  await expect(preview).toContainText('市配水管');
+  await expect(preview).toContainText('HIVPφ50');
+  await page.screenshot({ path: evidence('site-intake-01-wplan') });
+});
