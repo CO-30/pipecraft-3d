@@ -16,7 +16,7 @@ describe('給水立面図（アイソメ）に取出しを描く: 実物3邸の�
   const yaese = BUILTIN_PROFILES.find((p) => p.id === 'yaese')!;
   test('配水管の名前（2行・市配水管/HIVPφ50）・サドル分水栓・引込の実長・凡例の配水管行', () => {
     const ts = texts(withRoad());
-    expect(ts).toContain('市配水管');
+    expect(ts.filter((t) => t === '市配水管').length).toBeGreaterThanOrEqual(2); // 線の脇と凡例
     expect(ts).toContain('HIVPφ50');
     expect(ts).toContain('サドル分水栓');
     expect(ts).toContain('HIVP50×20');

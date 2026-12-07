@@ -124,7 +124,7 @@ function legend(sheet: Sheet, iso: IsoModel, profile: MunicipalityProfile, x: nu
   const hasExisting = iso.lines.some((l) => l.existing) || iso.points.some((p) => p.existing);
   const hasHot = iso.lines.some((l) => l.system === 'hotWater');
   const items: [string, string][] = iso.kind === 'water'
-    ? [['給水', profile.colors.newWork] as [string, string], ...(hasHot ? [['給湯', profile.colors.newWork] as [string, string]] : []), ...(hasExisting ? [['既設', profile.colors.existing] as [string, string]] : [])]
+    ? [['給水', profile.colors.newWork] as [string, string], ...(hasHot ? [['給湯', profile.colors.newWork] as [string, string]] : []), ...(hasExisting ? [['既設', profile.colors.existing] as [string, string]] : []), ...(iso.lines.some((l) => l.publicMain) ? [[waterOf(profile).publicPipeLabel, INK] as [string, string]] : [])]
     : [['新設', profile.colors.newWork], ...(hasExisting ? [['既設', profile.colors.existing] as [string, string]] : [])];
   // 給水の図はバルブを記号だけで描くので、凡例で説明する
   const valve = iso.kind === 'water' ? iso.points.find((p) => p.valve) : undefined;
