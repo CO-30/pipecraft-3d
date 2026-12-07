@@ -116,6 +116,12 @@ describe('全ての申請図面で文字が重ならない', () => {
       const iso = buildIsometric(doc, 'water', profile);
       expect(findTextOverlaps(renderIsoSheet(iso, profile, { ...meta, title: '立面図（展開図）' }))).toEqual([]);
     });
+    test(`給水平面図: 敷地・道路・取出し（配水管・分水栓・引込）つき（${profile.name}）`, async () => {
+      const { renderWaterPlanSheet } = await import('./waterPlanSheet');
+      const sheet = renderWaterPlanSheet(withLot(crowdedWater()).doc, profile, meta)!;
+      expect(sheet.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s)).toContain('サドル分水栓');
+      expect(findTextOverlaps(sheet)).toEqual([]);
+    });
     test(`排水縦断図（${profile.name}）`, () => {
       const { doc, outlet } = crowdedDrain();
       const route = extractRoute(doc.network, outlet);

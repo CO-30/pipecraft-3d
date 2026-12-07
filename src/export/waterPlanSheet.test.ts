@@ -89,3 +89,82 @@ describe('給水平面図（実物の書き方: 南部水道企業団で受理�
     expect(textsOf(doc)).toContain('HI20×5.0');
   });
 });
+
+describe('給水の取出し（配水管・サドル分水栓・引込・メーター注記枠）: 実物3邸の書き方', () => {
+  const uruma = BUILTIN_PROFILES.find((p) => p.id === 'uruma')!;
+  const yaese = BUILTIN_PROFILES.find((p) => p.id === 'yaese')!;
+  const withRoad = (doc = headerHouse()): Doc => ({ ...doc, site: { ...doc.site, boundary: lot, roads: [{ edge: 0, width: 5000 }] } });
+
+  it('配水管の線（黒）と「市配水管」「HIVPφ50」、サドル分水栓、引込「HI20×3.3」を描く', () => {
+    const sheet = renderWaterPlanSheet(withRoad(), STANDARD_PROFILE, meta)!;
+    const ts = sheet.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
+    expect(ts).toContain('市配水管');
+    expect(ts).toContain('HIVPφ50');
+    expect(ts).toContain('サドル分水栓');
+    expect(ts).toContain('HIVP50×20');
+    expect(ts).toContain('HI20×3.25'); // 引込 3250mm。長さは m 小数2桁（末尾の0は1桁）
+  });
+
+  it('引込の長さは m 小数2桁・末尾0は1桁（3.25）。管種の手直し（DIP75・SUS）が文字に出る', () => {
+    const doc = withRoad();
+    const d: Doc = { ...doc, site: { ...doc.site, waterIntake: { main: { material: 'DIP', diameter: 75 }, service: { material: 'SUS' } } } };
+    const ts = renderWaterPlanSheet(d, STANDARD_PROFILE, meta)!.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
+    expect(ts).toContain('DIPφ75');
+    expect(ts).toContain('DIP75×20');
+    expect(ts).toContain('SUS20×3.25');
+  });
+
+  it('八重瀬町は「町配水管」。凡例にも配水管の行', () => {
+    const ts = renderWaterPlanSheet(withRoad(), yaese, meta)!.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
+    expect(ts.filter((s) => s === '町配水管').length).toBeGreaterThanOrEqual(2); // 線の脇と凡例
+    expect(ts).not.toContain('市配水管');
+  });
+
+  it('うるま市はメーター部材の注記枠（4行・実物の文言）。「量水器20mm」の単独行は出さない', () => {
+    const ts = renderWaterPlanSheet(withRoad(), uruma, meta)!.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
+    for (const line of ['G型伸縮止水栓20mm', '量水器20mm(壁埋込型)', '逆止弁付ｼﾓｸ20mm', 'ｸﾞﾛｰﾌﾞﾊﾞﾙﾌﾞ20mm']) expect(ts).toContain(line);
+    expect(ts.some((s) => /^量水器\d+mm$/.test(s))).toBe(false);
+  });
+
+  it('描けない工事（幅員なし・量水器なし・境界なし）では取出しを一切描かない', () => {
+    const noWidth: Doc = (() => { const doc = headerHouse(); return { ...doc, site: { ...doc.site, boundary: lot, roads: [{ edge: 0 }] } }; })();
+    for (const doc of [headerHouse(), noWidth]) {
+      const ts = textsOf(doc);
+      expect(ts).not.toContain('サドル分水栓');
+      expect(ts.some((s) => s.includes('配水管'))).toBe(false);
+    }
+  });
+
+  it('竣工図（lengthOf・題名変更）でも取出しを描ける', () => {
+    const sheet = renderWaterPlanSheet(withRoad(), uruma, { ...meta, lengthOf: () => 1234, title: '給水平面図（竣工）' })!;
+    const ts = sheet.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
+    expect(ts).toContain('サドル分水栓');
+    expect(ts).toContain('給水平面図（竣工）');
+  });
+
+  it('取出しがあっても全自治体で文字が重ならない', () => {
+    for (const profile of BUILTIN_PROFILES) {
+      const sheet = renderWaterPlanSheet(withRoad(), profile, meta)!;
+      expect(findTextOverlaps(sheet), profile.name).toEqual([]);
+      expect(findTextOutside(sheet).filter((s) => !s.startsWith('本図は')), profile.name).toEqual([]);
+    }
+  });
+});
+
+describe('独立レビューの指摘の修正', () => {
+  const uruma2 = BUILTIN_PROFILES.find((p) => p.id === 'uruma')!;
+  it('方位記号がメーター注記枠に重ならない（ヘッダーの無い工事・北の向きあり）', () => {
+    const { doc } = crowdedWater(); // ヘッダー無し → 上の枠の行は「量水器」だけ → 注記枠で置き換わり notes が空になる形
+    const d: Doc = { ...doc, site: { ...doc.site, boundary: lot, roads: [{ edge: 0, width: 5000 }], north: 15 } };
+    const sheet = renderWaterPlanSheet(d, uruma2, meta)!;
+    const rects = sheet.ops.filter((o) => o.t === 'rect' && (o as { h: number }).h === 5.2) as { x: number; y: number; w: number; h: number }[];
+    expect(rects.length).toBeGreaterThanOrEqual(4); // 注記枠 4 行
+    const circles = sheet.ops.filter((o) => o.t === 'circle' && (o as { r: number }).r > 3) as { cx: number; cy: number; r: number }[];
+    expect(circles.length).toBe(1); // 方位記号の丸
+    const n = circles[0];
+    for (const r of rects) {
+      const overlap = n.cx + 9 > r.x && n.cx - 9 < r.x + r.w && n.cy + 9 > r.y && n.cy - 9 < r.y + r.h;
+      expect(overlap, `方位記号(${n.cx},${n.cy})が枠(${r.x},${r.y},${r.w})に重なる`).toBe(false);
+    }
+  });
+});
