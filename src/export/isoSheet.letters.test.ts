@@ -19,7 +19,7 @@ describe('給水立面図に器具英字を書く（糸満市・八重瀬町）'
     for (const l of ['A', 'B', 'W', 'X', 'Z']) expect(s).toContain(l);
     expect(ts.find((t) => t.s === 'W')?.bold).toBe(true);
     expect(s).toContain('サドル分水栓'); // 名前は今までどおり 1 つの文字列
-    expect(s).toContain('※A〜は器具 W:量水器');
+    expect(s).toContain('※A,B,C…:器具 W:量水器');
     expect(s).toContain('X:ヘッダー Z:分水栓');
   });
   test('取出しの無い図でも器具・量水器・ヘッダーには付く（Z と分水栓の説明は出さない）', () => {
@@ -30,7 +30,7 @@ describe('給水立面図に器具英字を書く（糸満市・八重瀬町）'
   });
   test('うるま市: 英字も説明も出ない（従来どおり）', () => {
     const s = texts('uruma').map((t) => t.s);
-    for (const l of ['A', 'W', 'X', 'Z', '※A〜は器具 W:量水器', 'X:ヘッダー Z:分水栓']) expect(s).not.toContain(l);
+    for (const l of ['A', 'W', 'X', 'Z', '※A,B,C…:器具 W:量水器', 'X:ヘッダー Z:分水栓']) expect(s).not.toContain(l);
   });
   test('英字つきでも文字が重ならない（糸満市・八重瀬町、取出しあり・なし）', () => {
     for (const id of ['itoman', 'yaese']) for (const doc of [withRoad(), headerHouse()]) {

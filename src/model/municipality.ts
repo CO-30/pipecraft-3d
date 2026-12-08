@@ -87,7 +87,7 @@ export const municipalityProfileSchema = z.object({
     publicPipeLabel: z.string().default('市配水管'),
     /** メーター部材の注記枠の行。`{d}` をメーター口径で置き換える。空なら枠を描かない */
     meterNote: z.array(z.string()).default([]),
-    /** 給水の立面図（アイソメ）で器具に A, B, C…、量水器 W、ヘッダー X、分水栓 Z を付ける（糸満市・八重瀬町の実物。申込書の器具欄と対応させる記号）。省略＝付けない */
+    /** 給水の立面図（アイソメ）で器具に A, B, C…、量水器 W、ヘッダー X、分水栓 Z を付ける（糸満市・八重瀬町の実物。実物では申込書の器具欄と対応させる記号。器具の順は水理計算書の器具の記号とそろえる。申込書との連動はまだ）。省略＝付けない */
     fixtureLetters: z.boolean().optional(),
   }).optional(),
   /** 図面の色分け（申請書の指示: 新設・増設＝赤、既設＝青、公共下水道＝黒）。省略時は既定 */
@@ -190,7 +190,7 @@ export const MUNICIPAL_PROFILES: MunicipalityProfile[] = [
   municipal({
     id: 'itoman', name: '糸満市',
     source: { title: '糸満市「【公共下水道】排水設備工事等の申請について」。平面図は 1/200 程度、縦断面図は管渠の大きさと勾配・ますの大きさ・地表と管渠の高さ（新設・増設は赤、既設は青、公共下水道は黒）。' + JGES_TEXT + '。A3 見開き。給水の取出しの文言は受理された実物（上地邸、2026-12-07 入手）: 市配水管 DIPφ75・サドル分水栓・道路横断は SUS、注記枠は 逆止弁付ｼﾓｸ・量水器・止水栓・(壁埋込型)', url: 'https://www.city.itoman.lg.jp/soshiki/25/22748.html', checkedAt: '2026-12-07' },
-    unverified: ['表の項目の順番と名前（書く内容は明記: 管渠の大きさと勾配・ますの大きさ・地表と管渠の高さ）', '縦断図の縮尺（平面図は 1/200 程度と明記）', ...COMMON_UNVERIFIED],
+    unverified: ['表の項目の順番と名前（書く内容は明記: 管渠の大きさと勾配・ますの大きさ・地表と管渠の高さ）', '縦断図の縮尺（平面図は 1/200 程度と明記）', '給水立面図のアイソメと器具英字の振り方（受理された実物 1 件から）', ...COMMON_UNVERIFIED],
     paper: A3_FOLDED,
     // 給水の立面図は受理された上地邸の実物どおりアイソメ（展開図）。メーターの注記枠・器具英字もアイソメに描く
     riser: { lineStyle: 'isometric', diameterLabelPos: 'above', showFloorLines: false, heightLabel: 'FL+' },
@@ -263,7 +263,7 @@ export const MUNICIPAL_PROFILES: MunicipalityProfile[] = [
   municipal({
     id: 'yaese', name: '八重瀬町',
     source: { title: '八重瀬町。下水道の図面の様式は公開されていない。' + NANBU_WATER_SOURCE, url: 'https://www.town.yaese.lg.jp/', checkedAt: '2026-11-16' },
-    unverified: ['下水道（町）の図面の体裁（用紙・表題欄・右上の欄）は未確認。給水（南部水道企業団）の実例に合わせている', '表の行（項目・順番）', '縮尺', '色分け', ...COMMON_UNVERIFIED.filter((u) => u !== '表題欄の項目')],
+    unverified: ['下水道（町）の図面の体裁（用紙・表題欄・右上の欄）は未確認。給水（南部水道企業団）の実例に合わせている', '表の行（項目・順番）', '縮尺', '色分け', '器具英字の振り方（受理された実物 1 件から）', ...COMMON_UNVERIFIED.filter((u) => u !== '表題欄の項目')],
     ...NANBU_WATER,
     // 器具英字は大底邸（八重瀬町）の受理された給水立面図にある。南風原町は実物で未確認なので付けない
     water: { publicPipeLabel: '町配水管', meterNote: NANBU_METER_NOTE, fixtureLetters: true },

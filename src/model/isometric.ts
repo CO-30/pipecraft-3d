@@ -12,6 +12,7 @@ import type { SystemType, Vec3 } from './network';
 import { isDrain } from './slope';
 import { drawingMaterial } from './materials';
 import { resolveIntake, serviceLenText } from './waterIntake';
+import { buildSupplyTree } from './hydraulics/supplyTree';
 
 export type IsoKind = 'water' | 'drain';
 /** spec: 管種口径（VU50）、len: 長さ（m 1 桁）。main: 両端が桝（桝どうしの本管） */
@@ -186,8 +187,14 @@ export function buildIsometric(doc: Doc, kind: IsoKind, profile: MunicipalityPro
       intake = { serviceDiameter: r.service.diameter };
     }
   }
-  // 器具英字（糸満市・八重瀬町の様式）: 量水器 W・ヘッダー X・分水栓 Z、ほかの器具は 階の高さ→図の左→上 の順に A, B, C…
+  // 器具英字（糸満市・八重瀬町の様式）: 量水器 W・ヘッダー X・分水栓 Z、ほかの器具は A, B, C…。
+  // 器具の順は水理計算書（calcSupply）の器具の記号と同じ順（給水の木の深さ優先）にして、同じ提出書類の中で A が別の器具を指さないようにする。
+  // 木に入らない器具（給湯だけの器具など）はその後ろに 階の高さ→図の左→上 の順
   if (kind === 'water' && profile.water?.fixtureLetters) {
+    const tree = buildSupplyTree(doc);
+    const calcOrder = new Map<string, number>();
+    if (!('error' in tree)) tree.outlets.forEach((o, i) => { if (!calcOrder.has(o.fixtureId)) calcOrder.set(o.fixtureId, i); });
+    const rank = (q: IsoPoint) => calcOrder.get(net.nodes[q.nodeId]?.fixtureId ?? '') ?? Infinity;
     const elev = (q: IsoPoint) => { const f = doc.fixtures[net.nodes[q.nodeId]?.fixtureId ?? '']; return floorById(doc.building, f?.floorId ?? '')?.elevation ?? 0; };
     const others: IsoPoint[] = [];
     for (const q of points) {
@@ -196,7 +203,7 @@ export function buildIsometric(doc: Doc, kind: IsoKind, profile: MunicipalityPro
       else if (q.type && isHeader(q.type)) q.letter = 'X';
       else if (q.type && !q.isManhole) others.push(q);
     }
-    others.sort((a, b) => elev(a) - elev(b) || a.x - b.x || a.y - b.y || (a.nodeId < b.nodeId ? -1 : 1));
+    others.sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) < rank(b) ? -1 : 1) || elev(a) - elev(b) || a.x - b.x || a.y - b.y || (a.nodeId < b.nodeId ? -1 : 1));
     others.forEach((q, i) => { q.letter = fixtureLetterSeq(i); });
   }
   const xs = [...lines.flatMap((l) => [l.x1, l.x2]), ...points.map((p) => p.x)];

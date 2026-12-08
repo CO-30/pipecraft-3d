@@ -58,3 +58,23 @@ describe('給水立面図の器具英字（A〜・W・X・Z）', () => {
     expect(key(rev)).toEqual(key(doc));
   });
 });
+
+describe('器具英字は水理計算書の器具の記号とそろえる（同じ提出書類で A が別の器具を指さない）', () => {
+  for (const which of ['header', 'kawasaki'] as const) test(`糸満市: 立面図の器具の英字 = 水理計算書の同じ器具の記号（${which}）`, async () => {
+    const { calcSupply } = await import('./hydraulics/calc');
+    const { resolveSupplyRules } = await import('./hydraulics/supplyRules');
+    const { kawasakiLike } = await import('./hydraulics/testSupply');
+    const doc = which === 'header' ? withRoad() : kawasakiLike().doc;
+    const c = calcSupply(doc, resolveSupplyRules({}), { flows: {} });
+    if ('error' in c) throw new Error(c.error);
+    const iso = buildIsometric(doc, 'water', prof('itoman'));
+    let checked = 0;
+    for (const o of c.outlets) {
+      const p = iso.points.find((q) => doc.network.nodes[q.nodeId]?.fixtureId === o.fixtureId);
+      if (!p?.letter || p.type === 'waterMeter') continue;
+      expect(p.letter, o.label).toBe(o.letter);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(1);
+  });
+});
