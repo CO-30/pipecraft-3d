@@ -16,7 +16,7 @@ import { resolveIntake, serviceLenText } from './waterIntake';
 export type IsoKind = 'water' | 'drain';
 /** spec: 管種口径（VU50）、len: 長さ（m 1 桁）。main: 両端が桝（桝どうしの本管） */
 export type IsoLine = { segId: string; x1: number; y1: number; x2: number; y2: number; label: string; system: SystemType; existing?: boolean; spec?: string; len?: string; main?: boolean; /** 道路の中の配水管（黒・端に切断記号。名前は描画側で付ける） */ publicMain?: boolean; /** 両端の点の ID と長さ(mm)（同じ管の続きをまとめて書くため） */ a?: string; b?: string; lenMm?: number };
-export type IsoPoint = { nodeId: string; x: number; y: number; label: string; /** 器具の種類（記号の選択用） */ type?: FixtureType; height?: string; isPublic?: boolean; isManhole?: boolean; existing?: boolean; /** サドル分水栓 */ tapping?: boolean; /** 名前の下に黒で書く 2 行目（分水栓の「HIVP50×20」） */ sub?: string; /** 配管の途中のバルブ（止水栓）。給水の図では文字を書かず、記号と凡例で示す */ valve?: boolean };
+export type IsoPoint = { nodeId: string; x: number; y: number; label: string; /** 器具の種類（記号の選択用） */ type?: FixtureType; height?: string; isPublic?: boolean; isManhole?: boolean; existing?: boolean; /** サドル分水栓 */ tapping?: boolean; /** 名前の下に黒で書く 2 行目（分水栓の「HIVP50×20」） */ sub?: string; /** 配管の途中のバルブ（止水栓）。給水の図では文字を書かず、記号と凡例で示す */ valve?: boolean; /** 器具英字（A〜・量水器 W・ヘッダー X・分水栓 Z。様式が fixtureLetters のときだけ） */ letter?: string };
 export type IsoModel = { kind: IsoKind; lines: IsoLine[]; points: IsoPoint[]; /** 取出しを描いたとき、メーター注記枠に使う口径 */ intake?: { serviceDiameter: number }; /** 器具の接続口・バルブの点の ID（代表の点だけの points と違い全部。管をまとめるときにここで切る） */ fixed?: string[]; bounds: { minX: number; minY: number; maxX: number; maxY: number } };
 
 /** 間隔のならし: 隣り合う位置の間隔を 全体の 1/SPREAD_MIN 以上に広げる。長い間隔を縮めるのは 全体の 1/SPREAD_MAX まで */
@@ -56,6 +56,15 @@ export function spreadAxis(values: number[], lo: number, hi: number, tol = SPREA
 const inKind = (kind: IsoKind, s: SystemType) => (kind === 'water' ? s === 'water' || s === 'hotWater' : isDrain(s));
 
 /** lengthOf: 区間の長さ（mm）。竣工図では実測長を渡す。既定は配管の 3D の長さ */
+/** 器具英字に使う文字（W・X・Y・Z は量水器・ヘッダー・分水栓のために空けておく） */
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUV';
+/** i 番目（0 始まり）の器具英字: A..V、続きは AA, AB… */
+export function fixtureLetterSeq(i: number): string {
+  const n = LETTERS.length;
+  if (i < n) return LETTERS[i];
+  return LETTERS[Math.min(n, Math.floor(i / n)) - 1] + LETTERS[i % n];
+}
+
 /** 丸数字（①〜⑳） */
 const circledNo = (n: number) => (n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : `(${n})`);
 
@@ -176,6 +185,19 @@ export function buildIsometric(doc: Doc, kind: IsoKind, profile: MunicipalityPro
       points.push({ nodeId: '_tap', x: tapP.x, y: tapP.y, label: 'サドル分水栓', sub: `${r.main.material}${r.main.diameter}×${r.service.diameter}`, tapping: true });
       intake = { serviceDiameter: r.service.diameter };
     }
+  }
+  // 器具英字（糸満市・八重瀬町の様式）: 量水器 W・ヘッダー X・分水栓 Z、ほかの器具は 階の高さ→図の左→上 の順に A, B, C…
+  if (kind === 'water' && profile.water?.fixtureLetters) {
+    const elev = (q: IsoPoint) => { const f = doc.fixtures[net.nodes[q.nodeId]?.fixtureId ?? '']; return floorById(doc.building, f?.floorId ?? '')?.elevation ?? 0; };
+    const others: IsoPoint[] = [];
+    for (const q of points) {
+      if (q.tapping) q.letter = 'Z';
+      else if (q.type === 'waterMeter') q.letter = 'W';
+      else if (q.type && isHeader(q.type)) q.letter = 'X';
+      else if (q.type && !q.isManhole) others.push(q);
+    }
+    others.sort((a, b) => elev(a) - elev(b) || a.x - b.x || a.y - b.y || (a.nodeId < b.nodeId ? -1 : 1));
+    others.forEach((q, i) => { q.letter = fixtureLetterSeq(i); });
   }
   const xs = [...lines.flatMap((l) => [l.x1, l.x2]), ...points.map((p) => p.x)];
   const ys = [...lines.flatMap((l) => [l.y1, l.y2]), ...points.map((p) => p.y)];

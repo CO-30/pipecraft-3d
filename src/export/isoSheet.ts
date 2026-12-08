@@ -67,7 +67,8 @@ export function drawIsometric(sheet: Sheet, iso: IsoModel, profile: Municipality
   // 器具・マスの名前（高さは名前の下の行）。記号のすぐ横が空いていなければ離して引出線
   for (const { p, x, y, c } of points) {
     if (water && p.valve) continue; // バルブは記号と凡例で示す（1 個ごとに文字を書かない）
-    const label: LabelLine[] = p.isManhole ? [{ s: p.label, size: 2.2, color: c }] : [{ s: p.label, size: 2.2, color: INK }, ...(p.sub ? [{ s: p.sub, size: 2.2, color: INK }] : []), ...(p.height !== undefined ? [{ s: p.height, size: 2, color: GRAY }] : [])];
+    // 器具英字（糸満市・八重瀬町）は名前の上の行に太字で（申込書の器具欄と対応させる記号）
+    const label: LabelLine[] = p.isManhole ? [{ s: p.label, size: 2.2, color: c }] : [...(p.letter ? [{ s: p.letter, size: 2.6, color: INK, bold: true }] : []), { s: p.label, size: 2.2, color: INK }, ...(p.sub ? [{ s: p.sub, size: 2.2, color: INK }] : []), ...(p.height !== undefined ? [{ s: p.height, size: 2, color: GRAY }] : [])];
     placer.place(around(x, y, label, { gap: 2, prefer: p.isManhole ? [45, 0, -45] : [0, -45, 45], leaderColor: GRAY }));
   }
   // 管種口径×長さ: 長い線から順に、線に沿って書く。文字より短い線は横に出して引出線
@@ -144,6 +145,13 @@ function legend(sheet: Sheet, iso: IsoModel, profile: MunicipalityProfile, x: nu
     sheet.ops.push({ t: 'text', x: x + 14, y: yy + 0.9, s: 'バルブ（止水栓）', size: 2.2 });
   }
   sheet.ops.push({ t: 'text', x, y: y + 4 * rows + 8.5, s: '※単位はmm 管長はm', size: 2, color: GRAY });
+  // 器具英字の説明（図に出ている記号だけ。2 行に分けて表題欄へはみ出さない）
+  const has = (f: (l: string) => boolean) => iso.points.some((p) => p.letter !== undefined && f(p.letter));
+  const parts = [has((l) => !['W', 'X', 'Z'].includes(l)) && 'A〜は器具', has((l) => l === 'W') && 'W:量水器', has((l) => l === 'X') && 'X:ヘッダー', has((l) => l === 'Z') && 'Z:分水栓'].filter((t): t is string => !!t);
+  if (parts.length) {
+    parts[0] = `※${parts[0]}`;
+    [parts.slice(0, 2), parts.slice(2)].filter((r) => r.length).forEach((r, i) => sheet.ops.push({ t: 'text', x, y: y + 4 * rows + 11.5 + 3 * i, s: r.join(' '), size: 2, color: GRAY }));
+  }
 }
 
 /** 1 枚もの（給水の立面図（展開図）など） */
