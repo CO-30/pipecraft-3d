@@ -61,8 +61,9 @@ describe('resolveTapLocate: 分水栓の位置出し（境界からの寸法・�
     const r = resolveTapLocate(doc, intakeOf(doc), 'tri');
     if (r?.kind !== 'tri') throw new Error('tri のはず');
     expect(r.refs).toHaveLength(3);
-    expect(r.refs.map((x) => Math.round(x.distMm))).toEqual([3000, 4000, 7000]);
-    expect(r.refs.map((x) => x.short)).toEqual(['汚', '汚', '公汚']);
+    // 公共汚水枡は常に既設扱いで先に来る。残りは近い順
+    expect(r.refs.map((x) => Math.round(x.distMm))).toEqual([7000, 3000, 4000]);
+    expect(r.refs.map((x) => x.short)).toEqual(['公汚', '汚', '汚']);
   });
   test('tri: 既設のますを優先する', () => {
     let doc = withSite();
@@ -73,6 +74,15 @@ describe('resolveTapLocate: 分水栓の位置出し（境界からの寸法・�
     if (r?.kind !== 'tri') throw new Error('tri のはず');
     // 既設 2 点が先、新設が後
     expect(r.refs.map((x) => Math.round(x.distMm))).toEqual([7000, 11000, 3000]);
+  });
+  test('tri: 同じ位置の枡は 1 つに数える', () => {
+    let doc = withSite();
+    doc = addManhole(doc, 'manholeSewage', 1500, -4250);
+    doc = addManhole(doc, 'manholeSewage', 1500, -4250); // 重なった枡
+    doc = addManhole(doc, 'manholeSewage', -1500, -250);
+    const r = resolveTapLocate(doc, intakeOf(doc), 'tri');
+    if (r?.kind !== 'tri') throw new Error('tri のはず');
+    expect(r.refs).toHaveLength(2);
   });
   test('tri: ますが 2 点未満なら境界からの寸法に切り替える', () => {
     let doc = withSite();

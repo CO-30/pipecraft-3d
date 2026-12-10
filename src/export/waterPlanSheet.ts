@@ -175,10 +175,12 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
       if (loc?.kind === 'offset') {
         // 境界からの寸法: 辺沿い（境界の線と重ねないよう道路側へ 2mm ずらす）と、境界 → 分水栓
         const fx2 = X(loc.foot.x), fy2 = Y(loc.foot.y);
-        const nL = Math.hypot(tx - fx2, ty - fy2) || 1, nx = (tx - fx2) / nL, ny = (ty - fy2) / nL;
+        const nL = Math.hypot(tx - fx2, ty - fy2), nx = nL ? (tx - fx2) / nL : 0, ny = nL ? (ty - fy2) / nL : 0;
         const dim = (x1: number, y1: number, x2: number, y2: number, mm: number) => {
           if (mm < 1) return; // 長さ 0 の寸法は書かない
-          const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+          const L = Math.hypot(x2 - x1, y2 - y1);
+          if (L < 3) return; // 紙の上で短すぎる寸法線は描かない（逆向き・潰れを出さない）
+          const ux = (x2 - x1) / L, uy = (y2 - y1) / L;
           sheet.ops.push({ t: 'line', x1, y1, x2, y2, w: 0.15, color: SITE });
           for (const [ex, ey] of [[x1, y1], [x2, y2]] as const) sheet.ops.push({ t: 'line', x1: ex - (ux - uy) * 0.7, y1: ey - (uy + ux) * 0.7, x2: ex + (ux - uy) * 0.7, y2: ey + (uy + ux) * 0.7, w: 0.15, color: SITE });
           placer.blockSeg(x1, y1, x2, y2);
@@ -192,7 +194,7 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
         for (const ref of loc.refs) {
           const rx = X(ref.p.x), ry = Y(ref.p.y);
           const L = Math.hypot(tx - rx, ty - ry) || 1, ux = (tx - rx) / L, uy = (ty - ry) / L;
-          const MR = 1.3;
+          const MR = Math.max(1.3, textWidth(ref.short, 1.8) / 2 + 0.5); // 「公汚」も円に収まる大きさ
           sheet.ops.push({ t: 'circle', cx: rx, cy: ry, r: MR, stroke: SITE, fill: '#ffffff', lw: 0.2 });
           sheet.ops.push({ t: 'text', x: rx, y: ry + 0.65, s: ref.short, size: 1.8, anchor: 'middle', color: SITE });
           placer.block({ x1: rx - MR - 0.2, y1: ry - MR - 0.2, x2: rx + MR + 0.2, y2: ry + MR + 0.2 });
@@ -202,6 +204,7 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
           const arc: [number, number][] = [];
           for (let i = -2; i <= 2; i++) { const a = a0 + (i * 6 * Math.PI) / 180; arc.push([rx + Math.cos(a) * R, ry + Math.sin(a) * R]); }
           sheet.ops.push({ t: 'poly', pts: arc, w: 0.2, color: SITE });
+          placer.block({ x1: Math.min(...arc.map((p) => p[0])), y1: Math.min(...arc.map((p) => p[1])), x2: Math.max(...arc.map((p) => p[0])), y2: Math.max(...arc.map((p) => p[1])) });
           const prefer = Math.abs(ty - ry) > Math.abs(tx - rx) ? [0, 180] : [-90, 90];
           later.push(() => placer.place(around((rx + tx) / 2, (ry + ty) / 2, [{ s: `${serviceLenText(ref.distMm)}m`, size: DIM, color: SITE }], { gap: 0.8, prefer })));
         }

@@ -45,12 +45,15 @@ export function resolveTapLocate(doc: Doc, intake: Intake, method: 'offset' | 't
   if (method === 'tri') {
     const refs = Object.values(doc.fixtures)
       .filter((f) => isSewageManhole(f.type))
-      .map((f) => ({ p: { x: f.x, y: f.y }, distMm: Math.hypot(f.x - intake.tap.x, f.y - intake.tap.y), existing: !!f.params?.existing, short: MANHOLE_SHORT[f.type] ?? '汚' }))
+      .map((f) => ({ p: { x: f.x, y: f.y }, distMm: Math.hypot(f.x - intake.tap.x, f.y - intake.tap.y), /* 公共汚水枡は常に既設扱い */ existing: !!f.params?.existing || f.type === 'publicSewage', short: MANHOLE_SHORT[f.type] ?? '汚' }))
       .filter((r) => r.distMm >= 1)
+      // 同じ位置の枡は 1 つに（二重に描かない）
+      .filter((r, i, a) => a.findIndex((q) => Math.round(q.p.x) === Math.round(r.p.x) && Math.round(q.p.y) === Math.round(r.p.y)) === i)
       .sort((p, q) => (p.existing === q.existing ? p.distMm - q.distMm : p.existing ? -1 : 1))
       .slice(0, 3)
       .map(({ p, distMm, short }) => ({ p, distMm, short }));
     if (refs.length >= 2) return { kind: 'tri', refs };
   }
+  // 三斜の参照点が足りなければ境界からの寸法に切り替える（位置出しの値はどちらも図形の実測。描けないよりは分かる形で渡す）
   return offsetLocate(doc, intake);
 }

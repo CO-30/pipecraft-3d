@@ -207,8 +207,19 @@ describe('分水栓の位置出し（実物3邸: うるま市=境界からの寸
     expect(ts.some((s) => /^\d+(\.\d+)?m$/.test(s))).toBe(false);
     expect(ts).not.toContain('汚');
   });
-  it('位置出しがあっても文字が重ならない（うるま・糸満）', () => {
+  it('位置出しがあっても文字が重ならない（うるま・糸満。枡が近接・分水栓を端まで動かしても）', () => {
+    const crowded = (() => {
+      let d = withManholes(withRoad2());
+      const r = placeFixture(d, d.building.floors[0].id, 'manholeSewage', { x: 1800, y: -4100 }); // 既存の枡のすぐ横
+      d = r.doc;
+      return { ...d, site: { ...d.site, waterIntake: { tapOffset: -999999 } } } as Doc;
+    })();
     for (const p of [uruma3, itoman]) {
+      for (const doc of [withManholes(withRoad2()), crowded]) {
+        const s2 = renderWaterPlanSheet(doc, p, meta)!;
+        expect(findTextOverlaps(s2), p.name).toEqual([]);
+        expect(findTextOutside(s2).filter((s) => !s.startsWith('本図は')), p.name).toEqual([]);
+      }
       const sheet = renderWaterPlanSheet(withManholes(withRoad2()), p, meta)!;
       expect(findTextOverlaps(sheet), p.name).toEqual([]);
       expect(findTextOutside(sheet).filter((s) => !s.startsWith('本図は')), p.name).toEqual([]);
