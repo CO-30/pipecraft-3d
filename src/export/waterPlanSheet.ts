@@ -11,6 +11,7 @@ import type { Floor } from '../model/building';
 import { FIXTURE_CATALOG, fixtureCorners, isHeader, isManhole, type Fixture } from '../model/fixtures';
 import { meterNoteLines, waterOf, type MunicipalityProfile } from '../model/municipality';
 import { resolveIntake, serviceLenText, type Intake } from '../model/waterIntake';
+import { resolveTapLocate } from '../model/tapLocate';
 import type { Segment } from '../model/network';
 import { planLength } from '../model/slope';
 import { drawingMaterial, isPB } from '../model/materials';
@@ -18,7 +19,7 @@ import { groupRuns } from '../model/drainRuns';
 import { dateJa } from './report';
 import { SCALES } from './drawingPdf';
 import { around, LabelPlacer, textWidth, type LabelLine } from './labelLayout';
-import { drawGroundMarks, drawNorthArrow, drawSiteLines, NORTH_REACH, sitePoints } from './planSite';
+import { drawGroundMarks, drawNorthArrow, drawSiteLines, NORTH_REACH, SITE, sitePoints } from './planSite';
 import { chainLine, drawFrame, drawSymbol, drawTitleBlock, GRAY, PAPER_MM, titleWidth, WARN, type Sheet } from './sheet';
 import type { SheetMeta } from './profileSheet';
 
@@ -167,6 +168,44 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
       sheet.ops.push({ t: 'line', x1: tx - 0.8, y1: ty + 0.8, x2: tx + 0.8, y2: ty - 0.8, w: 0.3, color: colors.newWork });
       placer.block({ x1: tx - 1.1, y1: ty - 1.1, x2: tx + 1.1, y2: ty + 1.1 });
       later.push(() => placer.place(around(tx, ty, [{ s: 'サドル分水栓', size: 2.4 }, { s: `${intake.main.material}${intake.main.diameter}×${intake.service.diameter}`, size: 2.4 }], { gap: 5, leaderAlways: true, leaderColor: GRAY })));
+      // 分水栓の位置出し（自治体の実物の書き方があるときだけ描く。値は図形から測る）
+      const locMethod = profile.water?.tapLocate;
+      const loc = locMethod ? resolveTapLocate(doc, intake, locMethod) : undefined;
+      const DIM = 2.2;
+      if (loc?.kind === 'offset') {
+        // 境界からの寸法: 辺沿い（境界の線と重ねないよう道路側へ 2mm ずらす）と、境界 → 分水栓
+        const fx2 = X(loc.foot.x), fy2 = Y(loc.foot.y);
+        const nL = Math.hypot(tx - fx2, ty - fy2) || 1, nx = (tx - fx2) / nL, ny = (ty - fy2) / nL;
+        const dim = (x1: number, y1: number, x2: number, y2: number, mm: number) => {
+          if (mm < 1) return; // 長さ 0 の寸法は書かない
+          const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+          sheet.ops.push({ t: 'line', x1, y1, x2, y2, w: 0.15, color: SITE });
+          for (const [ex, ey] of [[x1, y1], [x2, y2]] as const) sheet.ops.push({ t: 'line', x1: ex - (ux - uy) * 0.7, y1: ey - (uy + ux) * 0.7, x2: ex + (ux - uy) * 0.7, y2: ey + (uy + ux) * 0.7, w: 0.15, color: SITE });
+          placer.blockSeg(x1, y1, x2, y2);
+          const prefer = Math.abs(y2 - y1) > Math.abs(x2 - x1) ? [0, 180] : [-90, 90];
+          later.push(() => placer.place(around((x1 + x2) / 2, (y1 + y2) / 2, [{ s: Math.round(mm).toLocaleString('en-US'), size: DIM, color: SITE }], { gap: 0.8, prefer })));
+        };
+        dim(X(loc.corner.x) + nx * 2, Y(loc.corner.y) + ny * 2, fx2 + nx * 2, fy2 + ny * 2, loc.alongMm);
+        dim(fx2, fy2, tx - nx * 1.2, ty - ny * 1.2, loc.depthMm);
+      } else if (loc?.kind === 'tri') {
+        // 汚水枡からの三斜距離。枡は「汚」と書いた円、分水栓の手前に測った弧（実物の書き方）
+        for (const ref of loc.refs) {
+          const rx = X(ref.p.x), ry = Y(ref.p.y);
+          const L = Math.hypot(tx - rx, ty - ry) || 1, ux = (tx - rx) / L, uy = (ty - ry) / L;
+          const MR = 1.3;
+          sheet.ops.push({ t: 'circle', cx: rx, cy: ry, r: MR, stroke: SITE, fill: '#ffffff', lw: 0.2 });
+          sheet.ops.push({ t: 'text', x: rx, y: ry + 0.65, s: ref.short, size: 1.8, anchor: 'middle', color: SITE });
+          placer.block({ x1: rx - MR - 0.2, y1: ry - MR - 0.2, x2: rx + MR + 0.2, y2: ry + MR + 0.2 });
+          sheet.ops.push({ t: 'line', x1: rx + ux * MR, y1: ry + uy * MR, x2: tx - ux * 1.2, y2: ty - uy * 1.2, w: 0.15, color: SITE, dash: true });
+          placer.blockSeg(rx, ry, tx, ty);
+          const R = Math.max(MR, L - 1.2), a0 = Math.atan2(ty - ry, tx - rx);
+          const arc: [number, number][] = [];
+          for (let i = -2; i <= 2; i++) { const a = a0 + (i * 6 * Math.PI) / 180; arc.push([rx + Math.cos(a) * R, ry + Math.sin(a) * R]); }
+          sheet.ops.push({ t: 'poly', pts: arc, w: 0.2, color: SITE });
+          const prefer = Math.abs(ty - ry) > Math.abs(tx - rx) ? [0, 180] : [-90, 90];
+          later.push(() => placer.place(around((rx + tx) / 2, (ry + ty) / 2, [{ s: `${serviceLenText(ref.distMm)}m`, size: DIM, color: SITE }], { gap: 0.8, prefer })));
+        }
+      }
       // 引込（分水栓 → 量水器、赤）とラベル「HI20×3.25」
       const mx = X(intake.meter.x), my = Y(intake.meter.y);
       sheet.ops.push({ t: 'line', x1: tx, y1: ty, x2: mx, y2: my, w: 0.4, color: colors.newWork });

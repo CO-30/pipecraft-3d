@@ -8,13 +8,13 @@
  */
 import type { Doc } from './doc';
 import type { Vec2 } from './building';
-import { isManhole } from './fixtures';
+import { isManhole, MANHOLE_SHORT } from './fixtures';
 import { roadLines } from './site';
 import type { Intake } from './waterIntake';
 
 export type TapLocate =
   | { kind: 'offset'; corner: Vec2; foot: Vec2; alongMm: number; depthMm: number }
-  | { kind: 'tri'; refs: { p: Vec2; distMm: number }[] };
+  | { kind: 'tri'; refs: { p: Vec2; distMm: number; /** 図に書く短い名前（汚・公汚 など） */ short: string }[] };
 
 /** 三斜の参照点になる枡（汚水系。雨水は使わない） */
 const isSewageManhole = (t: string) => isManhole(t as never) && t !== 'manholeRain' && t !== 'publicRain';
@@ -45,11 +45,11 @@ export function resolveTapLocate(doc: Doc, intake: Intake, method: 'offset' | 't
   if (method === 'tri') {
     const refs = Object.values(doc.fixtures)
       .filter((f) => isSewageManhole(f.type))
-      .map((f) => ({ p: { x: f.x, y: f.y }, distMm: Math.hypot(f.x - intake.tap.x, f.y - intake.tap.y), existing: !!f.params?.existing }))
+      .map((f) => ({ p: { x: f.x, y: f.y }, distMm: Math.hypot(f.x - intake.tap.x, f.y - intake.tap.y), existing: !!f.params?.existing, short: MANHOLE_SHORT[f.type] ?? '汚' }))
       .filter((r) => r.distMm >= 1)
       .sort((p, q) => (p.existing === q.existing ? p.distMm - q.distMm : p.existing ? -1 : 1))
       .slice(0, 3)
-      .map(({ p, distMm }) => ({ p, distMm }));
+      .map(({ p, distMm, short }) => ({ p, distMm, short }));
     if (refs.length >= 2) return { kind: 'tri', refs };
   }
   return offsetLocate(doc, intake);

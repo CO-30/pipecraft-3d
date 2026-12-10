@@ -62,6 +62,7 @@ describe('resolveTapLocate: 分水栓の位置出し（境界からの寸法・�
     if (r?.kind !== 'tri') throw new Error('tri のはず');
     expect(r.refs).toHaveLength(3);
     expect(r.refs.map((x) => Math.round(x.distMm))).toEqual([3000, 4000, 7000]);
+    expect(r.refs.map((x) => x.short)).toEqual(['汚', '汚', '公汚']);
   });
   test('tri: 既設のますを優先する', () => {
     let doc = withSite();
