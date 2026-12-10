@@ -139,4 +139,15 @@ test('敷地と道路を入れると、給水平面図に取出し（配水管�
   await expect(preview).toContainText('※A,B,C…:器具 W:量水器');
   await expect(preview).toContainText('Z:分水栓'); // 見本の家にはヘッダーが無いので X の説明は出ない
   await page.screenshot({ path: evidence('site-intake-03-letters') });
+  // 分水栓の位置出し: うるま市は境界からの寸法（幅員 5000 → 境界から分水栓まで 1,250）。
+  // 糸満市は汚水枡からの三斜だが、この家には汚水枡が無いので境界からの寸法に切り替わる
+  await page.getByTestId('shinsei-profile').selectOption('uruma');
+  await page.getByTestId('shinsei-kind-wplan').click();
+  await expect(preview).toContainText('1,250');
+  await page.screenshot({ path: evidence('site-intake-04-taplocate') });
+  // 糸満市は汚水枡からの三斜（見本の家には汚水枡があるので「汚」の円と m の距離が出る）
+  await page.getByTestId('shinsei-profile').selectOption('itoman');
+  await page.getByTestId('shinsei-kind-wplan').click();
+  await expect(preview).toContainText('汚');
+  await page.screenshot({ path: evidence('site-intake-05-taplocate-tri') });
 });
