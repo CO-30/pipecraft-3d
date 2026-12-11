@@ -89,6 +89,8 @@ export const municipalityProfileSchema = z.object({
     meterNote: z.array(z.string()).default([]),
     /** 給水の立面図（アイソメ）で器具に A, B, C…、量水器 W、ヘッダー X、分水栓 Z を付ける（糸満市・八重瀬町の実物。実物では申込書の器具欄と対応させる記号。器具の順は水理計算書の器具の記号とそろえる。申込書との連動はまだ）。省略＝付けない */
     fixtureLetters: z.boolean().optional(),
+    /** 分水栓の位置出し（実物: うるま市=道路境界からの寸法 'offset'、糸満市=既設汚水枡からの三斜 'tri'）。省略＝描かない */
+    tapLocate: z.enum(['offset', 'tri']).optional(),
   }).optional(),
   /** 図面の色分け（申請書の指示: 新設・増設＝赤、既設＝青、公共下水道＝黒）。省略時は既定 */
   colors: z.object({
@@ -190,11 +192,11 @@ export const MUNICIPAL_PROFILES: MunicipalityProfile[] = [
   municipal({
     id: 'itoman', name: '糸満市',
     source: { title: '糸満市「【公共下水道】排水設備工事等の申請について」。平面図は 1/200 程度、縦断面図は管渠の大きさと勾配・ますの大きさ・地表と管渠の高さ（新設・増設は赤、既設は青、公共下水道は黒）。' + JGES_TEXT + '。A3 見開き。給水の取出しの文言は受理された実物（上地邸、2026-12-07 入手）: 市配水管 DIPφ75・サドル分水栓・道路横断は SUS、注記枠は 逆止弁付ｼﾓｸ・量水器・止水栓・(壁埋込型)', url: 'https://www.city.itoman.lg.jp/soshiki/25/22748.html', checkedAt: '2026-12-07' },
-    unverified: ['表の項目の順番と名前（書く内容は明記: 管渠の大きさと勾配・ますの大きさ・地表と管渠の高さ）', '縦断図の縮尺（平面図は 1/200 程度と明記）', '給水立面図のアイソメと器具英字の振り方（受理された実物 1 件から）', ...COMMON_UNVERIFIED],
+    unverified: ['表の項目の順番と名前（書く内容は明記: 管渠の大きさと勾配・ますの大きさ・地表と管渠の高さ）', '縦断図の縮尺（平面図は 1/200 程度と明記）', '給水立面図のアイソメと器具英字の振り方（受理された実物 1 件から）', '分水栓の位置出し（汚水枡からの三斜。受理された実物 1 件から）', ...COMMON_UNVERIFIED],
     paper: A3_FOLDED,
     // 給水の立面図は受理された上地邸の実物どおりアイソメ（展開図）。メーターの注記枠・器具英字もアイソメに描く
     riser: { lineStyle: 'isometric', diameterLabelPos: 'above', showFloorLines: false, heightLabel: 'FL+' },
-    water: { publicPipeLabel: '市配水管', meterNote: ['逆止弁付ｼﾓｸ{d}mm', '量水器{d}mm', '止水栓{d}mm', '(壁埋込型)'], fixtureLetters: true },
+    water: { publicPipeLabel: '市配水管', meterNote: ['逆止弁付ｼﾓｸ{d}mm', '量水器{d}mm', '止水栓{d}mm', '(壁埋込型)'], fixtureLetters: true, tapLocate: 'tri' },
   }),
   municipal({
     id: 'uruma', name: 'うるま市',
@@ -204,7 +206,7 @@ export const MUNICIPAL_PROFILES: MunicipalityProfile[] = [
         + '排水の縦断: 公共桝の管底 ±0、表は 地盤高・土かぶり・管底高（m 3 桁）、桝は斜めの引出線に「NO.n小口径桝 φ150 H410」、S=1/300、左端に (±0)。' + JGES_TEXT,
       checkedAt: '2026-12-07',
     },
-    unverified: ['最小勾配は日下協テキストの標準値（実例の 2.1〜4.0/100 と整合）。市の手引きでの確認は未', '最小土被り'],
+    unverified: ['最小勾配は日下協テキストの標準値（実例の 2.1〜4.0/100 と整合）。市の手引きでの確認は未', '最小土被り', '分水栓の位置出し（境界からの寸法。受理された実物 1 件から）'],
     ...NANBU_WATER,
     profileTable: {
       rows: [{ key: 'groundLevel', label: '地盤高' }, { key: 'cover', label: '土かぶり' }, { key: 'invertLevel', label: '管底高' }],
@@ -213,7 +215,7 @@ export const MUNICIPAL_PROFILES: MunicipalityProfile[] = [
       manholeLeader: 'slanted', glMarks: 'steps', title: '立面図・縦断面図（展開図）',
     },
     paper: { ...NANBU_WATER.paper, legend: 'box', publicPipeLabel: '市下水管' },
-    water: { publicPipeLabel: '市配水管', meterNote: ['G型伸縮止水栓{d}mm', '量水器{d}mm(壁埋込型)', '逆止弁付ｼﾓｸ{d}mm', 'ｸﾞﾛｰﾌﾞﾊﾞﾙﾌﾞ{d}mm'] },
+    water: { publicPipeLabel: '市配水管', meterNote: ['G型伸縮止水栓{d}mm', '量水器{d}mm(壁埋込型)', '逆止弁付ｼﾓｸ{d}mm', 'ｸﾞﾛｰﾌﾞﾊﾞﾙﾌﾞ{d}mm'], tapLocate: 'offset' },
   }),
   municipal({
     id: 'haebaru', name: '南風原町',

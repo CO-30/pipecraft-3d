@@ -4,6 +4,7 @@ import { renderWaterPlanSheet } from './waterPlanSheet';
 import { renderDrainPlanSheet } from './drainPlanSheet';
 import type { Doc } from '../model/doc';
 import { addFloor, emptyBuilding } from '../model/building';
+import { placeFixture } from '../model/fixtures';
 import { addPolyline, emptyNetwork } from '../model/network';
 import { findTextOutside, findTextOverlaps } from './labelLayout';
 import { crowdedWater } from './noOverlap.test';
@@ -165,6 +166,63 @@ describe('独立レビューの指摘の修正', () => {
     for (const r of rects) {
       const overlap = n.cx + 9 > r.x && n.cx - 9 < r.x + r.w && n.cy + 9 > r.y && n.cy - 9 < r.y + r.h;
       expect(overlap, `方位記号(${n.cx},${n.cy})が枠(${r.x},${r.y},${r.w})に重なる`).toBe(false);
+    }
+  });
+});
+
+describe('分水栓の位置出し（実物3邸: うるま市=境界からの寸法・糸満市=汚水枡からの三斜）', () => {
+  const uruma3 = BUILTIN_PROFILES.find((p) => p.id === 'uruma')!;
+  const itoman = BUILTIN_PROFILES.find((p) => p.id === 'itoman')!;
+  const haebaru = BUILTIN_PROFILES.find((p) => p.id === 'haebaru')!;
+  const withRoad2 = (doc = headerHouse()): Doc => ({ ...doc, site: { ...doc.site, boundary: lot, roads: [{ edge: 0, width: 5000 }] } });
+  /** 三斜用: 汚水枡 2 つ（分水栓 (-1500,-4250) から 3000・4000mm） */
+  const withManholes = (doc: Doc): Doc => {
+    let d = doc;
+    for (const pos of [{ x: 1500, y: -4250 }, { x: -1500, y: -250 }]) {
+      const r = placeFixture(d, d.building.floors[0].id, 'manholeSewage', pos);
+      d = r.doc;
+    }
+    return d;
+  };
+
+  it('うるま市: 境界からの寸法（mm カンマ区切り）を 2 つ描く', () => {
+    const ts = textsOf(withRoad2(), uruma3);
+    expect(ts).toContain('1,500'); // 道路境界の端点 → 垂線の足
+    expect(ts).toContain('1,250'); // 足 → 分水栓（幅員 5000 の 1/4）
+  });
+  it('糸満市: 汚水枡からの三斜距離（m）と枡の「汚」を描く', () => {
+    const ts = textsOf(withManholes(withRoad2()), itoman);
+    expect(ts).toContain('3.0m');
+    expect(ts).toContain('4.0m');
+    expect(ts.filter((s) => s === '汚')).toHaveLength(2);
+  });
+  it('糸満市: 汚水枡が 2 つ未満なら境界からの寸法に切り替える', () => {
+    const ts = textsOf(withRoad2(), itoman);
+    expect(ts).toContain('1,500');
+    expect(ts).toContain('1,250');
+  });
+  it('tapLocate の無い自治体（南風原町）には描かない', () => {
+    const ts = textsOf(withManholes(withRoad2()), haebaru);
+    expect(ts).not.toContain('1,500');
+    expect(ts.some((s) => /^\d+(\.\d+)?m$/.test(s))).toBe(false);
+    expect(ts).not.toContain('汚');
+  });
+  it('位置出しがあっても文字が重ならない（うるま・糸満。枡が近接・分水栓を端まで動かしても）', () => {
+    const crowded = (() => {
+      let d = withManholes(withRoad2());
+      const r = placeFixture(d, d.building.floors[0].id, 'manholeSewage', { x: 1800, y: -4100 }); // 既存の枡のすぐ横
+      d = r.doc;
+      return { ...d, site: { ...d.site, waterIntake: { tapOffset: -999999 } } } as Doc;
+    })();
+    for (const p of [uruma3, itoman]) {
+      for (const doc of [withManholes(withRoad2()), crowded]) {
+        const s2 = renderWaterPlanSheet(doc, p, meta)!;
+        expect(findTextOverlaps(s2), p.name).toEqual([]);
+        expect(findTextOutside(s2).filter((s) => !s.startsWith('本図は')), p.name).toEqual([]);
+      }
+      const sheet = renderWaterPlanSheet(withManholes(withRoad2()), p, meta)!;
+      expect(findTextOverlaps(sheet), p.name).toEqual([]);
+      expect(findTextOutside(sheet).filter((s) => !s.startsWith('本図は')), p.name).toEqual([]);
     }
   });
 });
