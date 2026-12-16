@@ -131,6 +131,8 @@ test('敷地と道路を入れると、給水平面図に取出し（配水管�
   await expect(preview).toContainText('サドル分水栓');
   await expect(preview).toContainText('市配水管');
   await expect(preview).toContainText('G型伸縮止水栓20mm');
+  // 見本の家は 2 階に給水があるので、床貫通の黒い楕円と凡例の「床貫通」
+  await expect(preview).toContainText('床貫通');
   await page.screenshot({ path: evidence('site-intake-02-riser') });
   // うるま市には器具英字が無い。糸満市の様式では器具英字（A〜・W・X・Z）と凡例の下の説明が出る
   await expect(preview).not.toContainText('W:量水器');

@@ -17,8 +17,8 @@ import { buildSupplyTree } from './hydraulics/supplyTree';
 export type IsoKind = 'water' | 'drain';
 /** spec: 管種口径（VU50）、len: 長さ（m 1 桁）。main: 両端が桝（桝どうしの本管） */
 export type IsoLine = { segId: string; x1: number; y1: number; x2: number; y2: number; label: string; system: SystemType; existing?: boolean; spec?: string; len?: string; main?: boolean; /** 道路の中の配水管（黒・端に切断記号。名前は描画側で付ける） */ publicMain?: boolean; /** 両端の点の ID と長さ(mm)（同じ管の続きをまとめて書くため） */ a?: string; b?: string; lenMm?: number };
-export type IsoPoint = { nodeId: string; x: number; y: number; label: string; /** 器具の種類（記号の選択用） */ type?: FixtureType; height?: string; isPublic?: boolean; isManhole?: boolean; existing?: boolean; /** サドル分水栓 */ tapping?: boolean; /** 名前の下に黒で書く 2 行目（分水栓の「HIVP50×20」） */ sub?: string; /** 配管の途中のバルブ（止水栓）。給水の図では文字を書かず、記号と凡例で示す */ valve?: boolean; /** 器具英字（A〜・量水器 W・ヘッダー X・分水栓 Z。様式が fixtureLetters のときだけ） */ letter?: string };
-export type IsoModel = { kind: IsoKind; lines: IsoLine[]; points: IsoPoint[]; /** 取出しを描いたとき、メーター注記枠に使う口径 */ intake?: { serviceDiameter: number }; /** 器具の接続口・バルブの点の ID（代表の点だけの points と違い全部。管をまとめるときにここで切る） */ fixed?: string[]; bounds: { minX: number; minY: number; maxX: number; maxY: number } };
+export type IsoPoint = { nodeId: string; x: number; y: number; label: string; /** 器具の種類（記号の選択用） */ type?: FixtureType; height?: string; isPublic?: boolean; isManhole?: boolean; existing?: boolean; /** サドル分水栓 */ tapping?: boolean; /** 名前の下に黒で書く 2 行目（分水栓の「HIVP50×20」） */ sub?: string; /** 配管の途中のバルブ（止水栓）。給水の図では文字を書かず、記号と凡例で示す */ valve?: boolean; /** 器具英字（A〜・量水器 W・ヘッダー X・分水栓 Z。様式が fixtureLetters のときだけ） */ letter?: string; /** 給湯器: 図に出ている接続口の位置（箱を描く幅に使う） */ ports?: { x: number; y: number }[] };
+export type IsoModel = { kind: IsoKind; lines: IsoLine[]; points: IsoPoint[]; /** 給水の図: 管が上の階の床を貫く所（黒い楕円を描く） */ slabMarks?: { x: number; y: number }[]; /** 取出しを描いたとき、メーター注記枠に使う口径 */ intake?: { serviceDiameter: number }; /** 器具の接続口・バルブの点の ID（代表の点だけの points と違い全部。管をまとめるときにここで切る） */ fixed?: string[]; bounds: { minX: number; minY: number; maxX: number; maxY: number } };
 
 /** 間隔のならし: 隣り合う位置の間隔を 全体の 1/SPREAD_MIN 以上に広げる。長い間隔を縮めるのは 全体の 1/SPREAD_MAX まで */
 const SPREAD_MIN = 60, SPREAD_MAX = 6;
@@ -160,7 +160,32 @@ export function buildIsometric(doc: Doc, kind: IsoKind, profile: MunicipalityPro
       nodeId: id, x: p.x, y: p.y, label, type: fx.type,
       ...(mh ? { isManhole: true, isPublic: fx.type.startsWith('public') } : { height: ((n.pos.z - (fl?.elevation ?? 0)) / 1000).toFixed(1) }),
       ...(fx.params?.existing ? { existing: true } : {}),
+      ...(kind === 'water' && fx.type === 'waterHeater' ? { ports: [...used].filter((nid) => net.nodes[nid].fixtureId === fx.id).map((nid) => project(net.nodes[nid].pos)) } : {}),
     });
+  }
+  // 床貫通（実物: 2 階への立ち上がりが床を貫く所に黒い楕円）。いちばん下の階を除く各階の床の高さを、下から届く管ごとに 1 つ。
+  // 床の高さで分かれた立て管は、下からの管の端だけを数える（上へ出る管は min が床の高さなので数えない）
+  const slabMarks: { x: number; y: number }[] = [];
+  if (kind === 'water') {
+    const slabs = [...doc.building.floors].sort((p, q) => p.elevation - q.elevation).slice(1).map((f) => f.elevation);
+    const seen = new Set<string>();
+    for (const s of Object.values(net.segments)) {
+      if (!inKind(kind, s.system)) continue;
+      const A = net.nodes[s.a]?.pos, B = net.nodes[s.b]?.pos;
+      if (!A || !B) continue;
+      const lo = Math.min(A.z, B.z), hi = Math.max(A.z, B.z);
+      for (const e of slabs) {
+        if (!(lo < e - 1 && hi >= e - 1)) continue;
+        const t = Math.max(0, Math.min(1, (e - A.z) / (B.z - A.z)));
+        const P = { x: A.x + (B.x - A.x) * t, y: A.y + (B.y - A.y) * t, z: A.z + (B.z - A.z) * t };
+        const key = `${Math.round(P.x)},${Math.round(P.y)},${Math.round(P.z)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        // 描く線（両端を投影して結んだ直線）の上に置く。ならしは軸ごとなので、斜めの管の途中の点を投影すると線から外れることがある
+        const pa = project(A), pb = project(B);
+        slabMarks.push({ x: pa.x + (pb.x - pa.x) * t, y: pa.y + (pb.y - pa.y) * t });
+      }
+    }
   }
   // 取出し（配水管・サドル分水栓・引込）: 給水の図で、取出しが決まり量水器が図に出ているときだけ足す。
   // 線の長さは見栄え（NO SCALE。全体の 0.35 倍）、文字の長さだけ実長。向きは実際の方位の投影
@@ -210,5 +235,5 @@ export function buildIsometric(doc: Doc, kind: IsoKind, profile: MunicipalityPro
   const ys = [...lines.flatMap((l) => [l.y1, l.y2]), ...points.map((p) => p.y)];
   const bounds = xs.length ? { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) } : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   const fixed = [...used].filter((id) => !!net.nodes[id].fixtureId || net.nodes[id].kind === 'valve');
-  return { kind, lines, points, fixed, bounds, ...(intake ? { intake } : {}) };
+  return { kind, lines, points, fixed, bounds, ...(intake ? { intake } : {}), ...(slabMarks.length ? { slabMarks } : {}) };
 }

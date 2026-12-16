@@ -18,6 +18,36 @@ const NEAR = 16 * 7; // around() の候補のうち 30mm 以内のもの（16 �
 // 線にかかる減点の合計は softCap まで。文字どうしの重なり（hardCost）より必ず軽くする
 const TALL = 1.5; // 給水の図を縦に伸ばす上限（倍）
 const HEADER_HALF = 1.2 * 2.5 + 0.3; // ヘッダー記号（drawSymbol('header')、r=1.2 → 横幅 r×5）の半分＋余白(mm)
+/** 床貫通の黒い楕円（実物: 2 階への立ち上がりが床を貫く所）。横長＝床の面を斜めから見た形 */
+const SLAB_RX = 1.6, SLAB_RY = 0.8;
+function slabEllipse(sheet: Sheet, cx: number, cy: number): void {
+  const pts: [number, number][] = [];
+  for (let i = 0; i < 16; i++) { const a = (i * Math.PI) / 8; pts.push([cx + Math.cos(a) * SLAB_RX, cy + Math.sin(a) * SLAB_RY]); }
+  sheet.ops.push({ t: 'poly', pts, close: true, color: INK, fill: INK });
+}
+/** 給湯器の箱（実物: 機器は立体の箱）。前の下辺は接続口の左右（1 つなら既定の幅）。奥行き・高さは紙の mm */
+const BOX_D: [number, number] = [1.3, -0.75], BOX_H = 4, BOX_HALF = 1.6;
+export function heaterBox(sheet: Sheet, ports: { x: number; y: number }[], x: number, y: number, color: string): { x1: number; y1: number; x2: number; y2: number } {
+  const ps = [...ports].sort((a, b) => a.x - b.x);
+  // 接続口が離れていれば、その左右を前の下辺に。近すぎる（箱が細くなる）ときは 2 つの中点を中心に既定の幅
+  // 上下に並んだ接続口（前の下辺が縦向き）では箱がつぶれるので、横に離れているときだけ
+  const ddx = ps.length >= 2 ? ps.at(-1)!.x - ps[0].x : 0, ddy = ps.length >= 2 ? ps.at(-1)!.y - ps[0].y : 0;
+  const wide = ps.length >= 2 && Math.abs(ddx) >= BOX_HALF * 2 && Math.abs(ddy) < Math.abs(ddx);
+  const cx = ps.length ? (ps[0].x + ps.at(-1)!.x) / 2 : x, cy = ps.length ? (ps[0].y + ps.at(-1)!.y) / 2 : y;
+  const ux = Math.cos(Math.PI / 6), uy = 0.5;
+  const P1: [number, number] = wide ? [ps[0].x, ps[0].y] : [cx - ux * BOX_HALF, cy - uy * BOX_HALF];
+  const P2: [number, number] = wide ? [ps.at(-1)!.x, ps.at(-1)!.y] : [cx + ux * BOX_HALF, cy + uy * BOX_HALF];
+  const up = (q: [number, number]): [number, number] => [q[0], q[1] - BOX_H];
+  const back = (q: [number, number]): [number, number] => [q[0] + BOX_D[0], q[1] + BOX_D[1]];
+  const faces: [number, number][][] = [
+    [P1, P2, up(P2), up(P1)], // 前
+    [up(P1), up(P2), back(up(P2)), back(up(P1))], // 上
+    [P2, back(P2), back(up(P2)), up(P2)], // 横
+  ];
+  for (const f of faces) sheet.ops.push({ t: 'poly', pts: f, close: true, color, w: 0.3 });
+  const all = faces.flat();
+  return { x1: Math.min(...all.map((q) => q[0])) - 0.3, y1: Math.min(...all.map((q) => q[1])) - 0.3, x2: Math.max(...all.map((q) => q[0])) + 0.3, y2: Math.max(...all.map((q) => q[1])) + 0.3 };
+}
 
 /** 枠 box に収まるように縮めて描く。戻り値は使った縮尺（mm/mm） */
 export function drawIsometric(sheet: Sheet, iso: IsoModel, profile: MunicipalityProfile, box: Box): number {
@@ -55,7 +85,10 @@ export function drawIsometric(sheet: Sheet, iso: IsoModel, profile: Municipality
       sheet.ops.push({ t: 'circle', cx: x, cy: y, r: 0.9, stroke: colors.newWork, fill: '#ffffff', lw: 0.3 });
       sheet.ops.push({ t: 'line', x1: x - 0.9, y1: y + 0.9, x2: x + 0.9, y2: y - 0.9, w: 0.3, color: colors.newWork });
     } else if (p.isManhole) sheet.ops.push({ t: 'circle', cx: x, cy: y, r: 1.4, stroke: c, fill: '#ffffff', lw: 0.3 });
-    else {
+    else if (water && p.type === 'waterHeater') {
+      placer.block(heaterBox(sheet, (p.ports ?? []).map((q) => ({ x: X(q.x), y: Y(q.y) })), x, y, c));
+      continue;
+    } else {
       // 記号は器具の種類で選ぶ（ヘッダーは太い横棒）
       const sym = p.type === 'waterHeader' || p.type === 'hotWaterHeader' ? 'header' : (p.type && profile.symbols[p.type]) || 'triangle';
       drawSymbol(sheet, sym, x, y, 1.2, c);
@@ -63,6 +96,12 @@ export function drawIsometric(sheet: Sheet, iso: IsoModel, profile: Municipality
     // ヘッダーの記号は横に長い（太い横棒）ので、その幅ぶん文字を避ける
     const hw = !p.isManhole && (p.type === 'waterHeader' || p.type === 'hotWaterHeader') ? HEADER_HALF : 1.7;
     placer.block({ x1: x - hw, y1: y - 1.7, x2: x + hw, y2: y + 1.7 });
+  }
+  // 床貫通の黒い楕円（文字を置く前に描いて、文字が載らないようにする）
+  for (const m of iso.slabMarks ?? []) {
+    const x = X(m.x), y = Y(m.y);
+    slabEllipse(sheet, x, y);
+    placer.block({ x1: x - SLAB_RX - 0.2, y1: y - SLAB_RY - 0.2, x2: x + SLAB_RX + 0.2, y2: y + SLAB_RY + 0.2 });
   }
   // 器具・マスの名前（高さは名前の下の行）。記号のすぐ横が空いていなければ離して引出線
   for (const { p, x, y, c } of points) {
@@ -129,7 +168,8 @@ function legend(sheet: Sheet, iso: IsoModel, profile: MunicipalityProfile, x: nu
     : [['新設', profile.colors.newWork], ...(hasExisting ? [['既設', profile.colors.existing] as [string, string]] : [])];
   // 給水の図はバルブを記号だけで描くので、凡例で説明する
   const valve = iso.kind === 'water' ? iso.points.find((p) => p.valve) : undefined;
-  const rows = items.length + (valve ? 1 : 0);
+  const slab = iso.kind === 'water' && !!iso.slabMarks?.length;
+  const rows = items.length + (valve ? 1 : 0) + (slab ? 1 : 0);
   sheet.ops.push({ t: 'rect', x, y, w: 40, h: 4 * rows + 5, lw: 0.3 });
   sheet.ops.push({ t: 'text', x: x + 1, y: y + 3, s: '凡例', size: 2.2, color: GRAY });
   items.forEach(([label, color], i) => {
@@ -143,6 +183,11 @@ function legend(sheet: Sheet, iso: IsoModel, profile: MunicipalityProfile, x: nu
     const yy = y + 6 + 4 * items.length;
     drawSymbol(sheet, 'triangle', x + 7, yy, 1.2, valve.existing ? profile.colors.existing : profile.colors.newWork);
     sheet.ops.push({ t: 'text', x: x + 14, y: yy + 0.9, s: 'バルブ（止水栓）', size: 2.2 });
+  }
+  if (slab) {
+    const yy = y + 6 + 4 * (items.length + (valve ? 1 : 0));
+    slabEllipse(sheet, x + 7, yy);
+    sheet.ops.push({ t: 'text', x: x + 14, y: yy + 0.9, s: '床貫通', size: 2.2 });
   }
   sheet.ops.push({ t: 'text', x, y: y + 4 * rows + 8.5, s: '※単位はmm 管長はm', size: 2, color: GRAY });
   // 器具英字の説明（図に出ている記号だけ。2 行に分けて表題欄へはみ出さない）
