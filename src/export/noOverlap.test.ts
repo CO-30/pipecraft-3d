@@ -124,6 +124,28 @@ describe('全ての申請図面で文字が重ならない', () => {
       expect(sheet.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s)).toContain('サドル分水栓');
       expect(findTextOverlaps(sheet)).toEqual([]);
     });
+    test(`給水のアイソメ図: 凡例が全部入り（給湯・既設・配水管・バルブ・床貫通・器具英字）（${profile.name}）`, async () => {
+      const { findTextOutside } = await import('./labelLayout');
+      let { doc } = withLot(crowdedWater());
+      doc = { ...doc, building: addFloor(doc.building, { height: 3000 }).b };
+      const slab = doc.building.floors[1].elevation;
+      let net = addPolyline(doc.network, [v(1400, 800, -300), v(1400, 800, slab + 800)], { system: 'water', diameter: 13, material: 'PB' }).net;
+      net = addPolyline(net, [v(200, 900, -300), v(1600, 900, -300)], { system: 'hotWater', diameter: 13, material: 'PB' }).net;
+      const segs = Object.values(net.segments);
+      net = { ...net, segments: { ...net.segments, [segs[0].id]: { ...segs[0], existing: true } } };
+      // 管の途中の点（2 本だけがつながる点）をバルブに
+      const deg = new Map<string, number>();
+      for (const sg of Object.values(net.segments)) for (const n of [sg.a, sg.b]) deg.set(n, (deg.get(n) ?? 0) + 1);
+      const mid = Object.values(net.nodes).find((n) => !n.fixtureId && deg.get(n.id) === 2)!;
+      net = { ...net, nodes: { ...net.nodes, [mid.id]: { ...mid, kind: 'valve' } } };
+      doc = { ...doc, network: net };
+      const iso = buildIsometric(doc, 'water', profile);
+      const sheet = renderIsoSheet(iso, profile, { ...meta, title: '立面図（展開図）' });
+      const ts = sheet.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
+      for (const row of ['給湯', '既設', '床貫通', 'バルブ（止水栓）']) expect(ts, row).toContain(row);
+      expect(findTextOverlaps(sheet)).toEqual([]);
+      expect(findTextOutside(sheet).filter((t) => !t.startsWith('本図は'))).toEqual([]);
+    });
     test(`給水平面図: 敷地・道路・取出し（配水管・分水栓・引込）つき（${profile.name}）`, async () => {
       const { renderWaterPlanSheet } = await import('./waterPlanSheet');
       const sheet = renderWaterPlanSheet(withLot(crowdedWater()).doc, profile, meta)!;

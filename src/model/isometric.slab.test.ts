@@ -67,6 +67,21 @@ describe('給水立面図: 上の階の床を管が貫く所（床貫通マー�
   });
 });
 
+test('斜めの立て管（間隔をならした図）でも、マークは描いた線の上にある', () => {
+  const { doc } = house(2);
+  const slab = doc.building.floors[1].elevation;
+  // 斜めの管と、z の位置を増やす別の管（ならしの節が斜めの管の途中に入る）
+  let d = withPipe(doc, [v(0, 0, -300), v(2000, 1000, slab + 800)]);
+  d = withPipe(d, [v(4000, 0, 500), v(4000, 0, 1200)]);
+  const iso = buildIsometric(d, 'water', STANDARD_PROFILE);
+  const m = iso.slabMarks![0];
+  const l = iso.lines.find((q) => Math.abs(q.x1 - q.x2) > 1 && Math.abs(q.y1 - q.y2) > 1 && q.segId)!;
+  // 点と線分の距離がほぼ 0
+  const dx = l.x2 - l.x1, dy = l.y2 - l.y1, t = ((m.x - l.x1) * dx + (m.y - l.y1) * dy) / (dx * dx + dy * dy);
+  expect(t).toBeGreaterThan(0); expect(t).toBeLessThan(1);
+  expect(Math.hypot(l.x1 + dx * t - m.x, l.y1 + dy * t - m.y)).toBeLessThan(1e-6);
+});
+
 describe('給水立面図: 給湯器の箱（接続口の位置）', () => {
   test('給湯器の点に、図に出ている接続口（給水・給湯）の位置', () => {
     const { doc, floorIds } = house(1);

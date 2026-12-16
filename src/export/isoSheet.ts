@@ -27,10 +27,12 @@ function slabEllipse(sheet: Sheet, cx: number, cy: number): void {
 }
 /** 給湯器の箱（実物: 機器は立体の箱）。前の下辺は接続口の左右（1 つなら既定の幅）。奥行き・高さは紙の mm */
 const BOX_D: [number, number] = [1.3, -0.75], BOX_H = 4, BOX_HALF = 1.6;
-function heaterBox(sheet: Sheet, ports: { x: number; y: number }[], x: number, y: number, color: string): { x1: number; y1: number; x2: number; y2: number } {
+export function heaterBox(sheet: Sheet, ports: { x: number; y: number }[], x: number, y: number, color: string): { x1: number; y1: number; x2: number; y2: number } {
   const ps = [...ports].sort((a, b) => a.x - b.x);
   // 接続口が離れていれば、その左右を前の下辺に。近すぎる（箱が細くなる）ときは 2 つの中点を中心に既定の幅
-  const wide = ps.length >= 2 && Math.hypot(ps.at(-1)!.x - ps[0].x, ps.at(-1)!.y - ps[0].y) >= BOX_HALF * 2;
+  // 上下に並んだ接続口（前の下辺が縦向き）では箱がつぶれるので、横に離れているときだけ
+  const ddx = ps.length >= 2 ? ps.at(-1)!.x - ps[0].x : 0, ddy = ps.length >= 2 ? ps.at(-1)!.y - ps[0].y : 0;
+  const wide = ps.length >= 2 && Math.abs(ddx) >= BOX_HALF * 2 && Math.abs(ddy) < Math.abs(ddx);
   const cx = ps.length ? (ps[0].x + ps.at(-1)!.x) / 2 : x, cy = ps.length ? (ps[0].y + ps.at(-1)!.y) / 2 : y;
   const ux = Math.cos(Math.PI / 6), uy = 0.5;
   const P1: [number, number] = wide ? [ps[0].x, ps[0].y] : [cx - ux * BOX_HALF, cy - uy * BOX_HALF];

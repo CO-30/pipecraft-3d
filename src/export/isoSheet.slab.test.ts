@@ -6,7 +6,7 @@ import { addFloor, emptyBuilding } from '../model/building';
 import { addPolyline, emptyNetwork } from '../model/network';
 import { placeFixture, portNodes } from '../model/fixtures';
 import { buildIsometric } from '../model/isometric';
-import { renderIsoSheet } from './isoSheet';
+import { heaterBox, renderIsoSheet } from './isoSheet';
 import { findTextOutside, findTextOverlaps } from './labelLayout';
 import { INK, type Op } from './sheet';
 
@@ -64,5 +64,25 @@ describe('給水立面図: 給湯器の箱', () => {
   });
   test('給湯器の箱があっても全自治体で文字が重ならない', () => {
     for (const p of BUILTIN_PROFILES) expect(findTextOverlaps(sheetOf(headerHouse(), p)), p.name).toEqual([]);
+  });
+});
+
+describe('給湯器の箱の形', () => {
+  const faces = (ports: { x: number; y: number }[]) => {
+    const s = { width: 297, height: 210, ops: [] as Op[] };
+    heaterBox(s, ports, 100, 100, '#d91e18');
+    return s.ops.filter((o): o is Extract<Op, { t: 'poly' }> => o.t === 'poly');
+  };
+  const width = (f: [number, number][]) => Math.max(...f.map((q) => q[0])) - Math.min(...f.map((q) => q[0]));
+  test('横に離れた接続口: 前の下辺は接続口の左右', () => {
+    const [front] = faces([{ x: 95, y: 100 }, { x: 105, y: 104 }]);
+    expect(front.pts[0]).toEqual([95, 100]);
+    expect(front.pts[1]).toEqual([105, 104]);
+  });
+  test('上下に並んだ接続口・近すぎる接続口・接続口なし: 既定の幅（前の面がつぶれない）', () => {
+    for (const ports of [[{ x: 100, y: 95 }, { x: 100.5, y: 105 }], [{ x: 100, y: 100 }, { x: 101, y: 100 }], []]) {
+      const [front] = faces(ports);
+      expect(width(front.pts)).toBeGreaterThan(2.5);
+    }
   });
 });

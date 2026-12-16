@@ -181,7 +181,9 @@ export function buildIsometric(doc: Doc, kind: IsoKind, profile: MunicipalityPro
         const key = `${Math.round(P.x)},${Math.round(P.y)},${Math.round(P.z)}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        slabMarks.push(project(P));
+        // 描く線（両端を投影して結んだ直線）の上に置く。ならしは軸ごとなので、斜めの管の途中の点を投影すると線から外れることがある
+        const pa = project(A), pb = project(B);
+        slabMarks.push({ x: pa.x + (pb.x - pa.x) * t, y: pa.y + (pb.y - pa.y) * t });
       }
     }
   }
