@@ -29,10 +29,12 @@ function slabEllipse(sheet: Sheet, cx: number, cy: number): void {
 const BOX_D: [number, number] = [1.3, -0.75], BOX_H = 4, BOX_HALF = 1.6;
 function heaterBox(sheet: Sheet, ports: { x: number; y: number }[], x: number, y: number, color: string): { x1: number; y1: number; x2: number; y2: number } {
   const ps = [...ports].sort((a, b) => a.x - b.x);
-  const wide = ps.length >= 2 && Math.hypot(ps.at(-1)!.x - ps[0].x, ps.at(-1)!.y - ps[0].y) >= BOX_HALF;
+  // 接続口が離れていれば、その左右を前の下辺に。近すぎる（箱が細くなる）ときは 2 つの中点を中心に既定の幅
+  const wide = ps.length >= 2 && Math.hypot(ps.at(-1)!.x - ps[0].x, ps.at(-1)!.y - ps[0].y) >= BOX_HALF * 2;
+  const cx = ps.length ? (ps[0].x + ps.at(-1)!.x) / 2 : x, cy = ps.length ? (ps[0].y + ps.at(-1)!.y) / 2 : y;
   const ux = Math.cos(Math.PI / 6), uy = 0.5;
-  const P1: [number, number] = wide ? [ps[0].x, ps[0].y] : [x - ux * BOX_HALF, y - uy * BOX_HALF];
-  const P2: [number, number] = wide ? [ps.at(-1)!.x, ps.at(-1)!.y] : [x + ux * BOX_HALF, y + uy * BOX_HALF];
+  const P1: [number, number] = wide ? [ps[0].x, ps[0].y] : [cx - ux * BOX_HALF, cy - uy * BOX_HALF];
+  const P2: [number, number] = wide ? [ps.at(-1)!.x, ps.at(-1)!.y] : [cx + ux * BOX_HALF, cy + uy * BOX_HALF];
   const up = (q: [number, number]): [number, number] => [q[0], q[1] - BOX_H];
   const back = (q: [number, number]): [number, number] => [q[0] + BOX_D[0], q[1] + BOX_D[1]];
   const faces: [number, number][][] = [
