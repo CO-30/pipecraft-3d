@@ -8,7 +8,7 @@ import type { Floor } from './building';
 import type { SystemType } from './network';
 import { drawingMaterial } from './materials';
 
-export type WaterRiser = { x: number; y: number; bottom: Floor; top: Floor; /** 下から上へ、通る階 */ floors: Floor[]; spec: string; system: SystemType };
+export type WaterRiser = { x: number; y: number; bottom: Floor; top: Floor; /** 下から上へ、通る階 */ floors: Floor[]; spec: string; system: SystemType; /** 既設（申請図面では既設の色） */ existing?: boolean };
 
 const isSupply = (s: string) => s === 'water' || s === 'hotWater';
 
@@ -38,14 +38,16 @@ export function waterRisers(doc: Doc): WaterRiser[] {
     const lo = Math.min(...zs), hi = Math.max(...zs);
     const bottom = floorAt(lo), top = floorAt(hi);
     if (bottom.id === top.id) continue;
-    // 管種口径は上の端に届く管（上の階へ入る管）
-    const topSeg = g.reduce((m, s) => (Math.max(net.nodes[s.a].pos.z, net.nodes[s.b].pos.z) > Math.max(net.nodes[m.a].pos.z, net.nodes[m.b].pos.z) ? s : m));
+    // 管種口径は上の端に届く管（上の階へ入る管）。同じ高さに複数あれば太い方（並び順に頼らない）
+    const reach = g.filter((s) => Math.max(net.nodes[s.a].pos.z, net.nodes[s.b].pos.z) >= hi - 1);
+    const topSeg = reach.reduce((m, s) => (s.diameter > m.diameter ? s : m));
     const p = net.nodes[topSeg.a].pos;
     out.push({
       x: p.x, y: p.y, bottom, top,
       floors: floors.filter((f) => f.elevation >= bottom.elevation && f.elevation <= top.elevation),
       spec: `${drawingMaterial(topSeg.material) || 'HI'}${topSeg.diameter}`,
       system: topSeg.system,
+      ...(g.every((s) => s.existing) ? { existing: true } : {}),
     });
   }
   return out;

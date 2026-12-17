@@ -49,4 +49,13 @@ describe('waterRisers: 上下の階へ通る給水・給湯の立て管', () => 
     d = pipe(d, [v(500, 0, z2), v(500, 0, -300)], 'sewage', 'VU', 75);
     expect(waterRisers(d)).toHaveLength(2);
   });
+  test('口径は上の端に届く管のうち太い方・既設なら existing', () => {
+    const d0 = house(2), z2 = d0.building.floors[1].elevation + 500;
+    let d = pipe(d0, [v(0, 0, -300), v(0, 0, z2)], 'water', 'HI', 20);
+    const seg = Object.values(d.network.segments)[0];
+    d = { ...d, network: { ...d.network, segments: { ...d.network.segments, [seg.id]: { ...seg, existing: true } } } };
+    const rs = waterRisers(d);
+    expect(rs[0].spec).toBe('HI20');
+    expect(rs[0].existing).toBe(true);
+  });
 });

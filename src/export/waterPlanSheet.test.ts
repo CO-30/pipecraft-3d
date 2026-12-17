@@ -249,6 +249,29 @@ describe('他の階への立て管の旗記号（実物: 赤い三角＋「2階�
     // 平面 2 つ＋凡例の見本 1 つ
     expect(flags(sheet)).toHaveLength(3);
   });
+  it('3 階建て: 間の階（2 階）の平面に別の給水があっても、旗はその平面の範囲の中', () => {
+    let b = addFloor(emptyBuilding(), { height: 3000 }).b;
+    b = addFloor(b, { height: 3000 }).b;
+    b = addFloor(b, { height: 3000 }).b;
+    const [, f2, f3] = b.floors;
+    // 1 階床下 → 3 階へ（x=8000）。2 階には離れた所（x=0〜1000）に別の給水
+    let net = addPolyline(emptyNetwork(), [{ x: 8000, y: 0, z: -300 }, { x: 8000, y: 0, z: f3.elevation + 500 }, { x: 9000, y: 0, z: f3.elevation + 500 }], { system: 'water', diameter: 13, material: 'PB' }).net;
+    net = addPolyline(net, [{ x: 0, y: 0, z: f2.elevation + 500 }, { x: 1000, y: 0, z: f2.elevation + 500 }], { system: 'water', diameter: 13, material: 'PB' }).net;
+    const doc: Doc = { building: b, network: net, fixtures: {}, site: { designGL: 0 } };
+    const sheet = renderWaterPlanSheet(doc, STANDARD_PROFILE, meta)!;
+    const fs = flags(sheet).slice(0, -1); // 最後は凡例の見本
+    expect(fs).toHaveLength(3); // 1・2・3 階
+    // 旗は自分の平面の範囲の中。平面は上の階から左に並び（間 12mm）、範囲は管・旗のまわり 1200mm。
+    // 1 階の平面の左端＝1 階の旗 − 1200/縮尺。2 階の旗はそれより 12mm（間）＋1200/縮尺 以上左にあるはず
+    const scale = Number(sheet.ops.find((o): o is Extract<Op, { t: 'text' }> => o.t === 'text' && o.s.startsWith('S=1/'))!.s.slice(4));
+    // 旗は平面を描く順（上の階から）に並ぶ
+    const [x3, x2, x1] = fs.map((f) => f.pts[0][0]);
+    const m = 1200 / scale;
+    expect(x2).toBeLessThanOrEqual(x1 - m - 12 - m + 0.01);
+    expect(x3).toBeLessThan(x2);
+    expect(x2).toBeLessThan(x1);
+    expect(findTextOverlaps(sheet)).toEqual([]);
+  });
   it('1 階建て・同じ階の中の立ち上がりには旗を描かない', () => {
     expect(flags(renderWaterPlanSheet(headerHouse(), STANDARD_PROFILE, meta)!)).toHaveLength(0);
     expect(textsOf(headerHouse())).not.toContain('他の階への立て管');

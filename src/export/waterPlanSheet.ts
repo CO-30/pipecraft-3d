@@ -83,6 +83,8 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
 
   /** segs: この階に描く管（縦管はつながる階すべてに点を描く）。own: この階で長さを数える管（下の端がある階だけ。階をまたぐ縦管を 2 回数えない） */
   type FloorPlan = { f: Floor; box: Box; segs: Segment[]; own: Segment[] };
+  // 他の階への立て管（旗記号）。通る階の平面の範囲に入れる（端の無い間の階でも旗が平面の外に出ない）
+  const risers = waterRisers(doc);
   const plans: FloorPlan[] = [];
   for (const f of floors) {
     const pts: { x: number; y: number }[] = [];
@@ -94,6 +96,7 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     for (const w of Object.values(b.walls)) if (w.floorId === f.id) pts.push(b.corners[w.a], b.corners[w.b]);
     for (const x of Object.values(doc.fixtures)) if (x.floorId === f.id && hasSupplyPort(x.type)) pts.push(...fixtureCorners(x));
     for (const s of fs) pts.push(net.nodes[s.a].pos, net.nodes[s.b].pos);
+    for (const r of risers) if (r.floors.some((g) => g.id === f.id)) pts.push({ x: r.x, y: r.y });
     if (first) { for (const g of doc.site?.groundPoints ?? []) pts.push(g); pts.push(...sitePoints(doc)); }
     if (!pts.length) continue;
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
@@ -147,8 +150,6 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   const len3d = meta.lengthOf ?? ((id: string) => { const s = net.segments[id], A = net.nodes[s.a].pos, B = net.nodes[s.b].pos; return Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z); });
   const lineColor = (s: Segment) => (s.existing ? colors.existing : colors.newWork);
   let hasValve = false;
-  // 他の階への立て管（下の階の平面に上の階の名前、上の階の平面に下の階の名前と管種口径。間の階は旗だけ）
-  const risers = waterRisers(doc);
   for (const p of plans) {
     const ox = cursor, oy = area.y + (area.h - (p.box.maxY - p.box.minY) / scale) / 2;
     cursor += (p.box.maxX - p.box.minX) / scale + GAP;
@@ -261,9 +262,11 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     for (const r of risers) {
       if (!r.floors.some((f) => f.id === p.f.id)) continue;
       const fx = X(r.x), fy = Y(r.y);
-      placer.block(drawFlag(sheet, fx, fy, colors.newWork));
+      // 下の階の平面に上の階の名前、上の階の平面に下の階の名前と管種口径。間の階は旗だけ
+      const fc = r.existing ? colors.existing : colors.newWork;
+      placer.block(drawFlag(sheet, fx, fy, fc));
       const other = p.f.id === r.bottom.id ? r.top : p.f.id === r.top.id ? r.bottom : undefined;
-      if (other) later.push(() => placer.place(around(fx + 1.2, fy - 2.5, [{ s: other.name, size: 2.4, color: colors.newWork }, { s: r.spec, size: 2.4, color: colors.newWork }], { gap: 1.8, prefer: [0, 180, -90, 90], leaderColor: GRAY })));
+      if (other) later.push(() => placer.place(around(fx + 1.2, fy - 2.5, [{ s: other.name, size: 2.4, color: fc }, { s: r.spec, size: 2.4, color: fc }], { gap: 1.8, prefer: [0, 180, -90, 90], leaderColor: GRAY })));
     }
     // 器具の口（赤い点）とバルブ（記号）
     for (const n of Object.values(net.nodes)) {
