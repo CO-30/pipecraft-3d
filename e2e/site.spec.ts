@@ -124,6 +124,8 @@ test('敷地と道路を入れると、給水平面図に取出し（配水管�
   await expect(preview).toContainText('サドル分水栓');
   await expect(preview).toContainText('市配水管');
   await expect(preview).toContainText('HIVPφ50');
+  // 見本の家は 2 階に給水があるので、他の階への立て管の旗（凡例の行）
+  await expect(preview).toContainText('他の階への立て管');
   await page.screenshot({ path: evidence('site-intake-01-wplan') });
   // 給水立面図（アイソメ様式の自治体=うるま市）にも取出しとメーター注記枠
   await page.getByTestId('shinsei-profile').selectOption('uruma');

@@ -12,6 +12,7 @@ import { FIXTURE_CATALOG, fixtureCorners, isHeader, isManhole, type Fixture } fr
 import { meterNoteLines, waterOf, type MunicipalityProfile } from '../model/municipality';
 import { resolveIntake, serviceLenText, type Intake } from '../model/waterIntake';
 import { resolveTapLocate } from '../model/tapLocate';
+import { waterRisers } from '../model/waterRisers';
 import type { Segment } from '../model/network';
 import { planLength } from '../model/slope';
 import { drawingMaterial, isPB } from '../model/materials';
@@ -40,6 +41,13 @@ const onFloor = (b: Doc['building'], f: Floor, z: number) => {
   return (first || z >= f.elevation - 1) && (last || z < f.elevation + f.height - 1);
 };
 type Box = { minX: number; minY: number; maxX: number; maxY: number };
+
+/** 旗記号（実物: 他の階への立て管の位置に赤い三角）。竿の根元が (x, y)。塗りの三角なので白黒でも見える。占める範囲を返す */
+function drawFlag(sheet: Sheet, x: number, y: number, color: string): { x1: number; y1: number; x2: number; y2: number } {
+  sheet.ops.push({ t: 'line', x1: x, y1: y, x2: x, y2: y - 3.2, w: 0.25, color });
+  sheet.ops.push({ t: 'poly', pts: [[x, y - 3.2], [x + 2.4, y - 2.5], [x, y - 1.8]], close: true, color, fill: color });
+  return { x1: x - 0.3, y1: y - 3.4, x2: x + 2.6, y2: y + 0.3 };
+}
 
 /** 図の上の枠に書く行: ヘッダー（つないだ出口の数）と量水器の口径 */
 export function waterCallouts(doc: Doc): string[] {
@@ -139,6 +147,8 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   const len3d = meta.lengthOf ?? ((id: string) => { const s = net.segments[id], A = net.nodes[s.a].pos, B = net.nodes[s.b].pos; return Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z); });
   const lineColor = (s: Segment) => (s.existing ? colors.existing : colors.newWork);
   let hasValve = false;
+  // 他の階への立て管（下の階の平面に上の階の名前、上の階の平面に下の階の名前と管種口径。間の階は旗だけ）
+  const risers = waterRisers(doc);
   for (const p of plans) {
     const ox = cursor, oy = area.y + (area.h - (p.box.maxY - p.box.minY) / scale) / 2;
     cursor += (p.box.maxX - p.box.minX) / scale + GAP;
@@ -248,6 +258,13 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
       placer.blockSeg(X(A.x), Y(A.y), X(B.x), Y(B.y), s.id);
     }
     if (first) drawGroundMarks(ctx, doc);
+    for (const r of risers) {
+      if (!r.floors.some((f) => f.id === p.f.id)) continue;
+      const fx = X(r.x), fy = Y(r.y);
+      placer.block(drawFlag(sheet, fx, fy, colors.newWork));
+      const other = p.f.id === r.bottom.id ? r.top : p.f.id === r.top.id ? r.bottom : undefined;
+      if (other) later.push(() => placer.place(around(fx + 1.2, fy - 2.5, [{ s: other.name, size: 2.4, color: colors.newWork }, { s: r.spec, size: 2.4, color: colors.newWork }], { gap: 1.8, prefer: [0, 180, -90, 90], leaderColor: GRAY })));
+    }
     // 器具の口（赤い点）とバルブ（記号）
     for (const n of Object.values(net.nodes)) {
       if (!p.segs.some((s) => s.a === n.id || s.b === n.id)) continue;
@@ -291,10 +308,13 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   if (hasExisting) rows.push({ label: '既設', draw: (x1, x2, y) => { sheet.ops.push({ t: 'line', x1, y1: y, x2, y2: y, color: colors.existing, w: 0.5 }); } });
   if (intake) rows.push({ label: waterOf(profile).publicPipeLabel, draw: (x1, x2, y) => { sheet.ops.push({ t: 'line', x1, y1: y, x2, y2: y, w: 0.5 }); } });
   if (hasValve) rows.push({ label: 'バルブ（止水栓）', draw: (x1, x2, y) => drawSymbol(sheet, 'triangle', (x1 + x2) / 2, y, 1.2, colors.newWork) });
-  const lx = W - 10 - titleWidth(W) - 50, ly = H - 10 - 4 * rows.length - 10;
-  placer.block({ x1: lx - 1, y1: ly - 4, x2: lx + 42, y2: H - 10 }); // 管の文字を凡例に重ねない
+  if (risers.length) rows.push({ label: '他の階への立て管', draw: (x1, x2, y) => { drawFlag(sheet, (x1 + x2) / 2 - 1, y + 1.6, colors.newWork); } });
+  // 箱の幅は、いちばん長い名前が枠に触れない幅（既定 40mm）
+  const legendW = Math.max(40, 22 + Math.max(0, ...rows.map((r) => textWidth(r.label, 2.4))));
+  const lx = W - 10 - titleWidth(W) - 10 - legendW, ly = H - 10 - 4 * rows.length - 10;
+  placer.block({ x1: lx - 1, y1: ly - 4, x2: lx + legendW + 2, y2: H - 10 }); // 管の文字を凡例に重ねない
   sheet.ops.push({ t: 'text', x: lx, y: ly - 1, s: '凡例', size: 2.4 });
-  sheet.ops.push({ t: 'rect', x: lx, y: ly, w: 40, h: 4 * rows.length + 2, lw: 0.3 });
+  sheet.ops.push({ t: 'rect', x: lx, y: ly, w: legendW, h: 4 * rows.length + 2, lw: 0.3 });
   rows.forEach((r, i) => {
     const yy = ly + 3 + 4 * i;
     r.draw(lx + 2, lx + 18, yy);

@@ -226,3 +226,37 @@ describe('分水栓の位置出し（実物3邸: うるま市=境界からの寸
     }
   });
 });
+
+describe('他の階への立て管の旗記号（実物: 赤い三角＋「2階／PB13」）', () => {
+  /** 1 階の床下から 2 階へ立ち上げ、2 階を 2m */
+  const twoStory = (): Doc => {
+    let b = addFloor(emptyBuilding(), { height: 3000 }).b;
+    b = addFloor(b, { height: 2800 }).b;
+    const z2 = b.floors[1].elevation + 500;
+    const pts = [{ x: 0, y: 0, z: -300 }, { x: 2000, y: 0, z: -300 }, { x: 2000, y: 0, z: z2 }, { x: 4000, y: 0, z: z2 }];
+    return { building: b, network: addPolyline(emptyNetwork(), pts, { system: 'water', diameter: 13, material: 'PB' }).net, fixtures: {}, site: { designGL: 0 } };
+  };
+  /** 赤い塗りの三角（旗） */
+  const flags = (sheet: { ops: { t: string }[] }) => sheet.ops.filter((o) => o.t === 'poly' && (o as { fill?: string }).fill && (o as { fill?: string }).fill !== '#ffffff' && (o as { pts: unknown[] }).pts.length === 3 && (o as { close?: boolean }).close);
+  it('下の階に「2階」、上の階に「1階」と管種口径を書き、旗を両方の平面に描く。凡例に旗の行', () => {
+    const sheet = renderWaterPlanSheet(twoStory(), STANDARD_PROFILE, meta)!;
+    const ts = sheet.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
+    // 平面の下の階の名前（各 1）に加えて、旗の文字（各 1）
+    expect(ts.filter((s) => s === '2階')).toHaveLength(2);
+    expect(ts.filter((s) => s === '1階')).toHaveLength(2);
+    expect(ts).toContain('他の階への立て管');
+    // 平面 2 つ＋凡例の見本 1 つ
+    expect(flags(sheet)).toHaveLength(3);
+  });
+  it('1 階建て・同じ階の中の立ち上がりには旗を描かない', () => {
+    expect(flags(renderWaterPlanSheet(headerHouse(), STANDARD_PROFILE, meta)!)).toHaveLength(0);
+    expect(textsOf(headerHouse())).not.toContain('他の階への立て管');
+  });
+  it('旗があっても全自治体で文字が重ならない・はみ出さない', () => {
+    for (const p of BUILTIN_PROFILES) {
+      const sheet = renderWaterPlanSheet(twoStory(), p, meta)!;
+      expect(findTextOverlaps(sheet), p.name).toEqual([]);
+      expect(findTextOutside(sheet).filter((s) => !s.startsWith('本図は')), p.name).toEqual([]);
+    }
+  });
+});
