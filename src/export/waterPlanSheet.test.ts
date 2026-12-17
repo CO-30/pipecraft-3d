@@ -9,6 +9,7 @@ import { addPolyline, emptyNetwork } from '../model/network';
 import { findTextOutside, findTextOverlaps } from './labelLayout';
 import { crowdedWater } from './noOverlap.test';
 import { headerHouse } from './testWaterHouse';
+import type { Op, Sheet } from './sheet';
 
 const meta = { siteName: 'テスト工事', date: new Date(2026, 11, 1) };
 const lot = [{ x: -3000, y: -3000 }, { x: 12000, y: -3000 }, { x: 12000, y: 8000 }, { x: -3000, y: 8000 }];
@@ -237,7 +238,7 @@ describe('他の階への立て管の旗記号（実物: 赤い三角＋「2階�
     return { building: b, network: addPolyline(emptyNetwork(), pts, { system: 'water', diameter: 13, material: 'PB' }).net, fixtures: {}, site: { designGL: 0 } };
   };
   /** 赤い塗りの三角（旗） */
-  const flags = (sheet: { ops: { t: string }[] }) => sheet.ops.filter((o) => o.t === 'poly' && (o as { fill?: string }).fill && (o as { fill?: string }).fill !== '#ffffff' && (o as { pts: unknown[] }).pts.length === 3 && (o as { close?: boolean }).close);
+  const flags = (sheet: Sheet) => sheet.ops.filter((o): o is Extract<Op, { t: 'poly' }> => o.t === 'poly' && !!o.fill && o.fill !== '#ffffff' && o.pts.length === 3 && !!o.close);
   it('下の階に「2階」、上の階に「1階」と管種口径を書き、旗を両方の平面に描く。凡例に旗の行', () => {
     const sheet = renderWaterPlanSheet(twoStory(), STANDARD_PROFILE, meta)!;
     const ts = sheet.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
