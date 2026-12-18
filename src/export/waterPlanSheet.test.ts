@@ -9,6 +9,7 @@ import { addPolyline, emptyNetwork } from '../model/network';
 import { findTextOutside, findTextOverlaps } from './labelLayout';
 import { crowdedWater } from './noOverlap.test';
 import { headerHouse } from './testWaterHouse';
+import type { Op, Sheet } from './sheet';
 
 const meta = { siteName: 'テスト工事', date: new Date(2026, 11, 1) };
 const lot = [{ x: -3000, y: -3000 }, { x: 12000, y: -3000 }, { x: 12000, y: 8000 }, { x: -3000, y: 8000 }];
@@ -221,6 +222,63 @@ describe('分水栓の位置出し（実物3邸: うるま市=境界からの寸
         expect(findTextOutside(s2).filter((s) => !s.startsWith('本図は')), p.name).toEqual([]);
       }
       const sheet = renderWaterPlanSheet(withManholes(withRoad2()), p, meta)!;
+      expect(findTextOverlaps(sheet), p.name).toEqual([]);
+      expect(findTextOutside(sheet).filter((s) => !s.startsWith('本図は')), p.name).toEqual([]);
+    }
+  });
+});
+
+describe('他の階への立て管の旗記号（実物: 赤い三角＋「2階／PB13」）', () => {
+  /** 1 階の床下から 2 階へ立ち上げ、2 階を 2m */
+  const twoStory = (): Doc => {
+    let b = addFloor(emptyBuilding(), { height: 3000 }).b;
+    b = addFloor(b, { height: 2800 }).b;
+    const z2 = b.floors[1].elevation + 500;
+    const pts = [{ x: 0, y: 0, z: -300 }, { x: 2000, y: 0, z: -300 }, { x: 2000, y: 0, z: z2 }, { x: 4000, y: 0, z: z2 }];
+    return { building: b, network: addPolyline(emptyNetwork(), pts, { system: 'water', diameter: 13, material: 'PB' }).net, fixtures: {}, site: { designGL: 0 } };
+  };
+  /** 赤い塗りの三角（旗） */
+  const flags = (sheet: Sheet) => sheet.ops.filter((o): o is Extract<Op, { t: 'poly' }> => o.t === 'poly' && !!o.fill && o.fill !== '#ffffff' && o.pts.length === 3 && !!o.close);
+  it('下の階に「2階」、上の階に「1階」と管種口径を書き、旗を両方の平面に描く。凡例に旗の行', () => {
+    const sheet = renderWaterPlanSheet(twoStory(), STANDARD_PROFILE, meta)!;
+    const ts = sheet.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
+    // 平面の下の階の名前（各 1）に加えて、旗の文字（各 1）
+    expect(ts.filter((s) => s === '2階')).toHaveLength(2);
+    expect(ts.filter((s) => s === '1階')).toHaveLength(2);
+    expect(ts).toContain('他の階への立て管');
+    // 平面 2 つ＋凡例の見本 1 つ
+    expect(flags(sheet)).toHaveLength(3);
+  });
+  it('3 階建て: 間の階（2 階）の平面に別の給水があっても、旗はその平面の範囲の中', () => {
+    let b = addFloor(emptyBuilding(), { height: 3000 }).b;
+    b = addFloor(b, { height: 3000 }).b;
+    b = addFloor(b, { height: 3000 }).b;
+    const [, f2, f3] = b.floors;
+    // 1 階床下 → 3 階へ（x=8000）。2 階には離れた所（x=0〜1000）に別の給水
+    let net = addPolyline(emptyNetwork(), [{ x: 8000, y: 0, z: -300 }, { x: 8000, y: 0, z: f3.elevation + 500 }, { x: 9000, y: 0, z: f3.elevation + 500 }], { system: 'water', diameter: 13, material: 'PB' }).net;
+    net = addPolyline(net, [{ x: 0, y: 0, z: f2.elevation + 500 }, { x: 1000, y: 0, z: f2.elevation + 500 }], { system: 'water', diameter: 13, material: 'PB' }).net;
+    const doc: Doc = { building: b, network: net, fixtures: {}, site: { designGL: 0 } };
+    const sheet = renderWaterPlanSheet(doc, STANDARD_PROFILE, meta)!;
+    const fs = flags(sheet).slice(0, -1); // 最後は凡例の見本
+    expect(fs).toHaveLength(3); // 1・2・3 階
+    // 旗は自分の平面の範囲の中。平面は上の階から左に並び（間 12mm）、範囲は管・旗のまわり 1200mm。
+    // 1 階の平面の左端＝1 階の旗 − 1200/縮尺。2 階の旗はそれより 12mm（間）＋1200/縮尺 以上左にあるはず
+    const scale = Number(sheet.ops.find((o): o is Extract<Op, { t: 'text' }> => o.t === 'text' && o.s.startsWith('S=1/'))!.s.slice(4));
+    // 旗は平面を描く順（上の階から）に並ぶ
+    const [x3, x2, x1] = fs.map((f) => f.pts[0][0]);
+    const m = 1200 / scale;
+    expect(x2).toBeLessThanOrEqual(x1 - m - 12 - m + 0.01);
+    expect(x3).toBeLessThan(x2);
+    expect(x2).toBeLessThan(x1);
+    expect(findTextOverlaps(sheet)).toEqual([]);
+  });
+  it('1 階建て・同じ階の中の立ち上がりには旗を描かない', () => {
+    expect(flags(renderWaterPlanSheet(headerHouse(), STANDARD_PROFILE, meta)!)).toHaveLength(0);
+    expect(textsOf(headerHouse())).not.toContain('他の階への立て管');
+  });
+  it('旗があっても全自治体で文字が重ならない・はみ出さない', () => {
+    for (const p of BUILTIN_PROFILES) {
+      const sheet = renderWaterPlanSheet(twoStory(), p, meta)!;
       expect(findTextOverlaps(sheet), p.name).toEqual([]);
       expect(findTextOutside(sheet).filter((s) => !s.startsWith('本図は')), p.name).toEqual([]);
     }
