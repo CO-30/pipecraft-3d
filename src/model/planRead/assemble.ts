@@ -34,7 +34,7 @@ export type CheckLevel = 'low' | 'mid' | 'info';
 /** 下敷きにする平面図: sheets の番号と、紙の座標 → 図面座標の変換 */
 export type PlanPlacement = { index: number; floorId: string; toWorld: ToWorld; scale: number; /** 配置図（下に薄く敷く） */ site?: boolean };
 /** 配置図から読んだもの（図面座標 mm）。levels: 敷地の高さ（設計 GL からの mm）、bm: BM から GL±0 までの高さ(mm) */
-export type SiteResult = { items: { type: SiteItem['type']; x: number; y: number }[]; levels: { x: number; y: number; gl: number }[]; bm?: number; /** 「下水引込へ」の文字の位置（公共ますの記号が無いときの下流端の手がかり） */ sewerOut?: { x: number; y: number }; /** 「前面道路」の文字の位置（図面座標）と幅員(mm) */ road?: { x: number; y: number; width?: number }; /** 敷地境界と道路（図面座標 mm。読めたときだけ） */ boundary?: BoundaryRead };
+export type SiteResult = { items: { type: SiteItem['type']; x: number; y: number }[]; levels: { x: number; y: number; gl: number }[]; bm?: number; /** 「下水引込へ」の文字の位置（公共ますの記号が無いときの下流端の手がかり） */ sewerOut?: { x: number; y: number }; /** 「前面道路」の文字の位置（図面座標）と幅員(mm) */ road?: { x: number; y: number; width?: number }; /** 敷地境界と道路（図面座標 mm。読めたときだけ） */ boundary?: BoundaryRead; /** 真北の向き（紙の上から時計回りの度。配置図は回転せずに合わせるのでそのまま工事の方位） */ north?: number };
 /** 器具の候補（どの階か付き）。使う人が確認してから置く */
 export type PlacedCandidate = FixtureCandidate & { floorId: string };
 export type PlanSetResult = { building: Building; designGL?: number; plans: PlanPlacement[]; fixtures: PlacedCandidate[]; report: ImportReport; site?: SiteResult };
@@ -418,9 +418,11 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     const levels = sr.levels.filter((l) => l.gl < floorGL).map((l) => ({ ...at(l.p), gl: l.gl }));
     const dropped = [...new Set(sr.levels.filter((l) => l.gl >= floorGL).map((l) => l.gl))];
     // 配置図が 2 枚あるとき（配置図＋平均GL算定図など）は上書きせず合わせる: items・levels は連結、bm・sewerOut・road は先に読めた値を使う
-    const read1: SiteResult = { items: sr.items.map((i) => ({ type: i.type, ...at(i.p) })), levels, ...(sr.bm !== undefined ? { bm: sr.bm } : {}), ...(sr.sewerOut ? { sewerOut: at(sr.sewerOut) } : {}), ...(sr.road ? { road: { ...at(sr.road.p), ...(sr.road.width ? { width: sr.road.width } : {}) } } : {}) };
+    const read1: SiteResult = { items: sr.items.map((i) => ({ type: i.type, ...at(i.p) })), levels, ...(sr.bm !== undefined ? { bm: sr.bm } : {}), ...(sr.sewerOut ? { sewerOut: at(sr.sewerOut) } : {}), ...(sr.road ? { road: { ...at(sr.road.p), ...(sr.road.width ? { width: sr.road.width } : {}) } } : {}), ...(sr.north !== undefined ? { north: sr.north } : {}) };
+    // 真北は先に読めた配置図のものを使う（2 枚目で同じ知らせを重ねない）
+    const northNew = sr.north !== undefined && site?.north === undefined;
     const dup = (i: SiteResult['items'][number]) => site!.items.some((e) => e.type === i.type && Math.hypot(e.x - i.x, e.y - i.y) < 800);
-    site = site ? { items: [...site.items, ...read1.items.filter((i) => !dup(i))], levels: [...site.levels, ...read1.levels], ...(site.bm !== undefined ? { bm: site.bm } : read1.bm !== undefined ? { bm: read1.bm } : {}), ...(site.sewerOut ? { sewerOut: site.sewerOut } : read1.sewerOut ? { sewerOut: read1.sewerOut } : {}), ...(site.road ? { road: site.road } : read1.road ? { road: read1.road } : {}), ...(site.boundary ? { boundary: site.boundary } : {}) } : read1;
+    site = site ? { items: [...site.items, ...read1.items.filter((i) => !dup(i))], levels: [...site.levels, ...read1.levels], ...(site.bm !== undefined ? { bm: site.bm } : read1.bm !== undefined ? { bm: read1.bm } : {}), ...(site.sewerOut ? { sewerOut: site.sewerOut } : read1.sewerOut ? { sewerOut: read1.sewerOut } : {}), ...(site.road ? { road: site.road } : read1.road ? { road: read1.road } : {}), ...(site.boundary ? { boundary: site.boundary } : {}), ...(site.north !== undefined ? { north: site.north } : read1.north !== undefined ? { north: read1.north } : {}) } : read1;
     placements.push({ index: r.index, floorId: floor1, toWorld: t, scale, site: true });
     // 敷地境界・道路（先に読めた配置図のものを使う）
     if (!site.boundary) {
@@ -434,6 +436,7 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     const sgl = (v: number) => `GL${v === 0 ? '±0' : v > 0 ? `+${v}` : `−${-v}`}`;
     note(r, true, parts.length ? parts.join('・') : how);
     found.push(`配置図: ${parts.join('・') || 'ますの記号なし'}${levels.length ? `、敷地の高さ ${levels.length} か所（${sgl(Math.min(...gls))}〜${sgl(Math.max(...gls))}）` : ''}（${how}）`);
+    if (northNew) found.push(`配置図: 真北の矢印から方位を読みました（紙の上から時計回りに約 ${sr.north}°）。申請の平面図に方位記号を描きます。「建物 ▸ 敷地」で確かめられます`);
     if (sr.bm !== undefined) found.push(`配置図: BM は GL−${mm(sr.bm)}（「BM+${sr.bm}=GL±0」）`);
     // 建物と道路の関係: 「前面道路」の文字が家（1 階の壁の範囲の中心）から見てどちらにあるか（図面の向きで）
     if (site.road && cs.length) {

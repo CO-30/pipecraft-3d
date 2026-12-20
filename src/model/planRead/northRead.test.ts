@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { readNorth } from './northRead';
+import type { PSeg, PText, VectorPage } from './sheet';
+
+const page = (segs: PSeg[], texts: PText[]): VectorPage => ({ widthPt: 1190, heightPt: 842, segs, texts });
+const s = (x1: number, y1: number, x2: number, y2: number, w = 0.24): PSeg => ({ x1, y1, x2, y2, w });
+
+/** 実物の配置図（2026-12）の真北の記号: 長い軸・中ほどの横棒・先の片側の矢じり、先の上に「真北」 */
+const REAL = page([
+  s(725.04, 245.16, 698.04, 208.68), s(698.04, 208.68, 699.72, 216.72), s(699.72, 216.72, 704.28, 213.24), s(721.08, 222.72, 704.76, 234.84),
+  s(722.88, 254.76, 721.44, 254.76, 0.48), s(717.24, 254.76, 669.6, 254.76, 0.48), s(683.88, 261, 679.68, 261),
+], [{ x: 695.76, y: 202.68, h: 7.68, s: '真北' }, { x: 237.3, y: 626.7, h: 7.08, s: '■北側 5m+1.25*L' }]);
+
+/** 中心 (cx, cy)・長さ 50 の矢印を deg（紙の上から時計回り）に向け、先に矢じり、先の先に文字 */
+function arrow(deg: number, label = 'N', opts: { head?: boolean; cross?: boolean; circle?: boolean } = { head: true }): VectorPage {
+  const cx = 300, cy = 300, a = (deg * Math.PI) / 180, ux = Math.sin(a), uy = -Math.cos(a);
+  const P = (t: number, n = 0) => [cx + ux * t - uy * n, cy + uy * t + ux * n] as const;
+  const segs: PSeg[] = [s(...P(-25), ...P(25))];
+  if (opts.head) segs.push(s(...P(25), ...P(18, 3)), s(...P(25), ...P(18, -3)));
+  if (opts.cross) segs.push(s(...P(0, -8), ...P(0, 8)));
+  if (opts.circle) for (let i = 0; i < 24; i++) {
+    const b0 = (i / 24) * 2 * Math.PI, b1 = ((i + 1) / 24) * 2 * Math.PI;
+    segs.push(s(cx + 18 * Math.cos(b0), cy + 18 * Math.sin(b0), cx + 18 * Math.cos(b1), cy + 18 * Math.sin(b1)));
+  }
+  const [tx, ty] = P(31);
+  return page(segs, [{ x: tx, y: ty, h: 6, s: label }]);
+}
+
+describe('配置図の真北の矢印（readNorth）', () => {
+  it('実物の記号から、紙の上から時計回りの角度を読む（約 324°）', () => {
+    const r = readNorth(REAL)!;
+    expect(r).toBeDefined();
+    expect(r.deg).toBeGreaterThanOrEqual(323);
+    expect(r.deg).toBeLessThanOrEqual(324);
+    expect(r.tip.x).toBeCloseTo(698.04, 1);
+  });
+  it.each([0, 45, 90, 180, 270, 15])('%i° の矢印を読む', (deg) => {
+    expect(readNorth(arrow(deg))?.deg).toBe(deg);
+  });
+  it('「N」「Ｎ」「北」「真 北」の文字に応じる', () => {
+    for (const l of ['Ｎ', '北', '真 北', 'NORTH']) expect(readNorth(arrow(30, l))?.deg).toBe(30);
+  });
+  it('横棒だけの矢印・丸の中を通る矢印（Jw_cad の方位記号）も読む', () => {
+    expect(readNorth(arrow(120, 'N', { cross: true }))?.deg).toBe(120);
+    expect(readNorth(arrow(200, 'N', { circle: true }))?.deg).toBe(200);
+  });
+  it('矢じり・横棒・丸の無い線 1 本は矢印とみなさない', () => {
+    expect(readNorth(arrow(30, 'N', {}))).toBeUndefined();
+  });
+  it('「北側斜線」など北を含む別の文字の近くの線は読まない', () => {
+    expect(readNorth(arrow(30, '北側斜線'))).toBeUndefined();
+    expect(readNorth(arrow(30, '■北側 5m+1.25*L'))).toBeUndefined();
+  });
+  it('文字が無い・線が無いときは読まない', () => {
+    expect(readNorth(page([], []))).toBeUndefined();
+    expect(readNorth(page([], [{ x: 10, y: 10, h: 5, s: '真北' }]))).toBeUndefined();
+  });
+  it('文字から遠い矢印は使わない', () => {
+    const p = arrow(30);
+    expect(readNorth({ ...p, texts: p.texts.map((t) => ({ ...t, x: t.x + 200 })) })).toBeUndefined();
+  });
+});

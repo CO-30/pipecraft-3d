@@ -15,6 +15,8 @@ export function applySite(doc: Doc, floorId: string, site: SiteResult): { doc: D
     const { siteAreaRead: _old, ...rest } = cur.site ?? {};
     cur = { ...cur, site: { ...rest, boundary: bd.pts.map((p) => ({ x: p.x, y: p.y })), roads: bd.roads.map((r) => ({ ...r })), boundaryFrom: 'drawing', ...(bd.areaRead ? { siteAreaRead: bd.areaRead } : {}) } };
   }
+  // 真北の向き（手で入れた方位は上書きしない）
+  if (site.north !== undefined && cur.site?.north === undefined) cur = { ...cur, site: { ...(cur.site ?? {}), north: site.north } };
   let placed = 0;
   const ids: string[] = [];
   for (const it of site.items) {

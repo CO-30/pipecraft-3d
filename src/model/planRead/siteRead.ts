@@ -6,6 +6,7 @@
  */
 import type { Vec2 } from '../building';
 import type { FixtureType } from '../fixtures';
+import { readNorth } from './northRead';
 import { toWorldX, toWorldY, type PSeg, type PText, type ToWorld, type VectorPage } from './sheet';
 
 export type SiteItem = { type: Extract<FixtureType, 'publicSewage' | 'manholeSewage' | 'manholeRain' | 'waterMeter' | 'outdoorFaucet'>; p: Vec2 };
@@ -19,6 +20,8 @@ export type SiteRead = {
   sewerOut?: Vec2;
   /** 「前面道路」の文字の位置と幅員(mm) */
   road?: { p: Vec2; width?: number };
+  /** 真北の向き（紙の上から時計回りの度）。真北の矢印が読めたときだけ */
+  north?: number;
 };
 
 const norm = (s: string) => s.normalize('NFKC').replace(/\s+/g, '');
@@ -170,7 +173,8 @@ export function readSite(page: VectorPage): SiteRead {
   // 凡例が無ければ文字から。「量水器」の横の「WM」は上で数えたものと同じ物（同じ位置の同じ種類は 1 つ）
   if (!has) for (const it of textItems(page.texts)) if (!items.some((o) => o.type === it.type && Math.hypot(o.p.x - it.p.x, o.p.y - it.p.y) < 3)) items.push(it);
   const road = readRoad(page.texts);
-  return { legend: has ? legend : null, items, levels, ...(bm !== undefined ? { bm } : {}), ...(sewerOut ? { sewerOut } : {}), ...(road ? { road } : {}) };
+  const north = readNorth(page)?.deg;
+  return { legend: has ? legend : null, items, levels, ...(bm !== undefined ? { bm } : {}), ...(sewerOut ? { sewerOut } : {}), ...(road ? { road } : {}), ...(north !== undefined ? { north } : {}) };
 }
 
 /** 「汚」の丸を公共ます（つなぐ先）とみなす「既設汚水枡に接続」「公共」などの文字までの距離(pt)、「量水器」の横の「W」の記号までの距離(pt) */

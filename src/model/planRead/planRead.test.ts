@@ -323,6 +323,17 @@ describe('配置図（assemble）', () => {
     expect(Math.abs(pub.y - (D + 600))).toBeLessThan(15);
     expect(r.report.found.join()).toContain('敷地境界などの線で位置を合わせました');
   });
+  it('配置図の真北の矢印から方位を読み、知らせる（矢印が無ければ方位は返さない）', () => {
+    const site = siteSheet();
+    const a = 30 * Math.PI / 180, ux = Math.sin(a), uy = -Math.cos(a), cx = 60, cy = 60;
+    const P = (t: number, n = 0) => ({ x: cx + ux * t - uy * n, y: cy + uy * t + ux * n });
+    const seg = (p: { x: number; y: number }, q: { x: number; y: number }) => ({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, w: 0.24 });
+    const withArrow = { ...site, segs: [...site.segs, seg(P(-20), P(20)), seg(P(20), P(14, 3)), seg(P(20), P(14, -3))], texts: [...site.texts, { ...P(26), h: 5, s: '真北' }] };
+    const r = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: withArrow }]);
+    expect(r.site?.north).toBe(30);
+    expect(r.report.found.join()).toContain('真北の矢印から方位を読みました（紙の上から時計回りに約 30°）');
+    expect(buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: siteSheet() }]).site?.north).toBeUndefined();
+  });
   it('配置図の敷地境界を読んで返し、知らせる（軒の線・家の外形は境界にしない）', () => {
     const r = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: siteSheet() }]);
     const bd = r.site!.boundary!;
