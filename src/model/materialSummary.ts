@@ -5,7 +5,7 @@
 import type { Building, Floor } from './building';
 import type { Doc } from './doc';
 import { computeEstimate, fittingSpec, pipeSpec } from './estimate';
-import { FIXTURE_CATALOG, fixtureBaseZ, groundZAt, isManhole } from './fixtures';
+import { FIXTURE_CATALOG, fixtureBaseZ, groundZAt, isManhole, manholeSize } from './fixtures';
 import type { Segment, SystemType, Vec3 } from './network';
 import { pointInPolygon } from './roomOps';
 import { outlineLoop } from './sketch';
@@ -131,7 +131,7 @@ export function materialSummary(doc: Doc, axis: MatAxis): MatSummary {
     const manhole = isManhole(fx.type);
     const z = manhole ? groundZAt(doc.building, doc.site, fx) : fixtureBaseZ(fx, floor);
     const c = at({ x: fx.x, y: fx.y, z }, !!fx.params?.existing);
-    if (manhole) add('排水・通気', 'manhole', FIXTURE_CATALOG[fx.type].label, `${fx.params?.shape === 'square' ? '□' : 'φ'}${fx.params?.diameter ?? FIXTURE_CATALOG[fx.type].size.w}`, '個', c, 1);
+    if (manhole) add('排水・通気', 'manhole', FIXTURE_CATALOG[fx.type].label, manholeSize(fx).label, '個', c, 1);
     else add('器具', 'fixture', FIXTURE_CATALOG[fx.type].label, '', '台', c, 1);
   }
 

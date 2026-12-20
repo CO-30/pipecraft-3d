@@ -71,6 +71,12 @@ export const FIXTURE_CATALOG: Record<FixtureType, FixtureDef> = {
 };
 export const MANHOLE_TYPES: FixtureType[] = ['manholeSewage', 'manholeRain', 'manholeTrap', 'manholeInvert', 'publicSewage', 'publicRain'];
 export const isManhole = (t: FixtureType) => MANHOLE_TYPES.includes(t);
+/** マスの形・口径と書き方（φ300・□350）。材料集計表と見積で同じ書き方にする */
+export function manholeSize(f: Pick<Fixture, 'type' | 'params'>): { shape: 'round' | 'square'; diameter: number; label: string } {
+  const shape = f.params?.shape === 'square' ? 'square' : 'round';
+  const diameter = f.params?.diameter ?? FIXTURE_CATALOG[f.type].size.w;
+  return { shape, diameter, label: `${shape === 'square' ? '□' : 'φ'}${diameter}` };
+}
 export const isHeader = (t: FixtureType) => t === 'waterHeader' || t === 'hotWaterHeader';
 /** 2D の略号 */
 export const MANHOLE_SHORT: Partial<Record<FixtureType, string>> = { manholeSewage: '汚', manholeRain: '雨', manholeTrap: 'ト', manholeInvert: 'イ', publicSewage: '公汚', publicRain: '公雨' };
