@@ -71,7 +71,7 @@ function NorthField() {
           onChange={(e) => setDeg(e.target.value)} onBlur={(e) => commitDeg(e.currentTarget)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /><span>°</span></span>
       </label>
       {north === undefined
-        ? <p className="muted small" data-testid="site-north-none">未設定のときは、排水平面図・給水平面図に方位記号を描きません。配置図の方位（真北の矢印）を見て入れてください。</p>
+        ? <p className="muted small" data-testid="site-north-none">未設定のときは、排水平面図・給水平面図に方位記号を描きません。配置図の方位（真北の矢印）を見て入れてください（「図面から自動で3Dにする」で配置図を選ぶと、矢印から読み取って入ります）。</p>
         : <p className="muted small">排水平面図・給水平面図の右上に方位記号（N）を描きます。</p>}
     </div>
   );

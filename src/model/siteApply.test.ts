@@ -33,4 +33,11 @@ describe('配置図の内容を工事に入れる（applySite）', () => {
     const old = { ...emptyDoc(), building: b, site: { siteAreaRead: 999 } };
     expect(applySite(old, b.floors[0].id, { items: [], levels: [], boundary: { ...boundary, areaRead: undefined } }).doc.site?.siteAreaRead).toBeUndefined();
   });
+  it('配置図の真北の向きを入れる。手で入れた方位があれば上書きしない', () => {
+    const b = createBuildingFromDims({ width: 8000, depth: 6000, floors: 1, floorHeight: 2900, wallThickness: 150, slabThickness: 200 });
+    expect(applySite({ ...emptyDoc(), building: b }, b.floors[0].id, { items: [], levels: [], north: 323 }).doc.site?.north).toBe(323);
+    const hand = { ...emptyDoc(), building: b, site: { north: 0 } };
+    expect(applySite(hand, b.floors[0].id, { items: [], levels: [], north: 323 }).doc.site?.north).toBe(0);
+    expect(applySite({ ...emptyDoc(), building: b }, b.floors[0].id, { items: [], levels: [] }).doc.site?.north).toBeUndefined();
+  });
 });

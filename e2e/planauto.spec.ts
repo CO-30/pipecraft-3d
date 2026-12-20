@@ -87,6 +87,11 @@ const lotPlan = () => sheet(100, ({ line, text }) => {
   line(-8000, D + 2500 + 6070, W + 8000, D + 2500 + 6070, 0.2); // 道路の向こう側
   text(W / 2, -1700, '隣地境界線'); text(W + 3300, D / 2, '隣地境界線'); text(-3300, D / 2, '隣地境界線');
   text(W / 2, D + 2800, '道路境界線'); text(W / 2, D + 5000, '道路幅員6,070'); text(W / 2 + 4000, D + 5000, '町道292号');
+  // 真北の矢印（紙の上から時計回りに 30°）: 軸・先の矢じり・先の先に「真北」（左の余白）
+  const a = Math.PI / 6, ux = Math.sin(a), uy = Math.cos(a), cx = -7000, cy = D / 2;
+  const P = (t: number, n = 0) => [cx + ux * t + uy * n, cy + uy * t - ux * n] as const;
+  line(...P(-1500), ...P(1500), 0.24); line(...P(1500), ...P(1100, 200), 0.24); line(...P(1500), ...P(1100, -200), 0.24);
+  text(...P(2000), '真北');
   text(3000, -4600, 'S:1/100', 12);
 }, false);
 
@@ -270,8 +275,10 @@ test.describe('図面から自動で3Dにする', () => {
     await expect(page.getByTestId('import-report')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('ir-found')).toContainText('敷地境界 4 辺');
     await expect(page.getByTestId('ir-found')).toContainText('道路に面する辺 1（幅員 6.07m・町道292号）');
+    await expect(page.getByTestId('ir-found')).toContainText('真北の矢印から方位を読みました（紙の上から時計回りに約 30°）');
     await page.getByTestId('ir-ok').click();
     const doc = await full(page);
+    expect(doc.site.north).toBe(30);
     expect(doc.site.boundary).toHaveLength(4);
     expect(doc.site.roads).toEqual([expect.objectContaining({ width: 6070, name: '町道292号' })]);
     expect(doc.site.boundaryFrom).toBe('drawing');
