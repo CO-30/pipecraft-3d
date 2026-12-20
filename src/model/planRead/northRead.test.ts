@@ -59,4 +59,20 @@ describe('配置図の真北の矢印（readNorth）', () => {
     const p = arrow(30);
     expect(readNorth({ ...p, texts: p.texts.map((t) => ({ ...t, x: t.x + 200 })) })).toBeUndefined();
   });
+  it('寸法線の端の斜線・敷地の角（90°）の近くの「N」「北」は矢印とみなさない', () => {
+    // 寸法線: 横の線の端を斜線が横切る。端の上に「N」
+    const dim = page([s(100, 300, 160, 300), s(157, 303, 163, 297)], [{ x: 160, y: 294, h: 5, s: 'N' }]);
+    expect(readNorth(dim)).toBeUndefined();
+    // 敷地の角: 2 本の線が直角に会う。角の近くに「北」
+    const corner = page([s(100, 300, 100, 240), s(100, 240, 104, 240)], [{ x: 100, y: 235, h: 5, s: '北' }]);
+    expect(readNorth(corner)).toBeUndefined();
+  });
+  it('同じくらい確かな矢印が別の向きで 2 つあれば読まない', () => {
+    const a = arrow(30), b = arrow(200);
+    const moved = { ...b, segs: b.segs.map((g) => ({ ...g, x1: g.x1 + 400, x2: g.x2 + 400 })), texts: b.texts.map((t) => ({ ...t, x: t.x + 400 })) };
+    expect(readNorth(page([...a.segs, ...moved.segs], [...a.texts, ...moved.texts]))).toBeUndefined();
+  });
+  it('小文字の「n」には応じない', () => {
+    expect(readNorth(arrow(30, 'n'))).toBeUndefined();
+  });
 });

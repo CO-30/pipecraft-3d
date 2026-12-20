@@ -8,7 +8,7 @@ import type { Vec2 } from '../building';
 import type { PSeg, VectorPage } from './sheet';
 
 const norm = (s: string) => s.normalize('NFKC').replace(/\s+/g, '');
-const LABEL = /^(真北|N|北|NORTH)$/i;
+const LABEL = /^(真北|N|北|NORTH)$/;
 const len = (s: PSeg) => Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
 
 /** 線分どうしが交わる点の、それぞれの線の上の位置（0〜1）。平行なら null */
@@ -33,18 +33,29 @@ export function readNorth(page: VectorPage): { deg: number; tip: Vec2 } | undefi
       const [tip, tail, dTip, dTail] = d1 <= d2 ? [{ x: g.x1, y: g.y1 }, { x: g.x2, y: g.y2 }, d1, d2] : [{ x: g.x2, y: g.y2 }, { x: g.x1, y: g.y1 }, d2, d1];
       if (dTip > 3 * h || dTail < dTip + L / 2) continue;
       const ux = (tip.x - tail.x) / L, uy = (tip.y - tail.y) / L;
-      const others = page.segs.filter((o) => o !== g);
-      // 矢じり: 先から軸の 2 割以内に端がある、軸と向きの違う短い線
-      const head = others.some((o) => len(o) < L * 0.5 && Math.min(Math.hypot(o.x1 - tip.x, o.y1 - tip.y), Math.hypot(o.x2 - tip.x, o.y2 - tip.y)) < L * 0.2
-        && Math.abs(((o.x2 - o.x1) * ux + (o.y2 - o.y1) * uy) / len(o)) < 0.995);
+      const near = (p: Vec2, q: Vec2, r: number) => Math.hypot(p.x - q.x, p.y - q.y) <= r;
+      const snap = Math.max(1, L * 0.05);
+      // 矢じり: 先から後ろ向きに 8〜60° 開いた線。軸の両側にあるか、片側でもその線の先が軸へ戻っていれば（片矢じり）矢じりとみる。
+      // 敷地の角（90°）や寸法線の端の斜線（先を横切る）は当てはまらない
+      const strokes = page.segs.filter((o) => o !== g && (near({ x: o.x1, y: o.y1 }, tip, snap) || near({ x: o.x2, y: o.y2 }, tip, snap))).flatMap((o) => {
+        const q = near({ x: o.x1, y: o.y1 }, tip, snap) ? { x: o.x2, y: o.y2 } : { x: o.x1, y: o.y1 };
+        const vx = q.x - tip.x, vy = q.y - tip.y, vl = Math.hypot(vx, vy);
+        if (vl < 1e-6 || vl > L * 0.5) return [];
+        const back = -(vx * ux + vy * uy) / vl;
+        return back > 0.5 && back < 0.99 ? [{ q, side: Math.sign(ux * vy - uy * vx) }] : [];
+      });
+      const onAxis = (p: Vec2) => { const t = (p.x - tail.x) * ux + (p.y - tail.y) * uy; return t > 0 && t < L && Math.abs((p.x - tail.x) * uy - (p.y - tail.y) * ux) <= snap; };
+      const head = (strokes.some((a) => a.side > 0) && strokes.some((a) => a.side < 0))
+        || strokes.some((a) => page.segs.some((o) => o !== g && ((near({ x: o.x1, y: o.y1 }, a.q, snap) && onAxis({ x: o.x2, y: o.y2 })) || (near({ x: o.x2, y: o.y2 }, a.q, snap) && onAxis({ x: o.x1, y: o.y1 })))));
       // 横棒: 軸と 45° 以上の角度で、軸の中ほどで交わる線
-      const bar = others.some((o) => {
+      const bar = page.segs.some((o) => {
+        if (o === g) return false;
         const c = cross(g, o);
         return c && c.t > 0.1 && c.t < 0.9 && c.u >= 0 && c.u <= 1 && len(o) < L && Math.abs(((o.x2 - o.x1) * ux + (o.y2 - o.y1) * uy) / len(o)) < Math.SQRT1_2;
       });
       // 丸: 軸の中点のまわり（軸の 3〜7 割の距離）に短い線が 8 本以上
       const mx = (g.x1 + g.x2) / 2, my = (g.y1 + g.y2) / 2;
-      const ring = others.filter((o) => len(o) < L / 4 && [Math.hypot(o.x1 - mx, o.y1 - my), Math.hypot(o.x2 - mx, o.y2 - my)].every((r) => r > L * 0.3 && r < L * 0.7)).length >= 8;
+      const ring = page.segs.filter((o) => o !== g && len(o) < L / 4 && [Math.hypot(o.x1 - mx, o.y1 - my), Math.hypot(o.x2 - mx, o.y2 - my)].every((r) => r > L * 0.3 && r < L * 0.7)).length >= 8;
       const marks = +head + +bar + +ring;
       if (!marks) continue;
       const deg = ((Math.round((Math.atan2(ux, -uy) * 180) / Math.PI) % 360) + 360) % 360;
@@ -52,6 +63,10 @@ export function readNorth(page: VectorPage): { deg: number; tip: Vec2 } | undefi
     }
   }
   if (!cands.length) return undefined;
-  const best = cands.sort((a, b) => b.marks - a.marks || a.gap - b.gap)[0];
+  cands.sort((a, b) => b.marks - a.marks || a.gap - b.gap);
+  const best = cands[0];
+  // 同じ確からしさで向きの違う矢印が 2 つ以上あれば、どれか決められないので読まない（推測で入れない）
+  const diff = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+  if (cands.some((c) => c.marks === best.marks && diff(c.deg, best.deg) > 5)) return undefined;
   return { deg: best.deg, tip: best.tip };
 }
