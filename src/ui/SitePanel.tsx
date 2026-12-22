@@ -11,7 +11,7 @@ const m3 = (mm: number) => (mm / 1000).toFixed(3);
  * 道路の辺の入力欄（道路名・幅員）。辺ごとに作り直し（key）、欄が消えるとき（図面の別の辺をタップした等。blur が起きない）にも
  * 打ちかけの値をその辺に保存する
  */
-function EdgeField({ edge, value, label, testId, placeholder, numeric, unit }: { edge: number; value: string; label: string; testId: string; placeholder: string; numeric?: boolean; unit?: string }) {
+function EdgeField({ edge, value, label, testId, placeholder, numeric, unit, field = 'name' }: { edge: number; value: string; label: string; testId: string; placeholder: string; numeric?: boolean; unit?: string; field?: 'name' | 'kind' }) {
   const [v, setV] = useState(value);
   const typed = useRef(value), saved = useRef(value);
   useEffect(() => { setV(value); typed.current = value; saved.current = value; }, [value]);
@@ -22,7 +22,7 @@ function EdgeField({ edge, value, label, testId, placeholder, numeric, unit }: {
       const n = Number(t);
       if (t !== '' && !(Number.isFinite(n) && n > 0 && n <= 60000)) { setV(saved.current); typed.current = saved.current; return; }
       useStore.getState().setSiteRoad(edge, { width: t === '' ? undefined : Math.round(n) });
-    } else useStore.getState().setSiteRoad(edge, { name: t || undefined });
+    } else useStore.getState().setSiteRoad(edge, { [field]: t || undefined });
     saved.current = t;
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -181,6 +181,7 @@ export function SitePanel() {
                   <button data-testid="site-width-guess-use" onClick={() => st.setSiteRoad(ei, { width: road.widthGuess })}>この値を使う</button></p>
               )}
               <EdgeField key={'n' + ei} edge={ei} value={road.name ?? ''} label="道路名" testId="site-road-name" placeholder="例: 町道292号" />
+              <EdgeField key={'k' + ei} edge={ei} value={road.kind ?? ''} label="道路の種類" field="kind" testId="site-road-kind" placeholder="例: 法42条1項1号" />
             </>
           )}
           <button data-testid="site-edge-split" onClick={() => st.insertSiteVertex(ei)}>この辺の真ん中に点を足す</button>

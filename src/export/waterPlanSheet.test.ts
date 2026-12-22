@@ -3,7 +3,7 @@ import { BUILTIN_PROFILES, STANDARD_PROFILE } from '../model/municipality';
 import { renderWaterPlanSheet } from './waterPlanSheet';
 import { renderDrainPlanSheet } from './drainPlanSheet';
 import type { Doc } from '../model/doc';
-import { addFloor, emptyBuilding } from '../model/building';
+import { addFloor, addWall, emptyBuilding } from '../model/building';
 import { placeFixture } from '../model/fixtures';
 import { addPolyline, emptyNetwork } from '../model/network';
 import { findTextOutside, findTextOverlaps } from './labelLayout';
@@ -258,7 +258,8 @@ describe('他の階への立て管の旗記号（実物: 赤い三角＋「2階�
     let net = addPolyline(emptyNetwork(), [{ x: 8000, y: 0, z: -300 }, { x: 8000, y: 0, z: f3.elevation + 500 }, { x: 9000, y: 0, z: f3.elevation + 500 }], { system: 'water', diameter: 13, material: 'PB' }).net;
     net = addPolyline(net, [{ x: 0, y: 0, z: f2.elevation + 500 }, { x: 1000, y: 0, z: f2.elevation + 500 }], { system: 'water', diameter: 13, material: 'PB' }).net;
     const doc: Doc = { building: b, network: net, fixtures: {}, site: { designGL: 0 } };
-    const sheet = renderWaterPlanSheet(doc, STANDARD_PROFILE, meta)!;
+    // 横に並べる形（壁も描く）で確かめる
+    const sheet = renderWaterPlanSheet(doc, STANDARD_PROFILE, { ...meta, inside: 'walls' })!;
     const fs = flags(sheet).slice(0, -1); // 最後は凡例の見本
     expect(fs).toHaveLength(3); // 1・2・3 階
     // 旗は自分の平面の範囲の中。平面は上の階から左に並び（間 12mm）、範囲は管・旗のまわり 1200mm。
@@ -271,6 +272,42 @@ describe('他の階への立て管の旗記号（実物: 赤い三角＋「2階�
     expect(x3).toBeLessThan(x2);
     expect(x2).toBeLessThan(x1);
     expect(findTextOverlaps(sheet)).toEqual([]);
+  });
+  it('建物の中を空白（既定）: 2 階は 1 階のすぐ下。外壁だけ描き、間仕切り・器具の外形は描かない（器具の名前は書く）', () => {
+    let b = addFloor(emptyBuilding(), { height: 3000 }).b;
+    b = addFloor(b, { height: 2800 }).b;
+    const [f1, f2] = b.floors;
+    for (const f of [f1, f2]) {
+      const pts = [{ x: 0, y: 0 }, { x: 8000, y: 0 }, { x: 8000, y: 6000 }, { x: 0, y: 6000 }];
+      for (let k = 0; k < 4; k++) b = addWall(b, f.id, pts[k], pts[(k + 1) % 4], { kind: 'exterior' }).b;
+      b = addWall(b, f.id, { x: 4000, y: 0 }, { x: 4000, y: 6000 }, { kind: 'interior' }).b;
+    }
+    let doc: Doc = { building: b, network: emptyNetwork(), fixtures: {}, site: { designGL: 0 } };
+    doc = placeFixture(doc, f2.id, 'washbasin', { x: 2000, y: 3000 }).doc;
+    const z2 = f2.elevation + 500;
+    doc = { ...doc, network: addPolyline(emptyNetwork(), [{ x: 1000, y: 1000, z: -300 }, { x: 2000, y: 1000, z: -300 }, { x: 2000, y: 1000, z: z2 }, { x: 2000, y: 3000, z: z2 }], { system: 'water', diameter: 13, material: 'PB' }).net };
+    const blank = renderWaterPlanSheet(doc, STANDARD_PROFILE, meta)!;
+    const walls = renderWaterPlanSheet(doc, STANDARD_PROFILE, { ...meta, inside: 'walls' })!;
+    const names = (sh: Sheet) => sh.ops.filter((o): o is Extract<Op, { t: 'text' }> => o.t === 'text' && /^[12]階$/.test(o.s));
+    const wallLines = (sh: Sheet) => sh.ops.filter((o) => o.t === 'line' && (o as { color?: string }).color === '#6b7280');
+    // 階の名前（図の下）: 空白は 2 階が 1 階より下（旗の「2階」も 1 階の図の中なので、いちばん下の「2階」で比べる）
+    const y = (sh: Sheet, s: string) => names(sh).filter((t) => t.s === s).map((t) => t.y);
+    expect(Math.max(...y(blank, '2階'))).toBeGreaterThan(Math.max(...y(blank, '1階')) + 20);
+    // 縦に並べたとき、1 階から 2 階への立て管の旗は 1 階・2 階で同じ横位置（各階の左右の範囲をそろえる）
+    const fl = flags(blank).slice(0, -1).map((f) => f.pts[0][0]);
+    expect(fl).toHaveLength(2);
+    expect(Math.abs(fl[0] - fl[1])).toBeLessThan(0.01);
+    // 外壁だけ（間仕切りは描かない）。壁ありは間仕切りも
+    const ext = Object.values(doc.building.walls).filter((w) => w.kind === 'exterior').length;
+    expect(wallLines(blank)).toHaveLength(ext);
+    expect(wallLines(walls)).toHaveLength(Object.keys(doc.building.walls).length);
+    // 器具の外形（灰の線の多角形）は描かないが、名前は書く
+    const fixPolys = (sh: Sheet) => sh.ops.filter((o) => o.t === 'poly' && (o as { color?: string }).color === '#9ca3af');
+    expect(fixPolys(blank)).toHaveLength(0);
+    expect(fixPolys(walls).length).toBeGreaterThan(0);
+    expect(blank.ops.some((o) => o.t === 'text' && o.s === '洗面台')).toBe(true);
+    expect(findTextOverlaps(blank)).toEqual([]);
+    expect(findTextOutside(blank).filter((s) => !s.startsWith('本図は'))).toEqual([]);
   });
   it('1 階建て・同じ階の中の立ち上がりには旗を描かない', () => {
     expect(flags(renderWaterPlanSheet(headerHouse(), STANDARD_PROFILE, meta)!)).toHaveLength(0);

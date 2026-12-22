@@ -19,6 +19,7 @@ import { planSymbol, type Fill2D, type Prim2D } from '../model/fixtureShapes';
 import { levelSummary, underfloorText } from '../model/levels';
 import { SELECT_COLOR, systemColor, useColors } from './colors';
 import { underlayBlend, underlayCorners, underlayDrawOpacity } from '../model/underlay';
+import { outlineLoop } from '../model/sketch';
 import { pointInRing } from '../model/geo';
 import { edgeLength, hitSite, roadLines } from '../model/site';
 import { memberCorners, membersOf, stairSteps } from '../model/members';
@@ -678,6 +679,8 @@ export function PlanView() {
   const nk = Math.max(0.6, Math.min(1, vw.scale / 0.05));
   const attributions = [...new Set(unders.map((u) => u.attribution).filter(Boolean))] as string[];
   const walls = Object.values(building.walls).filter((w) => w.floorId === floorId);
+  // 下敷きの「建物の中を隠す」で抜く所: この階の外壁の輪（1 周つながっていなければ隠さない）
+  const outlineHole = unders.some((u) => u.hideInside) ? (() => { const l = outlineLoop(building, floorId); return l ? l.corners.map((id) => building.corners[id]) : null; })() : null;
 
   const strokePath = stroke?.map(toScreen).map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
 
@@ -693,10 +696,21 @@ export function PlanView() {
       }}>
       {unders.map((u) => {
         const c = toScreen(u.center), k = u.mmPerPx * vw.scale;
+        // 建物の中を隠す: 外壁の輪の中を mask で抜く（乗算で重ねるので白で塗っても消えない）
+        const hole = u.hideInside ? outlineHole : null;
+        const maskId = `ulm-${u.id}`;
         return (
-          <g key={u.id} data-underlay={u.id} opacity={underlayDrawOpacity(u.opacity, vis)} pointerEvents="none" style={underlayBlend(u) ? { mixBlendMode: underlayBlend(u) } : undefined}
-            transform={`translate(${c.x} ${c.y}) rotate(${-u.rotation}) scale(${k})`}>
-            <image href={u.src} x={-u.widthPx / 2} y={-u.heightPx / 2} width={u.widthPx} height={u.heightPx} preserveAspectRatio="none" />
+          <g key={u.id} data-underlay={u.id} data-hide-inside={hole ? '1' : undefined} opacity={underlayDrawOpacity(u.opacity, vis)} pointerEvents="none" style={underlayBlend(u) ? { mixBlendMode: underlayBlend(u) } : undefined}
+            mask={hole ? `url(#${maskId})` : undefined}>
+            {hole && (
+              <mask id={maskId} maskUnits="userSpaceOnUse" x={-1e6} y={-1e6} width={2e6} height={2e6}>
+                <rect x={-1e6} y={-1e6} width={2e6} height={2e6} fill="#fff" />
+                <polygon points={hole.map(toScreen).map((p) => `${p.x},${p.y}`).join(' ')} fill="#000" />
+              </mask>
+            )}
+            <g transform={`translate(${c.x} ${c.y}) rotate(${-u.rotation}) scale(${k})`}>
+              <image href={u.src} x={-u.widthPx / 2} y={-u.heightPx / 2} width={u.widthPx} height={u.heightPx} preserveAspectRatio="none" />
+            </g>
           </g>
         );
       })}

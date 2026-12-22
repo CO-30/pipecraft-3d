@@ -112,7 +112,74 @@ const parseWidth = (s: string): number | undefined => {
   const mm = raw.includes(',') || m[2] === 'mm' || (v >= 100 && m[2] !== 'm') ? v : v * 1000;
   return mm >= 1000 && mm <= 60000 ? Math.round(mm) : undefined;
 };
-const ROAD_NAME = /(国道|県道|府道|都道|道道|市道|町道|村道|区道|私道)[0-9A-Za-z\-一-龥ぁ-んァ-ン]*?号|(国道|県道|府道|都道|道道|市道|町道|村道|区道|私道)/;
+/** 道路の種類（建築基準法の道路）。「建築基準法42条1項1号」「法第42条第2項」→「法42条1項1号」「法42条2項」 */
+const ROAD_KIND = /(?:建築基準)?法第?42条第?(\d)項(?:第?(\d+)号)?/;
+export function parseRoadKind(s: string): string | undefined {
+  const m = ROAD_KIND.exec(norm(s));
+  return m ? `法42条${m[1]}項${m[2] ? `${m[2]}号` : ''}` : undefined;
+}
+// 道路名: 「町道292号」「市道1号」、または「区8-1号線」「与那城58号線」（種類の「42条1項1号」は先に除いて読む）
+const ROAD_NAME_RE = /(国道|県道|府道|都道|道道|市道|町道|村道|区道|私道)[0-9A-Za-z\-一-龥ぁ-んァ-ン]*?号線?|[一-龥ぁ-んァ-ン]{0,8}\d+(?:-\d+)?号線|(国道|県道|府道|都道|道道|市道|町道|村道|区道|私道)/;
+const ROAD_NAME = { exec: (s: string) => ROAD_NAME_RE.exec(s.replace(new RegExp(ROAD_KIND.source, 'g'), ' ').replace(/^(?:前面)?道路/, '')) };
+
+/**
+ * 1 文字ずつに分かれた文字（縦書きの「道／路／幅／員」など）を、縦か横に並んだものどうしでつなぐ。
+ * 隣の 1 文字までの距離がいちばん近い 1 文字の間隔の 1.6 倍以内（かつ 800mm 以内）で、並ぶ向きに沿っているものを 1 本にする（数字だけの並びはつながない）。
+ * 縦は上（y の大きい方）から、横は左から読む。つないだ文字は元の 1 文字の代わりに置く
+ */
+/** 1 文字ずつの文字をつなぐ間隔の上限(mm)。1/200 の図面で 3mm の文字なら 600mm */
+const MAX_CHAR_GAP = 800;
+export function joinCharRuns(texts: WText[]): WText[] {
+  const ones = texts.map((t, i) => ({ t, i })).filter((x) => norm(x.t.s).length === 1);
+  if (ones.length < 2) return texts;
+  const nn = ones.map((a) => Math.min(...ones.filter((b) => b !== a).map((b) => Math.hypot(a.t.x - b.t.x, a.t.y - b.t.y))));
+  const used = new Set<number>();
+  const out: WText[] = [];
+  for (const dir of ['v', 'h'] as const) {
+    const link = new Map<number, number>(); // k → 次の文字の番号（縦は下、横は右）
+    ones.forEach((a, k) => {
+      let best = -1, bd = Infinity;
+      ones.forEach((b, j) => {
+        if (j === k) return;
+        const along = dir === 'v' ? a.t.y - b.t.y : b.t.x - a.t.x, side = dir === 'v' ? Math.abs(a.t.x - b.t.x) : Math.abs(a.t.y - b.t.y);
+        if (along <= 0 || side > 0.3 * along || along > 1.6 * Math.min(nn[k], nn[j]) || along > MAX_CHAR_GAP) return;
+        if (along < bd) { bd = along; best = j; }
+      });
+      if (best >= 0) link.set(k, best);
+    });
+    const hasPrev = new Set(link.values());
+    const digitsOnly = (chain: number[]) => chain.every((c) => /^[\d.,]$/.test(norm(ones[c].t.s)));
+    ones.forEach((_, k) => {
+      if (hasPrev.has(k) || !link.has(k) || used.has(k)) return;
+      const chain = [k];
+      while (link.has(chain.at(-1)!) && !chain.includes(link.get(chain.at(-1)!)!) && !used.has(link.get(chain.at(-1)!)!)) chain.push(link.get(chain.at(-1)!)!);
+      // 数字だけの並び（寸法の数字・番号）はつながない（離れた数字を 1 つの数にしない）
+      if (chain.length < 2 || digitsOnly(chain)) return;
+      chain.forEach((c) => used.add(c));
+      const xs = chain.map((c) => ones[c].t);
+      out.push({ x: xs.reduce((t, q) => t + q.x, 0) / xs.length, y: xs.reduce((t, q) => t + q.y, 0) / xs.length, s: xs.map((q) => norm(q.s)).join('') });
+    });
+  }
+  if (!out.length) return texts;
+  const drop = new Set([...used].map((k) => ones[k].i));
+  return [...texts.filter((_, i) => !drop.has(i)), ...out];
+}
+
+/**
+ * 「道路幅員」の文字と数字が別々の文字になっている図面: 文字のいちばん近く（reach mm 以内）の数字を幅員とみて、
+ * 「道路幅員6,000」の 1 つの文字にした写しを足す（元の文字はそのまま）
+ */
+function pairWidthLabels(texts: WText[], reach: number): WText[] {
+  const num = /^[\d,]+(?:\.\d+)?(?:mm|m)?$/;
+  const extra: WText[] = [];
+  for (const t of texts) {
+    if (!/^(?:道路)?幅員[:：]?$/.test(norm(t.s))) continue;
+    // 幅員らしい数字だけ（1〜60m。「17.448」のように小数 3 桁の境界の長さ(m)は除く）
+    const n = texts.filter((q) => num.test(norm(q.s)) && !/\.\d{3}$/.test(norm(q.s)) && parseWidth(`幅員${norm(q.s)}`) !== undefined && Math.hypot(q.x - t.x, q.y - t.y) <= reach).sort((p, q) => Math.hypot(p.x - t.x, p.y - t.y) - Math.hypot(q.x - t.x, q.y - t.y))[0];
+    if (n) extra.push({ x: t.x, y: t.y, s: `道路幅員${norm(n.s)}` });
+  }
+  return [...texts, ...extra];
+}
 
 /** 点から線分までの距離 */
 function distSeg(p: Vec2, a: Vec2, b: Vec2): number {
@@ -123,6 +190,7 @@ function distSeg(p: Vec2, a: Vec2, b: Vec2): number {
 
 export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2; b: Vec2 }[]): BoundaryRead | null {
   if (!houseWalls.length) return null;
+  texts = pairWidthLabels(joinCharRuns(texts), 1500);
   const hx = houseWalls.flatMap((w) => [w.a.x, w.b.x]), hy = houseWalls.flatMap((w) => [w.a.y, w.b.y]);
   const hb = { x0: Math.min(...hx), y0: Math.min(...hy), x1: Math.max(...hx), y1: Math.max(...hy) };
   const c0 = { x: (hb.x0 + hb.x1) / 2, y: (hb.y0 + hb.y1) / 2 };
@@ -279,7 +347,8 @@ export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2
       }
     }
     const nm = texts.map((t) => ({ t, m: ROAD_NAME.exec(norm(t.s)) })).filter((x) => x.m && mine(x.t)).sort((p, q) => near(p.t) - near(q.t))[0];
-    return { edge: k, ...(width ? { width } : {}), ...(widthGuess ? { widthGuess } : {}), ...(nm ? { name: nm.m![0] } : {}) };
+    const kd = texts.map((t) => ({ t, k: parseRoadKind(t.s) })).filter((x) => x.k && mine(x.t)).sort((p, q) => near(p.t) - near(q.t))[0];
+    return { edge: k, ...(width ? { width } : {}), ...(widthGuess ? { widthGuess } : {}), ...(nm ? { name: nm.m![0].trim() } : {}), ...(kd ? { kind: kd.k } : {}) };
   });
   const am = texts.map((t) => /敷地面積[:：]?([\d,]+(?:\.\d+)?)(?:m2|m²)/.exec(norm(t.s))).find(Boolean);
   const areaRead = am ? Number(am[1].replace(/,/g, '')) : undefined;

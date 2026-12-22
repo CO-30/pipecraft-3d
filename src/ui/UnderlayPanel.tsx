@@ -166,6 +166,9 @@ export function UnderlayPanel() {
               }}
               onPointerUp={() => st.endDrag()} onPointerCancel={() => st.endDrag()} onBlur={() => st.endDrag()} />
           </label>
+          <label className="field inline small" title="外壁で囲まれた所の図面を隠し、道路・敷地だけ見せます（外壁が 1 周つながっているとき）">
+            <input type="checkbox" data-testid="ul-hide-inside" checked={!!active.hideInside} onChange={(e) => st.updateUnderlay(active.id, { hideInside: e.target.checked })} /> 建物の中を隠す（道路・敷地だけ見せる）
+          </label>
           <div className="row">
             <span className="small">回転</span>
             <button onClick={() => st.updateUnderlay(active.id, { rotation: active.rotation + 90 })}>⟲90°</button>

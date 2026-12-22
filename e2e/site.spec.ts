@@ -154,3 +154,39 @@ test('敷地と道路を入れると、給水平面図に取出し（配水管�
   await expect(preview).toContainText(/\d\.\d+m/);
   await page.screenshot({ path: evidence('site-intake-05-taplocate-tri') });
 });
+
+test('給水平面図は建物の中を空白にし、2 階を 1 階の下に並べる（壁・器具の形も描く形に切り替えられる）。道路の種類を入れられる', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('open-sample').click();
+  await expect(page.getByTestId('editor')).toBeVisible();
+  await page.evaluate(() => {
+    const s = (window as any).__pc.getState();
+    const ps = Object.values(s.doc.network.nodes).map((n: any) => n.pos) as { x: number; y: number }[];
+    const x0 = Math.min(...ps.map((p) => p.x)) - 1500, x1 = Math.max(...ps.map((p) => p.x)) + 1500;
+    const y0 = Math.min(...ps.map((p) => p.y)) - 1500, y1 = Math.max(...ps.map((p) => p.y)) + 1500;
+    s.setSiteBoundary([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]);
+    s.setSiteRoad(0, { width: 6000, name: '区8-1号線' });
+  });
+  await show(page, '2D');
+  await useTool(page, 'site');
+  // 道路の辺を選んで「道路の種類」を入れる（辺のタップは上のテストで確認済み）
+  await page.evaluate(() => (window as any).__pc.getState().select({ kind: 'siteEdge', id: '0' }));
+  const kind = page.getByTestId('site-road-kind');
+  await kind.fill('法42条1項1号');
+  await kind.press('Enter');
+  await expect.poll(async () => page.evaluate(() => (window as any).__pc.getState().doc.site?.roads?.[0]?.kind)).toBe('法42条1項1号');
+  await page.getByTestId('open-shinsei').click();
+  await page.getByTestId('shinsei-kind-wplan').click();
+  const preview = page.getByTestId('shinsei-preview');
+  await expect(preview).toContainText('法42条1項1号道路 区8-1号線');
+  const walls = page.getByTestId('wplan-walls');
+  await expect(walls).not.toBeChecked();
+  // 器具の外形（灰の線の多角形）は空白では量水器だけ。切り替えると器具の形も描く
+  const fixtureShapes = () => preview.locator('polyline[stroke="#9ca3af"]').count();
+  await expect.poll(fixtureShapes).toBeLessThanOrEqual(1);
+  const blank = await fixtureShapes();
+  await page.screenshot({ path: evidence('site-wplan-blank') });
+  await walls.check();
+  await expect.poll(fixtureShapes).toBeGreaterThan(blank);
+  await expect.poll(async () => page.evaluate(() => (window as any).__pc.getState().doc.site?.waterPlanInside)).toBe('walls');
+});

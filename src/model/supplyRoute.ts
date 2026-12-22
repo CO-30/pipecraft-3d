@@ -20,6 +20,7 @@ import { makeYardRouter } from './yardRoute';
 import { closestPoints } from './clash';
 import { outerDiameter } from './slope';
 import { membersOf } from './members';
+import { hatchesOn } from './hatch';
 import { addPolyline, addRiser, insertValve, segmentsAt, splitSegment, type PipeNode, type SegmentAttrs, type SystemType, type Vec3 } from './network';
 
 /** 床下の配管の高さ（1 階の床から mm） */
@@ -722,6 +723,9 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
     return [at, [side, { x: -side.x, y: -side.y }, { x: 1, y: 0 }, { x: -1, y: 0 }]];
   };
 
+  /** 1 階の床下点検口（建物の中にあるもの）。あればヘッダーをその周りに置く */
+  const hatch: Vec2 | undefined = hatchesOn(cur, base.id).find((p) => inside(p));
+  if (hatch && !headerFixtures().length) notes.push('ヘッダーは床下点検口の近くに置きました（メモ「床下点検口」を動かして押し直すと、置く場所が変わります）');
   // --- 給水: メーター → 給水ヘッダー → 器具・給湯器の入口 ---
   const waterTargets: { end: string; fixtureId: string; dia: number; port: string }[] = targets.water.map((t) => ({ end: t.end.id, fixtureId: t.fixtureId, dia: 13, port: t.port }));
   if (heaterIn && free(heaterIn) && !heaterOutdoor) {
@@ -731,8 +735,9 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
   }
   if (waterTargets.length) {
     if (!free(meterOut) && !feedNode) notes.push('メーターの出口にはすでに配管があるため、引込は足していません（給水ヘッダーの入口は手でつないでください）');
-    const near = feedEntry ? feedEntry.eIn : { x: (bounds.x0 + bounds.x1) / 2, y: (bounds.y0 + bounds.y1) / 2 };
-    const inward = feedEntry ? { x: -feedEntry.n.x, y: -feedEntry.n.y } : toward(near, waterTargets.map((t) => cur.network.nodes[t.end].pos));
+    // 床下点検口があれば、その周り（2026-12-22 ユーザー: ヘッダーは大抵 床下点検口の周りに置く）
+    const near = hatch ?? (feedEntry ? feedEntry.eIn : { x: (bounds.x0 + bounds.x1) / 2, y: (bounds.y0 + bounds.y1) / 2 });
+    const inward = !hatch && feedEntry ? { x: -feedEntry.n.x, y: -feedEntry.n.y } : toward(near, waterTargets.map((t) => cur.network.nodes[t.end].pos));
     // 引込が引けない（メーターの出口にもう管がある など）ときは、これまでどおりヘッダーで（入口は手でつなぐ）
     const feedId = mode === 'avoid' && !headerFixtures().some((f) => f.type === 'waterHeader') ? ensureFeed() : null;
     if (feedId) needHeader.water = branch('water', feedId, waterTargets);
@@ -788,8 +793,8 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
         else { const w = wallLink(heaterOut, attrs('hotWater', 20)); hotFeed = w?.id ?? null; hotEntry = w?.e ?? null; }
       }
       const feedHot = (inNode: PipeNode, f: Fixture): boolean => !!hotFeed && connect(hotFeed, inNode.id, attrs('hotWater', 20), [inletDir(f, inNode)]);
-      const near = hotFeed ? cur.network.nodes[hotFeed].pos : heaterOut.pos;
-      const inward = hotEntry ? { x: -hotEntry.n.x, y: -hotEntry.n.y } : toward(near, targets.hotWater.map((t) => t.end.pos));
+      const near = hatch ?? (hotFeed ? cur.network.nodes[hotFeed].pos : heaterOut.pos);
+      const inward = !hatch && hotEntry ? { x: -hotEntry.n.x, y: -hotEntry.n.y } : toward(near, targets.hotWater.map((t) => t.end.pos));
       const hotList = targets.hotWater.map((t) => ({ end: t.end.id, fixtureId: t.fixtureId, dia: 13, port: t.port }));
       if (mode === 'avoid' && hotFeed && !headerFixtures().some((f) => f.type === 'hotWaterHeader')) needHeader.hot = branch('hotWater', hotFeed, hotList);
       else {

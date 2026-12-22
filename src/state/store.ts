@@ -302,7 +302,7 @@ type State = {
   scalePick: { id: string; pts: Vec2[] } | null;
   setActiveUnderlay(id: string | null): void;
   addUnderlay(u: Omit<Underlay, 'id'>): string;
-  updateUnderlay(id: string, patch: Partial<Pick<Underlay, 'label' | 'opacity' | 'rotation' | 'center' | 'mmPerPx'>>): void;
+  updateUnderlay(id: string, patch: Partial<Pick<Underlay, 'label' | 'opacity' | 'rotation' | 'center' | 'mmPerPx' | 'hideInside'>>): void;
   /** PDF 図面の縮尺（1/n）を選び直す */
   setUnderlayPaperScale(id: string, n: number): void;
   deleteUnderlay(id: string): void;

@@ -28,6 +28,9 @@ export type WaterPlanMeta = SheetMeta & {
   /** 管の長さ(mm)。竣工図では実測長（無ければ図面の 3D の長さ） */
   lengthOf?: (segId: string) => number;
   title?: string;
+  /** 建物の中の描き方。blank（既定）: 外壁の線と器具の名前・口だけ（間仕切り・器具の外形は描かない）、2 階は 1 階のすぐ下に並べる。
+   * walls: 壁と器具の外形も描き、上の階を左に並べる（南部水道企業団で受理された実物の並び） */
+  inside?: 'blank' | 'walls';
 };
 
 const WALL = '#6b7280';
@@ -103,7 +106,9 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     plans.push({ f, box: { minX: Math.min(...xs) - 1200, minY: Math.min(...ys) - 1200, maxX: Math.max(...xs) + 1200, maxY: Math.max(...ys) + 1200 }, segs: fs, own });
   }
   if (!plans.length) return undefined;
-  plans.reverse(); // 上の階を左に（実物の並び）
+  // 2026-12-22 ユーザー: 取り込んだ図面の中身は空にし、2 階は 1 階のすぐ下に（道路から入った給水が各階の器具へつながる様子を見る）
+  const blank = (meta.inside ?? 'blank') === 'blank';
+  if (!blank) plans.reverse(); // 上の階を左に（実物の並び）
 
   // 取出し（配水管・サドル分水栓・引込）: 量水器・境界・道路の幅員が揃うときだけ（作り物を書かない）
   const intakeR = resolveIntake(doc);
@@ -132,12 +137,35 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   const titleH = 7 * profile.paper.titleBlockFields.length + 6;
   const area = { x: 20, y: top, w: W - 40, h: H - top - 12 - titleH - 4 };
   const GAP = 12;
-  const totalW = plans.reduce((t, p) => t + (p.box.maxX - p.box.minX), 0);
-  const maxH = Math.max(...plans.map((p) => p.box.maxY - p.box.minY));
-  const scale = SCALES.find((n) => n >= 50 && totalW / n + GAP * (plans.length - 1) <= area.w && maxH / n <= area.h) ?? SCALES[SCALES.length - 1];
-  const used = totalW / scale + GAP * (plans.length - 1);
-  let cursor = area.x + Math.max(0, (area.w - used) / 2);
-  sheet.content = { x: cursor - 8, y: area.y + (area.h - maxH / scale) / 2 - 10, w: used + 16, h: maxH / scale + 20 };
+  const wOf = (p: FloorPlan) => p.box.maxX - p.box.minX, hOf = (p: FloorPlan) => p.box.maxY - p.box.minY;
+  const totalW = plans.reduce((t, p) => t + wOf(p), 0), maxH = Math.max(...plans.map(hOf));
+  const totalH = plans.reduce((t, p) => t + hOf(p), 0);
+  const rowScale = SCALES.find((n) => n >= 50 && totalW / n + GAP * (plans.length - 1) <= area.w && maxH / n <= area.h) ?? SCALES[SCALES.length - 1];
+  // 階の名前の文字の分だけ縦の間を広く
+  const VGAP = GAP + 4;
+  // 縦に並べるときは各階の左右の範囲をそろえるので、幅は全部の階を合わせた幅
+  const unionW = Math.max(...plans.map((p) => p.box.maxX)) - Math.min(...plans.map((p) => p.box.minX));
+  const colScale = SCALES.find((n) => n >= 50 && totalH / n + VGAP * (plans.length - 1) <= area.h && unionW / n <= area.w) ?? SCALES[SCALES.length - 1];
+  // 縦に並べるのは、横に並べたときより縮尺が 1 段（1/100 → 1/150 など）までしか小さくならないとき（それ以上小さくなって読めなくなるなら横に並べる）
+  const oneDown = SCALES[Math.min(SCALES.length - 1, SCALES.indexOf(rowScale) + 1)];
+  const column = blank && plans.length > 1 && colScale <= oneDown;
+  const scale = column ? colScale : rowScale;
+  /** 各階の図の左上（用紙 mm） */
+  const origin: { x: number; y: number }[] = [];
+  if (column) {
+    // 各階の左右の範囲をそろえる（同じ x が紙の上でも同じ横位置。1 階から上がる立て管が 2 階の同じ位置に来る）
+    const x0 = Math.min(...plans.map((p) => p.box.minX)), x1 = Math.max(...plans.map((p) => p.box.maxX));
+    for (const p of plans) { p.box.minX = x0; p.box.maxX = x1; }
+    const usedH = totalH / scale + VGAP * (plans.length - 1);
+    let cy = area.y + Math.max(0, (area.h - usedH) / 2);
+    for (const p of plans) { origin.push({ x: area.x + (area.w - wOf(p) / scale) / 2, y: cy }); cy += hOf(p) / scale + VGAP; }
+    sheet.content = { x: area.x + (area.w - unionW / scale) / 2 - 8, y: origin[0].y - 10, w: unionW / scale + 16, h: usedH + 20 };
+  } else {
+    const used = totalW / scale + GAP * (plans.length - 1);
+    let cursor = area.x + Math.max(0, (area.w - used) / 2);
+    sheet.content = { x: cursor - 8, y: area.y + (area.h - maxH / scale) / 2 - 10, w: used + 16, h: maxH / scale + 20 };
+    for (const p of plans) { origin.push({ x: cursor, y: area.y + (area.h - hOf(p) / scale) / 2 }); cursor += wOf(p) / scale + GAP; }
+  }
 
   sheet.ops.push({ t: 'text', x: 25, y: 22, s: title, size: 6, bold: true });
   sheet.ops.push({ t: 'text', x: 25 + textWidth(title, 6) + 4, y: 22, s: `S=1/${scale}`, size: 3, color: GRAY });
@@ -150,9 +178,8 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   const len3d = meta.lengthOf ?? ((id: string) => { const s = net.segments[id], A = net.nodes[s.a].pos, B = net.nodes[s.b].pos; return Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z); });
   const lineColor = (s: Segment) => (s.existing ? colors.existing : colors.newWork);
   let hasValve = false;
-  for (const p of plans) {
-    const ox = cursor, oy = area.y + (area.h - (p.box.maxY - p.box.minY) / scale) / 2;
-    cursor += (p.box.maxX - p.box.minX) / scale + GAP;
+  plans.forEach((p, pi) => {
+    const { x: ox, y: oy } = origin[pi];
     const X = (x: number) => ox + (x - p.box.minX) / scale, Y = (y: number) => oy + (p.box.maxY - y) / scale; // 北（y が大きい方）が紙の上（画面の平面図と同じ向き）
     const ctx = { sheet, placer, later, X, Y };
     const first = p.f.id === floors[0].id;
@@ -228,9 +255,9 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
       const sPrefer = Math.abs(my - ty) > Math.abs(mx - tx) ? [0, 180, -45, 135] : [-90, 90, -45, 135];
       later.push(() => placer.place(around(sMid.x, sMid.y, [{ s: `${intake.service.material}${intake.service.diameter}×${serviceLenText(intake.serviceLenMm)}`, size: 2.4, color: colors.newWork }], { gap: 1.2, prefer: sPrefer })));
     }
-    // 壁
+    // 壁（空白にするときは外壁だけ）
     for (const w of Object.values(b.walls)) {
-      if (w.floorId !== p.f.id) continue;
+      if (w.floorId !== p.f.id || (blank && w.kind !== 'exterior')) continue;
       const A = b.corners[w.a], B = b.corners[w.b];
       sheet.ops.push({ t: 'line', x1: X(A.x), y1: Y(A.y), x2: X(B.x), y2: Y(B.y), w: Math.max(0.25, Math.min(0.7, (w.thickness / scale) * 0.5)), color: WALL });
       placer.blockSeg(X(A.x), Y(A.y), X(B.x), Y(B.y));
@@ -239,7 +266,8 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     for (const x of Object.values(doc.fixtures)) {
       if (x.floorId !== p.f.id || !hasSupplyPort(x.type)) continue;
       const cs = fixtureCorners(x).map((c) => [X(c.x), Y(c.y)] as [number, number]);
-      sheet.ops.push({ t: 'poly', pts: [...cs, cs[0]], w: isHeader(x.type) ? 0.3 : 0.15, color: isHeader(x.type) ? (x.params?.existing ? colors.existing : colors.newWork) : FIX });
+      // 空白にするときは器具の外形を描かない（ヘッダー・量水器は配管の部材なので描く）
+      if (!blank || isHeader(x.type) || x.type === 'waterMeter') sheet.ops.push({ t: 'poly', pts: [...cs, cs[0]], w: isHeader(x.type) ? 0.3 : 0.15, color: isHeader(x.type) ? (x.params?.existing ? colors.existing : colors.newWork) : FIX });
       if (isHeader(x.type)) continue;
       const cx = cs.reduce((t, c) => t + c[0], 0) / cs.length, cy = cs.reduce((t, c) => t + c[1], 0) / cs.length;
       const name = x.type === 'waterMeter' ? '量水器' : FIXTURE_CATALOG[x.type].label;
@@ -302,7 +330,7 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
       const prefer = Math.abs(B.y - A.y) > Math.abs(B.x - A.x) ? [0, 180, -45, 135] : [-90, 90, -45, 135];
       later.push(() => placer.place([...around(m.x, m.y, lines, { gap: 1.2, prefer }), ...around(m.x, m.y, lines, { gap: 3, leaderAlways: true, leaderColor: GRAY }).map((cd) => ({ ...cd, penalty: cd.penalty + 50 }))]));
     }
-  }
+  });
   // 凡例（図に出ているものだけ）
   const hasHot = segs.some((s) => s.system === 'hotWater'), hasWater = segs.some((s) => s.system === 'water'), hasExisting = segs.some((s) => s.existing);
   const rows: { label: string; draw: (x1: number, x2: number, y: number) => void }[] = [];
