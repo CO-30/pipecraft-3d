@@ -136,6 +136,8 @@ export const underlaySchema = z.object({
   scaled: z.boolean(),
   attribution: z.string().optional(),
   paperMmPerPx: z.number().finite().positive().optional(),
+  /** 建物の中を隠す（2026-12-22 追加。省略可） */
+  hideInside: z.boolean().optional().catch(undefined),
 });
 
 export const elevationSchema = z.object({
@@ -172,7 +174,7 @@ export const siteSchema = z.object({
   application: z.record(z.string(), z.string()).optional(),
   /** 敷地境界・道路（2026-11-30 追加。省略可） */
   boundary: z.array(z.object({ x: z.number().finite(), y: z.number().finite() })).optional(),
-  roads: z.array(z.object({ edge: z.number().int().min(0), width: z.number().finite().positive().optional(), name: z.string().optional(), widthGuess: z.number().finite().positive().optional() })).optional(),
+  roads: z.array(z.object({ edge: z.number().int().min(0), width: z.number().finite().positive().optional(), name: z.string().optional(), widthGuess: z.number().finite().positive().optional(), kind: z.string().optional() })).optional(),
   boundaryFrom: z.enum(['drawing', 'hand']).optional(),
   siteAreaRead: z.number().finite().positive().optional(),
   /** 真北の向き（平面図の上から時計回りの度。2026-12-06 追加。省略可） */
@@ -184,6 +186,8 @@ export const siteSchema = z.object({
     /** 分水栓の位置の手直し（自動の位置から道路の辺に沿って mm） */
     tapOffset: z.number().finite().optional(),
   }).optional().catch(undefined),
+  /** 給水平面図の建物の中の描き方（2026-12-22 追加。省略可） */
+  waterPlanInside: z.enum(['blank', 'walls']).optional().catch(undefined),
 });
 
 /** 図面・3D のメモ（v5 の途中で追加したため省略可） */

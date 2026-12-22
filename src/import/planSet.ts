@@ -2,7 +2,7 @@
  * 「図面から自動で3Dにする」: 選んだ PDF（平面図・基礎伏図・立面図…）を読み、建物と下敷きを作る。
  * 読み取りは端末の中だけで行う（通信しない）。
  */
-import type { Building } from '../model/building';
+import type { Building, Vec2 } from '../model/building';
 import { newId } from '../model/id';
 import { MAX_UNDERLAYS_TOTAL, type Underlay } from '../model/underlay';
 import { buildFromSheets, PlanReadError, type ImportReport, type PlacedCandidate, type SheetInput, type SiteResult } from '../model/planRead/assemble';
@@ -10,7 +10,7 @@ import { classifySheet, toWorldX, toWorldY } from '../model/planRead/sheet';
 import { openPdf } from './pdf';
 import { MAX_TEXT_PAGES, readVectorPages } from './pdfVector';
 
-export type PlanSetImport = { building: Building; designGL?: number; underlays: Record<string, Underlay>; fixtures: PlacedCandidate[]; report: ImportReport; site?: SiteResult };
+export type PlanSetImport = { building: Building; designGL?: number; underlays: Record<string, Underlay>; fixtures: PlacedCandidate[]; report: ImportReport; site?: SiteResult; hatches?: Vec2[] };
 /** 配置図の下敷きの濃さ。平面図と乗算で重ねるので、道路・敷地境界が読める濃さにする（2026-11-29、以前は 0.3） */
 const SITE_UNDERLAY_OPACITY = 0.45;
 /** 一度に読む枚数の上限（ページ数の合計） */
@@ -80,6 +80,8 @@ export async function importPlanSet(files: File[]): Promise<PlanSetImport> {
           src: raster.src, widthPx: raster.widthPx, heightPx: raster.heightPx,
           center: { x: toWorldX(p.toWorld, widthPt / 2), y: toWorldY(p.toWorld, heightPt / 2) },
           mmPerPx: (p.toWorld.k * widthPt) / raster.widthPx, rotation: 0, opacity: p.site ? SITE_UNDERLAY_OPACITY : 0.5, scaled: true, paperMmPerPx: raster.paperMmPerPx,
+          // 建物の中は隠し、道路・敷地だけ見せる（壁・器具は読み取ったものを描くので、図面の中身は要らない）
+          ...(/基礎/.test(inputs[p.index].name) ? {} : { hideInside: true }), // 基礎伏図は床下で中の立上りを見るので隠さない
         };
       } finally {
         doc.destroy();
@@ -89,5 +91,5 @@ export async function importPlanSet(files: File[]): Promise<PlanSetImport> {
       report.levels?.push('mid');
     }
   }
-  return { building: r.building, designGL: r.designGL, underlays, fixtures: r.fixtures, report, ...(r.site ? { site: r.site } : {}) };
+  return { building: r.building, designGL: r.designGL, underlays, fixtures: r.fixtures, report, ...(r.site ? { site: r.site } : {}), ...(r.hatches ? { hatches: r.hatches } : {}) };
 }

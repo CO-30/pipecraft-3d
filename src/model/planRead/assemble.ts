@@ -12,6 +12,7 @@ import { guessFixtures, type FixtureCandidate } from './fixtureGuess';
 import { siteLabelItems } from './equipment';
 import { alignSite, alignSiteByLines, readSite, type SiteItem } from './siteRead';
 import { readBoundary, type BoundaryRead } from './siteBoundary';
+import { readHatches } from '../hatch';
 import { DEFAULT_SLAB_BELOW_FOOTING, readHeights, readSlabOffset, slabMarks, type Heights } from './heights';
 import {
   PT_TO_MM, SHEET_LABEL, alignTransform, baseTransform, classifySheet, gridWorld, planRank, readGrid, sheetScale, toWorldX, toWorldY,
@@ -37,7 +38,7 @@ export type PlanPlacement = { index: number; floorId: string; toWorld: ToWorld; 
 export type SiteResult = { items: { type: SiteItem['type']; x: number; y: number }[]; levels: { x: number; y: number; gl: number }[]; bm?: number; /** 「下水引込へ」の文字の位置（公共ますの記号が無いときの下流端の手がかり） */ sewerOut?: { x: number; y: number }; /** 「前面道路」の文字の位置（図面座標）と幅員(mm) */ road?: { x: number; y: number; width?: number }; /** 敷地境界と道路（図面座標 mm。読めたときだけ） */ boundary?: BoundaryRead; /** 真北の向き（紙の上から時計回りの度。配置図は回転せずに合わせるのでそのまま工事の方位） */ north?: number };
 /** 器具の候補（どの階か付き）。使う人が確認してから置く */
 export type PlacedCandidate = FixtureCandidate & { floorId: string };
-export type PlanSetResult = { building: Building; designGL?: number; plans: PlanPlacement[]; fixtures: PlacedCandidate[]; report: ImportReport; site?: SiteResult };
+export type PlanSetResult = { building: Building; designGL?: number; plans: PlanPlacement[]; fixtures: PlacedCandidate[]; report: ImportReport; site?: SiteResult; /** 1 階平面図の「床下点検口」の位置（図面座標 mm） */ hatches?: Vec2[] };
 
 /** 配置図の記号と平面図の文字が同じ器具とみなす距離(mm)。文字は記号のすぐ横に書かれる */
 const SITE_SAME_MM = 2500;
@@ -253,6 +254,7 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
   let b = emptyBuilding();
   const placements: PlanPlacement[] = [];
   const fixtures: PlacedCandidate[] = [];
+  const hatches: Vec2[] = [];
   const topFloor = floors.at(-1)!;
   const aligned = new Map<Read, { t: ToWorld; specs: WallSpec[]; shifted: boolean } | null>();
   for (let n = 1; n <= topFloor; n++) {
@@ -288,6 +290,8 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     const cands = guessFixtures(r.page.texts.map((x) => ({ x: toWorldX(t, x.x), y: toWorldY(t, x.y), s: x.s })), lines, area);
     // 屋外の器具（立水栓・給湯器）は 1 階の図面から出たものだけ（上の階の図面にも同じ文字が写っていることがある）
     fixtures.push(...cands.filter((c) => n === floors[0] || (c.type !== 'outdoorFaucet' && c.type !== 'waterHeater')).map((c) => ({ ...c, floorId: f.floorId })));
+    // 床下点検口（給水・給湯のヘッダーをその周りに置く）。1 階の図面だけ
+    if (n === floors[0]) hatches.push(...readHatches(r.page.texts.map((x) => ({ x: toWorldX(t, x.x), y: toWorldY(t, x.y), s: x.s })), area));
     note(r, true, walls.length ? `壁 ${walls.length} 本（延べ ${(total / 1000).toFixed(1)}m）・開口部 ${op.count} か所` : '壁の線を見つけられませんでした');
     if (walls.length) found.push(`${n}階の壁 ${walls.length} 本・開口部 ${op.count} か所（1/${r.scale!.scale}${r.grid ? '、通り芯で位置合わせ' : ''}）`);
     else ask(`${n}階の壁を読み取れませんでした。図面を下に敷いてあるので、なぞって描いてください`, 'low');
@@ -482,7 +486,7 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     const bd = site.boundary;
     const a = Math.round(Math.abs(bd.pts.reduce((s, p, i) => { const q = bd.pts[(i + 1) % bd.pts.length]; return s + p.x * q.y - q.x * p.y; }, 0) / 2) / 1e4) / 100;
     const rw = (w?: number) => (w ? `幅員 ${(w / 1000).toFixed(2)}m` : '幅員は不明');
-    found.push(`敷地境界 ${bd.pts.length} 辺（約 ${a}㎡）${bd.roads.length ? `・道路に面する辺 ${bd.roads.length}（${bd.roads.map((x) => [rw(x.width), x.name].filter(Boolean).join('・')).join('／')}）` : ''}`);
+    found.push(`敷地境界 ${bd.pts.length} 辺（約 ${a}㎡）${bd.roads.length ? `・道路に面する辺 ${bd.roads.length}（${bd.roads.map((x) => [rw(x.width), x.kind, x.name].filter(Boolean).join('・')).join('／')}）` : ''}`);
     if (bd.byText) ask('敷地境界・道路は図面の線から読みました。図面と合っているか確かめてください（「建物 ▸ 敷地」で点を動かす・道路の辺や幅員を直せます）', 'info');
     else ask('配置図に「隣地境界線」などの文字が無いので、敷地境界は家を囲む線から読みました。図面の敷地境界と合っているか必ず確かめてください（「建物 ▸ 敷地」で直せます）');
     if (bd.areaRead && Math.abs(a - bd.areaRead) / bd.areaRead > 0.05) ask(`図面の敷地面積（${bd.areaRead}㎡）と、読んだ敷地境界の面積（約 ${a}㎡）が合いません。境界の点を確かめてください`, 'low');
@@ -504,5 +508,6 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     if (kept.length) found[countAt] = countLine(kept);
     else found.splice(countAt, 1);
   }
-  return { building: b, designGL: gl === undefined ? undefined : -gl, plans: placements, fixtures: kept, report: { sheets, found, check, levels }, ...(site ? { site } : {}) };
+  if (hatches.length) found.push(`床下点検口 ${hatches.length} か所（給水・給湯のヘッダーをその周りに置きます。メモ「床下点検口」を動かすと置く場所が変わります）`);
+  return { building: b, designGL: gl === undefined ? undefined : -gl, plans: placements, fixtures: kept, report: { sheets, found, check, levels }, ...(site ? { site } : {}), ...(hatches.length ? { hatches } : {}) };
 }

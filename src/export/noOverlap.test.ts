@@ -148,9 +148,12 @@ describe('全ての申請図面で文字が重ならない', () => {
     });
     test(`給水平面図: 敷地・道路・取出し（配水管・分水栓・引込）つき（${profile.name}）`, async () => {
       const { renderWaterPlanSheet } = await import('./waterPlanSheet');
-      const sheet = renderWaterPlanSheet(withLot(crowdedWater()).doc, profile, meta)!;
-      expect(sheet.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s)).toContain('サドル分水栓');
-      expect(findTextOverlaps(sheet)).toEqual([]);
+      // 建物の中を空白（既定）と、壁・器具の形も描く形の両方
+      for (const inside of ['blank', 'walls'] as const) {
+        const sheet = renderWaterPlanSheet(withLot(crowdedWater()).doc, profile, { ...meta, inside })!;
+        expect(sheet.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s)).toContain('サドル分水栓');
+        expect(findTextOverlaps(sheet), inside).toEqual([]);
+      }
     });
     test(`排水縦断図（${profile.name}）`, () => {
       const { doc, outlet } = crowdedDrain();

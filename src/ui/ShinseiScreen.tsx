@@ -327,6 +327,12 @@ export function ShinseiScreen({ onClose, initialDocs = false }: {
             </select>
           </label>
         )}
+        {kind === 'wplan' && (
+          <label className="field inline small" title="空白: 外壁の線と器具の名前だけ描き、2 階は 1 階のすぐ下に並べます">
+            <input type="checkbox" data-testid="wplan-walls" checked={doc.site?.waterPlanInside === 'walls'}
+              onChange={(e) => useStore.getState().updateSite({ waterPlanInside: e.target.checked ? 'walls' : 'blank' })} /> 建物の中の壁・器具の形も描く
+          </label>
+        )}
         {(kind === 'profile' || kind === 'riser' || kind === 'wplan') && (
           <AsBuiltPanel settings={asBuilt} onChange={setAsBuilt} segIds={built.asBuilt?.segIds ?? []} unmeasured={built.asBuilt?.unmeasured ?? 0} modelLength={(id) => built.asBuilt?.modelLen[id] ?? 0} labels={built.asBuilt?.labels ?? {}} noLengths={!!built.asBuilt?.noLengths} />
         )}

@@ -14,6 +14,7 @@ import { emptyNetwork } from '../model/network';
 import { tagNodeFloors } from '../model/pipeFloors';
 import type { PlanSetResult } from '../model/planRead/assemble';
 import { applySite } from '../model/siteApply';
+import { addHatchNotes } from '../model/hatch';
 
 /** address: 現場の住所（自治体の決まりを選ぶ。無ければ標準） */
 export function designFromReading(res: PlanSetResult, address?: string): { doc: Doc; summary: MatSummary; notes: string[]; rules: { burial: number; cover: number } } {
@@ -23,6 +24,8 @@ export function designFromReading(res: PlanSetResult, address?: string): { doc: 
   };
   const f1 = doc.building.floors[0]?.id;
   if (res.site && f1) doc = applySite(doc, f1, res.site).doc;
+  // 床下点検口のメモ（画面の「新しい工事」と同じ。ヘッダーをその周りに置く）
+  if (res.hatches?.length && f1) doc = addHatchNotes(doc, f1, res.hatches);
   for (const c of res.fixtures) doc = placeFixture(doc, c.floorId, c.type, { x: c.x, y: c.y }, c.rotation).doc;
   // 画面のボタン（Panels.tsx の auto-connect）と同じ決まり: 自治体（住所から。無ければ標準）の土かぶり・勾配、給水の埋設深さ
   const p = resolveProfile(undefined, []);

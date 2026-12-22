@@ -17,14 +17,15 @@ export type SiteSettings = { designGL?: number; municipalityProfileId?: string; 
   /** 境界をどうやって入れたか（drawing: 図面から読んだまま、hand: 手で描いた・直した） */ boundaryFrom?: 'drawing' | 'hand';
   /** 図面に書かれた敷地面積（㎡。読めたときだけ。手で直した境界と比べる） */ siteAreaRead?: number;
   /** 真北の向き（平面図の上から時計回りの度、0〜359）。入れたときだけ申請の平面図に方位記号を描く */ north?: number;
-  /** 給水の取出し（配水管・サドル分水栓・引込）。位置は量水器と道路から自動で決め、ここは管種などの手直しだけ持つ */ waterIntake?: WaterIntakeSettings };
+  /** 給水の取出し（配水管・サドル分水栓・引込）。位置は量水器と道路から自動で決め、ここは管種などの手直しだけ持つ */ waterIntake?: WaterIntakeSettings;
+  /** 給水平面図の建物の中（blank: 外壁と器具の名前だけ・2 階は 1 階の下〈既定〉、walls: 壁と器具の外形も描く） */ waterPlanInside?: 'blank' | 'walls' };
 
 /** 給水の取出しの手直し（省略時は 配水管 HIVP φ50・引込 HI） */
 export type WaterIntakeSettings = { main?: { material: string; diameter: number }; service?: { material: 'HI' | 'SUS' | 'PE' }; tapOffset?: number };
 
 /** 道路に面する境界の辺。edge: 境界の辺の番号、width: 幅員(mm)、name: 道路名（町道292号 など）、
- * widthGuess: 図面の線の間隔から測った幅員の目安(mm。確かめるまで図面には書かない） */
-export type SiteRoad = { edge: number; width?: number; name?: string; widthGuess?: number };
+ * kind: 建築基準法の道路の種類、widthGuess: 図面の線の間隔から測った幅員の目安(mm。確かめるまで図面には書かない） */
+export type SiteRoad = { edge: number; width?: number; name?: string; widthGuess?: number; /** 道路の種類（法42条1項1号 など） */ kind?: string };
 
 /** estimate: 積算設定（単価・余長・税など）。古いテスト等で省略時は既定値として扱う */
 export type Doc = { building: Building; network: Network; fixtures: Record<string, Fixture>; estimate?: EstimateSettings; underlays?: Record<string, Underlay>; elevations?: Record<string, Elevation>; site?: SiteSettings; /** 図面・3D のメモ（省略可） */ notes?: Record<string, Note> };

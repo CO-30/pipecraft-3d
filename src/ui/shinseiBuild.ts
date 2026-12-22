@@ -99,7 +99,7 @@ export function buildShinsei(kind: Kind, c: ShinseiCtx): ShinseiBuild {
   }
   if (kind === 'wplan') {
     // 給水平面図: 竣工図では実測長（給水立面図と同じ長さ）
-    const sheet = renderWaterPlanSheet(doc, profile, { siteName, date, titleValues, ...(asBuilt.on ? { lengthOf: measuredLengthOf(doc), title: asBuiltTitle('給水平面図') } : {}) });
+    const sheet = renderWaterPlanSheet(doc, profile, { siteName, date, titleValues, inside: doc.site?.waterPlanInside ?? 'blank', ...(asBuilt.on ? { lengthOf: measuredLengthOf(doc), title: asBuiltTitle('給水平面図') } : {}) });
     if (!sheet) return { sheets: [], svg: '', warnings: [], error: '給水の配管がありません。水道メーターを置き、給水の配管をつないでください', kind };
     const warnings: string[] = [];
     if (profileMissing) warnings.unshift(`現場の自治体プロファイル（${profileId}）がこの端末に見つからないため、標準で描いています`);

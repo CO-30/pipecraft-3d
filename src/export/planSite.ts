@@ -29,6 +29,12 @@ export function sitePoints(doc: Doc): { x: number; y: number }[] {
   return pts;
 }
 
+/** 道路の名前の行: 「法42条1項1号道路 区8-1号線」（実物の書き方）。種類だけ・名前だけのときはそれだけ */
+export function roadTitle(r: { name?: string; kind?: string }): string | undefined {
+  const t = [r.kind ? `${r.kind}道路` : '', r.name ?? ''].filter(Boolean).join(' ');
+  return t || undefined;
+}
+
 /** 敷地境界（一点鎖線）と道路 */
 export function drawSiteLines({ sheet, placer, later, X, Y }: PlanCtx, doc: Doc): void {
   const bnd = boundaryOf(doc);
@@ -53,11 +59,12 @@ export function drawSiteLines({ sheet, placer, later, X, Y }: PlanCtx, doc: Doc)
       const cx = (X(c0.x) + X(c1.x)) / 2, cy = (Y(c0.y) + Y(c1.y)) / 2;
       // 中心線の名前は中心線の端寄り、幅員・道路名は道路の真ん中
       later.push(() => placer.place(around(X(c0.x) + (X(c1.x) - X(c0.x)) * 0.15, Y(c0.y) + (Y(c1.y) - Y(c0.y)) * 0.15, [{ s: '道路中心線', size: 2, color: GRAY }], { gap: 0.6, maxDist: 15, prefer: [-90, 90] })));
-      const lines: LabelLine[] = [{ s: `道路幅員 ${r.width!.toLocaleString('en-US')}`, size: 2.4, color: SITE }, ...(r.name ? [{ s: r.name, size: 2.4, color: SITE }] : [])];
+      const nm = roadTitle(r);
+      const lines: LabelLine[] = [{ s: `道路幅員 ${r.width!.toLocaleString('en-US')}`, size: 2.4, color: SITE }, ...(nm ? [{ s: nm, size: 2.4, color: SITE }] : [])];
       later.push(() => placer.place(around(cx, cy, lines, { gap: 0.6, maxDist: 25 })));
-    } else if (r.name) {
+    } else if (roadTitle(r)) {
       const m = { x: (g.edge[0].x + g.edge[1].x) / 2 + g.out.x * 1500, y: (g.edge[0].y + g.edge[1].y) / 2 + g.out.y * 1500 };
-      later.push(() => placer.place(around(X(m.x), Y(m.y), [{ s: r.name!, size: 2.4, color: SITE }], { gap: 0.6, maxDist: 25 })));
+      later.push(() => placer.place(around(X(m.x), Y(m.y), [{ s: roadTitle(r)!, size: 2.4, color: SITE }], { gap: 0.6, maxDist: 25 })));
     }
   }
 }

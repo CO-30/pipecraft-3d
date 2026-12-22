@@ -26,6 +26,11 @@ export type Underlay = {
   attribution?: string;
   /** PDF 図面: 画像 1px が紙の上で何 mm か。これ × 縮尺の分母 = mmPerPx */
   paperMmPerPx?: number;
+  /**
+   * 建物の中（その階の外壁で囲まれた所）を隠し、道路・敷地など外の部分だけ見せる（2026-12-22 ユーザー:
+   * 「取り込んだ図面の中身は空にして、道路の情報だけ残し、そこから給水の配管を起こしたい」）。図面から自動で作った下敷きは初めから true
+   */
+  hideInside?: boolean;
 };
 
 /** 選べる図面の縮尺（1/n の n） */
@@ -154,3 +159,4 @@ export function initialPlacement(widthPx: number, heightPx: number, at: Vec2, mm
 export function underlayBlend(u: Pick<Underlay, 'kind'>): 'multiply' | undefined {
   return u.kind === 'pdf' ? 'multiply' : undefined;
 }
+
