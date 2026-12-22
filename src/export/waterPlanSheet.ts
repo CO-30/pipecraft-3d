@@ -145,10 +145,12 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   const VGAP = GAP + 4;
   // 縦に並べるときは各階の左右の範囲をそろえるので、幅は全部の階を合わせた幅
   const unionW = Math.max(...plans.map((p) => p.box.maxX)) - Math.min(...plans.map((p) => p.box.minX));
-  const colScale = SCALES.find((n) => n >= 50 && totalH / n + VGAP * (plans.length - 1) <= area.h && unionW / n <= area.w) ?? SCALES[SCALES.length - 1];
-  // 縦に並べるのは、横に並べたときより縮尺が 1 段（1/100 → 1/150 など）までしか小さくならないとき（それ以上小さくなって読めなくなるなら横に並べる）
-  const oneDown = SCALES[Math.min(SCALES.length - 1, SCALES.indexOf(rowScale) + 1)];
-  const column = blank && plans.length > 1 && colScale <= oneDown;
+  // 縦に並べるときは、右上の枠（ヘッダー・注記枠）の左だけを使えば、上の余白（枠の高さ）まで使える
+  const boxLeft = W - 12 - Math.max(noteW, meterW) - 6;
+  const colArea = { x: area.x, y: 30, w: (notes.length || meterLines.length ? boxLeft : W - 20) - area.x, h: area.y + area.h - 30 };
+  const colScale = SCALES.find((n) => n >= 50 && totalH / n + VGAP * (plans.length - 1) <= colArea.h && unionW / n <= colArea.w) ?? SCALES[SCALES.length - 1];
+  // 縦に並べるのは、横に並べたときと同じ縮尺で収まるときだけ（大底邸で 1 段小さい 1/200 にすると文字が混み合って読めなかった）
+  const column = blank && plans.length > 1 && colScale <= rowScale;
   const scale = column ? colScale : rowScale;
   /** 各階の図の左上（用紙 mm） */
   const origin: { x: number; y: number }[] = [];
@@ -157,9 +159,10 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     const x0 = Math.min(...plans.map((p) => p.box.minX)), x1 = Math.max(...plans.map((p) => p.box.maxX));
     for (const p of plans) { p.box.minX = x0; p.box.maxX = x1; }
     const usedH = totalH / scale + VGAP * (plans.length - 1);
-    let cy = area.y + Math.max(0, (area.h - usedH) / 2);
-    for (const p of plans) { origin.push({ x: area.x + (area.w - wOf(p) / scale) / 2, y: cy }); cy += hOf(p) / scale + VGAP; }
-    sheet.content = { x: area.x + (area.w - unionW / scale) / 2 - 8, y: origin[0].y - 10, w: unionW / scale + 16, h: usedH + 20 };
+    let cy = colArea.y + Math.max(0, (colArea.h - usedH) / 2);
+    const cx = colArea.x + Math.max(0, (colArea.w - unionW / scale) / 2);
+    for (const p of plans) { origin.push({ x: cx, y: cy }); cy += hOf(p) / scale + VGAP; }
+    sheet.content = { x: cx - 8, y: origin[0].y - 10, w: unionW / scale + 16, h: usedH + 20 };
   } else {
     const used = totalW / scale + GAP * (plans.length - 1);
     let cursor = area.x + Math.max(0, (area.w - used) / 2);
