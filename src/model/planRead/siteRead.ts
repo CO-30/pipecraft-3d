@@ -1,7 +1,7 @@
 /**
  * 配置図を読む（純関数）。
  * - 記号の大きさは図面の凡例から測る（汚水公共桝・汚水桝・雨水桝）。凡例そのものは数えない
- * - 汚水公共桝（大きな四角の中に ☒）・汚水桝（☒）・雨水桝（□）・水道メーター（「WM」）・敷地の高さ（「GL−950」）・BM（「BM+550=GL±0」）
+ * - 汚水公共桝（大きな四角の中に ☒）・汚水桝（☒）・雨水桝（□）・水道メーター（「WM」）・敷地の高さ（「GL−950」）・BM（「BM+550=GL±0」「設計GL±0=BM+950」「設計GL:KBM+150」）と BM 基準の高さ（「KBM+300」）
  * - 配置図には通り芯が無いことが多いので、平面図の外壁と配置図の線の重なりで位置を合わせる（alignSite）
  */
 import type { Vec2 } from '../building';
@@ -22,6 +22,8 @@ export type SiteRead = {
   road?: { p: Vec2; width?: number };
   /** 真北の向き（紙の上から時計回りの度）。真北の矢印が読めたときだけ */
   north?: number;
+  /** BM 基準で書かれ、GL 基準に直した高さの数（「KBM+300」など） */
+  kbmLevels?: number;
 };
 
 const norm = (s: string) => s.normalize('NFKC').replace(/\s+/g, '');
@@ -108,6 +110,19 @@ function findBoxes(segs: PSeg[], sizes: number[]): Box[] {
   return out;
 }
 
+/**
+ * BM（基準の高さ）から設計 GL±0 までの高さ(mm)。書き方は図面によって違う:
+ * 「BM+550=GL±0」「設計GL±0=BM+950」（南風原町の実物）「設計GL:KBM+150」（KBM 基準の配置図の実物）。読めなければ undefined
+ */
+export function readBm(text: string): number | undefined {
+  const s = norm(text).replace(/−/g, '-');
+  const a = /K?BM([+-])(\d+)=(?:設計)?GL±0/.exec(s);
+  if (a) return (a[1] === '-' ? -1 : 1) * Number(a[2]);
+  const b = /GL(?:±0)?[=:]K?BM([±+-])(\d*)/.exec(s);
+  if (b) return b[1] === '±' ? 0 : (b[1] === '-' ? -1 : 1) * Number(b[2] || 0);
+  return undefined;
+}
+
 export function readSite(page: VectorPage): SiteRead {
   // 凡例: ラベルの左の同じ行にある記号の大きさ
   const all = page.texts.map((t) => ({ t, k: LEGEND[norm(t.s)] })).filter((x) => x.k);
@@ -160,21 +175,27 @@ export function readSite(page: VectorPage): SiteRead {
   const levels: SiteRead['levels'] = [];
   let bm: number | undefined;
   let sewerOut: Vec2 | undefined;
+  const kbmLevels: { p: Vec2; v: number }[] = [];
   for (const t of page.texts) {
     const s = norm(t.s);
     if (inLegend(t)) continue;
     if (s === 'WM') items.push({ type: 'waterMeter', p: { x: t.x, y: t.y } });
     const m = /^GL([±+\-−])(\d*)$/.exec(s);
     if (m) levels.push({ p: { x: t.x, y: t.y }, gl: m[1] === '±' ? 0 : (m[1] === '+' ? 1 : -1) * Number(m[2] || 0) });
-    const b = /BM\+(\d+)=GL±0/.exec(s);
-    if (b) bm = Number(b[1]);
+    const b = readBm(s);
+    if (b !== undefined) bm = b;
+    // KBM 基準の高さ（「KBM+300」）: 設計 GL と KBM の関係が分かってから GL 基準に直す
+    const kb = /^K?BM([±+-])(\d*)$/.exec(s.replace(/−/g, '-'));
+    if (kb) kbmLevels.push({ p: { x: t.x, y: t.y }, v: kb[1] === '±' ? 0 : (kb[1] === '+' ? 1 : -1) * Number(kb[2] || 0) });
     if (!sewerOut && /下水.{0,3}引込/.test(s)) sewerOut = { x: t.x, y: t.y };
   }
+  // 設計 GL = BM + bm なので、BM 基準の高さ v は GL 基準で v − bm。基準の関係が書いてなければ使わない（推測で入れない）
+  if (bm !== undefined) for (const k of kbmLevels) levels.push({ p: k.p, gl: k.v - bm });
   // 凡例が無ければ文字から。「量水器」の横の「WM」は上で数えたものと同じ物（同じ位置の同じ種類は 1 つ）
   if (!has) for (const it of textItems(page.texts)) if (!items.some((o) => o.type === it.type && Math.hypot(o.p.x - it.p.x, o.p.y - it.p.y) < 3)) items.push(it);
   const road = readRoad(page.texts);
   const north = readNorth(page)?.deg;
-  return { legend: has ? legend : null, items, levels, ...(bm !== undefined ? { bm } : {}), ...(sewerOut ? { sewerOut } : {}), ...(road ? { road } : {}), ...(north !== undefined ? { north } : {}) };
+  return { legend: has ? legend : null, items, levels, ...(bm !== undefined ? { bm } : {}), ...(sewerOut ? { sewerOut } : {}), ...(road ? { road } : {}), ...(north !== undefined ? { north } : {}), ...(bm !== undefined && kbmLevels.length ? { kbmLevels: kbmLevels.length } : {}) };
 }
 
 /** 「汚」の丸を公共ます（つなぐ先）とみなす「既設汚水枡に接続」「公共」などの文字までの距離(pt)、「量水器」の横の「W」の記号までの距離(pt) */

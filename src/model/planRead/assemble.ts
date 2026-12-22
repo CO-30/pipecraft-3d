@@ -441,7 +441,7 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     note(r, true, parts.length ? parts.join('・') : how);
     found.push(`配置図: ${parts.join('・') || 'ますの記号なし'}${levels.length ? `、敷地の高さ ${levels.length} か所（${sgl(Math.min(...gls))}〜${sgl(Math.max(...gls))}）` : ''}（${how}）`);
     if (northNew) found.push(`配置図: 真北の矢印から方位を読みました（${sr.north === 0 ? '紙の真上（0°）' : `紙の上から時計回りに約 ${sr.north}°`}）。申請の平面図に方位記号を描きます（「建物 ▸ 敷地」で方位をもう入れてあれば、そちらを使います）。「建物 ▸ 敷地」で確かめられます`);
-    if (sr.bm !== undefined) found.push(`配置図: BM は GL−${mm(sr.bm)}（「BM+${sr.bm}=GL±0」）`);
+    if (sr.bm !== undefined) found.push(`配置図: BM は ${sr.bm === 0 ? 'GL±0' : `GL${sr.bm > 0 ? '−' : '+'}${mm(Math.abs(sr.bm))}`}（図面の高さの基準）${sr.kbmLevels ? `。BM 基準の高さ ${sr.kbmLevels} か所を GL 基準に直して使います` : ''}`);
     // 建物と道路の関係: 「前面道路」の文字が家（1 階の壁の範囲の中心）から見てどちらにあるか（図面の向きで）
     if (site.road && cs.length) {
       const dx = site.road.x - (Math.min(...cs.map((c) => c.x)) + Math.max(...cs.map((c) => c.x))) / 2, dy = site.road.y - (Math.min(...cs.map((c) => c.y)) + Math.max(...cs.map((c) => c.y))) / 2;

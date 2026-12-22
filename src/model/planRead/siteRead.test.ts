@@ -26,6 +26,33 @@ describe('配置図（siteRead）', () => {
     expect(r.levels.map((l) => l.gl).sort((a, b) => a - b)).toEqual([-950, -500, 0, 300]);
     expect(r.bm).toBe(550);
   });
+  it('BM の書き方の違い（「設計GL±0=BM+950」「設計GL:KBM+150」）も読む', () => {
+    const withBm = (bmText: string) => {
+      const page = siteSheet();
+      page.texts = page.texts.filter((t) => !/BM/.test(t.s));
+      page.texts.push({ x: 50, y: 50, h: 2, s: bmText });
+      return readSite(page).bm;
+    };
+    expect(withBm('設計GL±0=BM+950')).toBe(950);
+    expect(withBm('設計 GL ± 0 ＝ ＢＭ ＋ ９５０')).toBe(950);
+    expect(withBm('設計GL:KBM+150')).toBe(150);
+    expect(withBm('設計GL＝KBM＋150')).toBe(150);
+    expect(withBm('GL=BM-100')).toBe(-100);
+    expect(withBm('BM=汚水桝天端')).toBeUndefined();
+  });
+  it('KBM 基準の高さ（「KBM+300」「KBM±0」）を設計 GL からの高さに直して読む。基準が無ければ使わない', () => {
+    const page = siteSheet();
+    page.texts = page.texts.filter((t) => !/BM|GL/.test(t.s));
+    page.texts.push({ x: 50, y: 50, h: 2, s: '設計GL:KBM+150' }, { x: 60, y: 60, h: 2, s: 'KBM+300' }, { x: 70, y: 70, h: 2, s: 'KBM±0' }, { x: 80, y: 80, h: 2, s: 'KBM−200' });
+    const r = readSite(page);
+    expect(r.bm).toBe(150);
+    expect(r.levels.map((l) => l.gl).sort((a, b) => a - b)).toEqual([-350, -150, 150]);
+    expect(r.levels.find((l) => l.gl === 150)!.p).toEqual({ x: 60, y: 60 });
+    const none = siteSheet();
+    none.texts = none.texts.filter((t) => !/BM|GL/.test(t.s));
+    none.texts.push({ x: 60, y: 60, h: 2, s: 'KBM+300' });
+    expect(readSite(none).levels).toEqual([]);
+  });
   it('「下水引込へ」の文字の位置を読む（公共ますの記号が無いときの下流端の手がかり）。無ければ持たない', () => {
     expect(readSite(siteSheet()).sewerOut).toBeUndefined();
     const page = siteSheet();
