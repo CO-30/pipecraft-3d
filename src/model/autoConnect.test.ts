@@ -291,7 +291,7 @@ describe('手で置いたヘッダーを使う（2026-11-13 不具合: 1 階に�
   });
 
   test('出口が足りないときに足すヘッダーは、置いたヘッダーのそばに置く（メーターの近くへ勝手に置かない）', () => {
-    const h = house(4); // 床下の給水口 7（ヘッダー 1 台は出口 6）
+    const h = house(6); // 床下の給水口 9（ヘッダー 1 台は出口 8）
     const r = autoConnect(h.doc);
     const ws = Object.values(r.doc.fixtures).filter((f) => f.type === 'waterHeader');
     expect(ws).toHaveLength(2);

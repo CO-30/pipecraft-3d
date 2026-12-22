@@ -70,7 +70,7 @@ describe('管種の自動（屋内 PB・屋外 HIVP/HTVP）', () => {
 
   it('図面には PB とだけ書く。保温違いは同じ管の系列', () => {
     expect(drawingMaterial('PB保温10mm')).toBe('PB');
-    expect(drawingMaterial('HIVP')).toBe('HIVP');
+    expect(drawingMaterial('HIVP')).toBe('HI'); // 受理図の書き方「HI20×2.1」
     expect(materialFamily('PB保温5mm')).toBe(materialFamily('PB'));
   });
 });

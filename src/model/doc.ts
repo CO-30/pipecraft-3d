@@ -18,7 +18,7 @@ export type SiteSettings = { designGL?: number; municipalityProfileId?: string; 
   /** 図面に書かれた敷地面積（㎡。読めたときだけ。手で直した境界と比べる） */ siteAreaRead?: number;
   /** 真北の向き（平面図の上から時計回りの度、0〜359）。入れたときだけ申請の平面図に方位記号を描く */ north?: number;
   /** 給水の取出し（配水管・サドル分水栓・引込）。位置は量水器と道路から自動で決め、ここは管種などの手直しだけ持つ */ waterIntake?: WaterIntakeSettings;
-  /** 給水平面図の建物の中（blank: 外壁と器具の名前だけ・2 階は 1 階の下〈既定〉、walls: 壁と器具の外形も描く） */ waterPlanInside?: 'blank' | 'walls' };
+  /** 給水平面図の建物の中（walls: 壁と器具の外形も描く〈既定〉、blank: 外壁と器具の名前だけ） */ waterPlanInside?: 'blank' | 'walls' };
 
 /** 給水の取出しの手直し（省略時は 配水管 HIVP φ50・引込 HI） */
 export type WaterIntakeSettings = { main?: { material: string; diameter: number }; service?: { material: 'HI' | 'SUS' | 'PE' }; tapOffset?: number };

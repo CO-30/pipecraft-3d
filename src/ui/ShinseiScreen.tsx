@@ -328,9 +328,9 @@ export function ShinseiScreen({ onClose, initialDocs = false }: {
           </label>
         )}
         {kind === 'wplan' && (
-          <label className="field inline small" title="空白: 外壁の線と器具の名前だけ描き、2 階は 1 階のすぐ下に並べます">
-            <input type="checkbox" data-testid="wplan-walls" checked={doc.site?.waterPlanInside === 'walls'}
-              onChange={(e) => useStore.getState().updateSite({ waterPlanInside: e.target.checked ? 'walls' : 'blank' })} /> 建物の中の壁・器具の形も描く
+          <label className="field inline small" title="建物の中は外壁の線と器具の名前だけにします（間仕切り・器具の形を描きません）">
+            <input type="checkbox" data-testid="wplan-blank" checked={doc.site?.waterPlanInside === 'blank'}
+              onChange={(e) => useStore.getState().updateSite({ waterPlanInside: e.target.checked ? 'blank' : 'walls' })} /> 建物の中を空白にする
           </label>
         )}
         {(kind === 'profile' || kind === 'riser' || kind === 'wplan') && (

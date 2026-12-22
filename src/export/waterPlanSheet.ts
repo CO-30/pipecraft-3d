@@ -28,8 +28,8 @@ export type WaterPlanMeta = SheetMeta & {
   /** 管の長さ(mm)。竣工図では実測長（無ければ図面の 3D の長さ） */
   lengthOf?: (segId: string) => number;
   title?: string;
-  /** 建物の中の描き方。blank（既定）: 外壁の線と器具の名前・口だけ（間仕切り・器具の外形は描かない）、2 階は 1 階のすぐ下に並べる。
-   * walls: 壁と器具の外形も描き、上の階を左に並べる（南部水道企業団で受理された実物の並び） */
+  /** 建物の中の描き方。walls（既定）: 壁と器具の外形も描く（受理された大底邸・南風原の実物）。blank: 外壁の線と器具の名前・口だけ。
+   * どちらも、横に並べたときと同じ縮尺で収まれば 2 階は 1 階のすぐ下（大底邸の実物の並び）、収まらなければ上の階を左に */
   inside?: 'blank' | 'walls';
 };
 
@@ -51,6 +51,10 @@ function drawFlag(sheet: Sheet, x: number, y: number, color: string): { x1: numb
   sheet.ops.push({ t: 'poly', pts: [[x, y - 3.2], [x + 2.4, y - 2.5], [x, y - 1.8]], close: true, color, fill: color });
   return { x1: x - 0.3, y1: y - 3.4, x2: x + 2.6, y2: y + 0.3 };
 }
+
+/** 給水平面図に書く器具の名前: 手で付けた名前（建築図の呼び方）、無ければ実物の申請図面の呼び方（流し台・散水栓・洗面器・UB など） */
+const SHEET_NAME: Partial<Record<Fixture['type'], string>> = { kitchen: '流し台', outdoorFaucet: '散水栓', washbasin: '洗面器', bathtub: 'UB', faucet: '水栓', mixFaucet: '混合水栓' };
+export const waterSheetName = (f: Fixture) => f.params?.label?.trim() || SHEET_NAME[f.type] || FIXTURE_CATALOG[f.type].label;
 
 /** 図の上の枠に書く行: ヘッダー（つないだ出口の数）と量水器の口径 */
 export function waterCallouts(doc: Doc): string[] {
@@ -107,8 +111,7 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   }
   if (!plans.length) return undefined;
   // 2026-12-22 ユーザー: 取り込んだ図面の中身は空にし、2 階は 1 階のすぐ下に（道路から入った給水が各階の器具へつながる様子を見る）
-  const blank = (meta.inside ?? 'blank') === 'blank';
-  if (!blank) plans.reverse(); // 上の階を左に（実物の並び）
+  const blank = meta.inside === 'blank';
 
   // 取出し（配水管・サドル分水栓・引込）: 量水器・境界・道路の幅員が揃うときだけ（作り物を書かない）
   const intakeR = resolveIntake(doc);
@@ -150,7 +153,8 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   const colArea = { x: area.x, y: 30, w: (notes.length || meterLines.length ? boxLeft : W - 20) - area.x, h: area.y + area.h - 30 };
   const colScale = SCALES.find((n) => n >= 50 && totalH / n + VGAP * (plans.length - 1) <= colArea.h && unionW / n <= colArea.w) ?? SCALES[SCALES.length - 1];
   // 縦に並べるのは、横に並べたときと同じ縮尺で収まるときだけ（大底邸で 1 段小さい 1/200 にすると文字が混み合って読めなかった）
-  const column = blank && plans.length > 1 && colScale <= rowScale;
+  const column = plans.length > 1 && colScale <= rowScale;
+  if (!column) plans.reverse(); // 横に並べるときは上の階を左に（南風原の実物の並び）
   const scale = column ? colScale : rowScale;
   /** 各階の図の左上（用紙 mm） */
   const origin: { x: number; y: number }[] = [];
@@ -273,7 +277,7 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
       if (!blank || isHeader(x.type) || x.type === 'waterMeter') sheet.ops.push({ t: 'poly', pts: [...cs, cs[0]], w: isHeader(x.type) ? 0.3 : 0.15, color: isHeader(x.type) ? (x.params?.existing ? colors.existing : colors.newWork) : FIX });
       if (isHeader(x.type)) continue;
       const cx = cs.reduce((t, c) => t + c[0], 0) / cs.length, cy = cs.reduce((t, c) => t + c[1], 0) / cs.length;
-      const name = x.type === 'waterMeter' ? '量水器' : FIXTURE_CATALOG[x.type].label;
+      const name = x.type === 'waterMeter' ? '量水器' : waterSheetName(x);
       later.push(() => placer.place(around(cx, cy, [{ s: name, size: 2, color: GRAY }], { gap: 0.5, maxDist: 10 })));
     }
     // 給水（実線）・給湯（一点鎖線）

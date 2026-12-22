@@ -19,7 +19,7 @@ describe('製品一覧表の行は器具とヘッダーから（受理された�
   test('種類ごとに個数。名前と単位は実物どおり。メーター・マスは出さない', () => {
     const rows = fixtureProducts(house(FULL), {}, {});
     expect(rows.map((r) => `${r.name} ${r.qty}`)).toEqual([
-      'PB管継手 ヘッダー6P 1個', '洋風大便器 2台', '洗面化粧台 1台', '流し用混合水栓 1個', '給湯器 1台', 'シャワー水栓 混合水栓 1個', '洗濯用水栓 1個', '散水栓 2個',
+      'PB管継手 ヘッダー8P 1個', '洋風大便器 2台', '洗面化粧台 1台', '流し用混合水栓 1個', '給湯器 1台', 'シャワー水栓 混合水栓 1個', '洗濯用水栓 1個', '散水栓 2個',
     ]);
   });
   test('認証の初期値: 器具は日水協・第三者認証、ヘッダー・水栓類は JIS', () => {
@@ -27,7 +27,7 @@ describe('製品一覧表の行は器具とヘッダーから（受理された�
     const cert = Object.fromEntries(rows.map((r) => [r.name, r.cert]));
     expect(cert['洋風大便器']).toBe('jwwa');
     expect(cert['給湯器']).toBe('jwwa');
-    expect(cert['PB管継手 ヘッダー6P']).toBe('jis');
+    expect(cert['PB管継手 ヘッダー8P']).toBe('jis');
     expect(cert['散水栓']).toBe('jis');
   });
   test('メーカー・認証は 入力 → この端末の覚え → 初期値 の順', () => {
