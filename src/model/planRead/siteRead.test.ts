@@ -39,6 +39,13 @@ describe('配置図（siteRead）', () => {
     expect(withBm('設計GL＝KBM＋150')).toBe(150);
     expect(withBm('GL=BM-100')).toBe(-100);
     expect(withBm('BM=汚水桝天端')).toBeUndefined();
+    // 桁区切りのカンマ・m の数・数の無いもの・設計 GL でない GL
+    expect(withBm('設計GL=KBM+1,050')).toBe(1050);
+    expect(withBm('設計GL±0=BM+0.95m')).toBeUndefined();
+    expect(withBm('GL=BM+')).toBeUndefined();
+    expect(withBm('設計GL=BM±0')).toBe(0);
+    expect(withBm('現況GL:BM-200')).toBeUndefined();
+    expect(withBm('平均GL=BM+300')).toBeUndefined();
   });
   it('KBM 基準の高さ（「KBM+300」「KBM±0」）を設計 GL からの高さに直して読む。基準が無ければ使わない', () => {
     const page = siteSheet();
@@ -52,6 +59,17 @@ describe('配置図（siteRead）', () => {
     none.texts = none.texts.filter((t) => !/BM|GL/.test(t.s));
     none.texts.push({ x: 60, y: 60, h: 2, s: 'KBM+300' });
     expect(readSite(none).levels).toEqual([]);
+    expect(readSite(none).kbmUnused).toBe(1);
+    // 2 つの書き方があれば「設計GL」と書いたものを使う（後に書かれていても）
+    const two = siteSheet();
+    two.texts = two.texts.filter((t) => !/BM/.test(t.s));
+    two.texts.push({ x: 1, y: 1, h: 2, s: '設計GL=KBM+150' }, { x: 2, y: 2, h: 2, s: 'BM+550=GL±0' });
+    expect(readSite(two).bm).toBe(150);
+    // 「KBM+1,050」も読む
+    const comma = siteSheet();
+    comma.texts = comma.texts.filter((t) => !/BM|GL/.test(t.s));
+    comma.texts.push({ x: 1, y: 1, h: 2, s: '設計GL:KBM+150' }, { x: 60, y: 60, h: 2, s: 'KBM+1,050' });
+    expect(readSite(comma).levels.map((l) => l.gl)).toEqual([900]);
   });
   it('「下水引込へ」の文字の位置を読む（公共ますの記号が無いときの下流端の手がかり）。無ければ持たない', () => {
     expect(readSite(siteSheet()).sewerOut).toBeUndefined();
