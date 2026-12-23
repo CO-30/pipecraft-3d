@@ -198,6 +198,8 @@ export function readSite(page: VectorPage): SiteRead {
   if (bm !== undefined) for (const k of kbmLevels) levels.push({ p: k.p, gl: k.v - bm, kbm: true });
   // 凡例が無ければ文字から。「量水器」の横の「WM」は上で数えたものと同じ物（同じ位置の同じ種類は 1 つ）
   if (!has) for (const it of textItems(page.texts)) if (!items.some((o) => o.type === it.type && Math.hypot(o.p.x - it.p.x, o.p.y - it.p.y) < 3)) items.push(it);
+  // 凡例があってもメーターの記号が凡例に無いことが多い: 記号で読めなければ「水道メーター」の文字から（2026-12-23 大底邸）
+  if (has && !items.some((o) => o.type === 'waterMeter')) items.push(...textItems(page.texts).filter((it) => it.type === 'waterMeter' && !inLegend(it.p)));
   const road = readRoad(page.texts);
   const north = readNorth(page)?.deg;
   return { legend: has ? legend : null, items, levels, ...(bm !== undefined ? { bm } : {}), ...(sewerOut ? { sewerOut } : {}), ...(road ? { road } : {}), ...(north !== undefined ? { north } : {}), ...(bm === undefined && kbmLevels.length ? { kbmUnused: kbmLevels.length } : {}) };
@@ -216,7 +218,7 @@ function textItems(texts: PText[]): SiteItem[] {
     if (s === '汚') {
       const pub = texts.some((o) => o !== t && /既設汚水[桝枡ます]|公共[桝枡ます]/.test(norm(o.s)) && Math.hypot(o.x - t.x, o.y - t.y) <= PUBLIC_NEAR);
       out.push({ type: pub ? 'publicSewage' : 'manholeSewage', p: { x: t.x, y: t.y } });
-    } else if (/^(量水器|水道メーター)(\(.*\))?$/.test(s)) {
+    } else if (/^(量水器|水道メーター)(\(.*\))?[:：]?$/.test(s)) { // 「水道ﾒｰﾀｰ:」（「袖壁埋め込み」などの注記が続く。2026-12-23 大底邸）
       const mark = texts.filter((o) => /^WM?$/.test(norm(o.s)) && Math.hypot(o.x - t.x, o.y - t.y) <= METER_MARK).sort((a, b) => Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y))[0];
       out.push({ type: 'waterMeter', p: mark ? { x: mark.x, y: mark.y } : { x: t.x, y: t.y } });
     }

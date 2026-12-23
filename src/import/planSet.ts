@@ -70,13 +70,13 @@ export async function importPlanSet(files: File[]): Promise<PlanSetImport> {
     try {
       const doc = await openPdf(source[p.index].data.slice(0));
       try {
-        const raster = await doc.render(source[p.index].page);
+        const raster = await doc.render(source[p.index].page, undefined, inputs[p.index].page.turn ?? 0);
         if (total + raster.src.length > MAX_UNDERLAYS_TOTAL) throw new Error('too big');
         total += raster.src.length;
         const { widthPt, heightPt } = inputs[p.index].page;
         const id = newId('u');
         underlays[id] = {
-          id, floorId: p.floorId, kind: 'pdf', label: `${inputs[p.index].name}（1/${p.scale}）`,
+          id, floorId: p.floorId, kind: 'pdf', label: `${inputs[p.index].name}（${p.scaleLabel ?? `1/${p.scale}`}）`,
           src: raster.src, widthPx: raster.widthPx, heightPx: raster.heightPx,
           center: { x: toWorldX(p.toWorld, widthPt / 2), y: toWorldY(p.toWorld, heightPt / 2) },
           mmPerPx: (p.toWorld.k * widthPt) / raster.widthPx, rotation: 0, opacity: p.site ? SITE_UNDERLAY_OPACITY : 0.5, scaled: true, paperMmPerPx: raster.paperMmPerPx,

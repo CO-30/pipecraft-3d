@@ -155,7 +155,7 @@ test('敷地と道路を入れると、給水平面図に取出し（配水管�
   await page.screenshot({ path: evidence('site-intake-05-taplocate-tri') });
 });
 
-test('給水平面図は建物の中を空白にし、2 階を 1 階の下に並べる（壁・器具の形も描く形に切り替えられる）。道路の種類を入れられる', async ({ page }) => {
+test('給水平面図は 2 階を 1 階の下に並べ、壁・器具の形も描く（建物の中を空白にも切り替えられる）。道路の種類を入れられる', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('open-sample').click();
   await expect(page.getByTestId('editor')).toBeVisible();
@@ -179,14 +179,35 @@ test('給水平面図は建物の中を空白にし、2 階を 1 階の下に並
   await page.getByTestId('shinsei-kind-wplan').click();
   const preview = page.getByTestId('shinsei-preview');
   await expect(preview).toContainText('法42条1項1号道路 区8-1号線');
-  const walls = page.getByTestId('wplan-walls');
-  await expect(walls).not.toBeChecked();
-  // 器具の外形（灰の線の多角形）は空白では量水器だけ。切り替えると器具の形も描く
+  const blankBox = page.getByTestId('wplan-blank');
+  // 既定は受理図どおり建物の中の壁・器具の形も描く。「建物の中を空白にする」で外壁と器具の名前だけ
+  await expect(blankBox).not.toBeChecked();
   const fixtureShapes = () => preview.locator('polyline[stroke="#9ca3af"]').count();
-  await expect.poll(fixtureShapes).toBeLessThanOrEqual(1);
-  const blank = await fixtureShapes();
+  await expect.poll(fixtureShapes).toBeGreaterThan(1);
+  const walls = await fixtureShapes();
+  await blankBox.check();
+  await expect.poll(fixtureShapes).toBeLessThan(walls);
+  await expect.poll(fixtureShapes).toBeLessThanOrEqual(1); // 空白では量水器だけ
+  await expect.poll(async () => page.evaluate(() => (window as any).__pc.getState().doc.site?.waterPlanInside)).toBe('blank');
   await page.screenshot({ path: evidence('site-wplan-blank') });
-  await walls.check();
-  await expect.poll(fixtureShapes).toBeGreaterThan(blank);
-  await expect.poll(async () => page.evaluate(() => (window as any).__pc.getState().doc.site?.waterPlanInside)).toBe('walls');
+});
+
+test('器具に「図面の名前」（建築図の呼び方）を付けると、給水平面図にその名前で書く', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('open-sample').click();
+  await expect(page.getByTestId('editor')).toBeVisible();
+  const id = await page.evaluate(() => {
+    const s = (window as any).__pc.getState();
+    const f = Object.values(s.doc.fixtures).find((x: any) => x.type === 'kitchen') as { id: string };
+    s.select({ kind: 'fixture', id: f.id });
+    return f.id;
+  });
+  const label = page.getByTestId('fixture-label');
+  await expect(label).toHaveAttribute('placeholder', '流し台');
+  await label.fill('キッチン流し');
+  await label.press('Enter');
+  await expect.poll(async () => page.evaluate((i) => (window as any).__pc.getState().doc.fixtures[i].params?.label, id)).toBe('キッチン流し');
+  await page.getByTestId('open-shinsei').click();
+  await page.getByTestId('shinsei-kind-wplan').click();
+  await expect(page.getByTestId('shinsei-preview')).toContainText('キッチン流し');
 });

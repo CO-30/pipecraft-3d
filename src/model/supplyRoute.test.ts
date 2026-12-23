@@ -126,11 +126,13 @@ describe('条件を変える', () => {
     expect(Object.values(r.doc.fixtures).filter((f) => f.type === 'waterHeader')).toHaveLength(1);
     expect(tree(r.doc).outlets).toHaveLength(4);
   });
-  test('床下の給水口が 7 つならヘッダーは 2 台、全部つながる（外の給湯器は地中の HI から）', () => {
-    const h = supplyHouse({ extraWater: 4 });
+  test('床下の給水口が 7 つならヘッダー 1 台（受理図: 給水ヘッダー7P）。9 つなら 2 台、全部つながる（外の給湯器は地中の HI から）', () => {
+    const one = routeSupplies(supplyHouse({ extraWater: 4 }).doc);
+    expect(Object.values(one.doc.fixtures).filter((f) => f.type === 'waterHeader')).toHaveLength(1);
+    const h = supplyHouse({ extraWater: 6 });
     const r = routeSupplies(h.doc);
     expect(Object.values(r.doc.fixtures).filter((f) => f.type === 'waterHeader')).toHaveLength(2);
-    expect(tree(r.doc).outlets).toHaveLength(8);
+    expect(tree(r.doc).outlets).toHaveLength(10);
   });
   test('先に「器具の真下に配管を落とす」を押していても、その立て管を使ってつなぐ（深さが違えば床下の高さまで足す）', () => {
     const h = supplyHouse();

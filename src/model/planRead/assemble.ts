@@ -15,7 +15,7 @@ import { readBoundary, type BoundaryRead } from './siteBoundary';
 import { readHatches } from '../hatch';
 import { DEFAULT_SLAB_BELOW_FOOTING, readHeights, readSlabOffset, slabMarks, type Heights } from './heights';
 import {
-  PT_TO_MM, SHEET_LABEL, alignTransform, baseTransform, classifySheet, gridWorld, planRank, readGrid, sheetScale, toWorldX, toWorldY,
+  PT_TO_MM, SHEET_LABEL, alignTransform, baseTransform, classifySheet, gridWorld, planRank, readGrid, scaleText, sheetScale, toWorldX, toWorldY,
   type Grid, type GridWorld, type SheetKind, type ToWorld, type VectorPage,
 } from './sheet';
 import { dropStrayWalls, wallsFromStrips, type WallSpec } from './walls';
@@ -33,7 +33,7 @@ export type ImportReport = {
 };
 export type CheckLevel = 'low' | 'mid' | 'info';
 /** 下敷きにする平面図: sheets の番号と、紙の座標 → 図面座標の変換 */
-export type PlanPlacement = { index: number; floorId: string; toWorld: ToWorld; scale: number; /** 配置図（下に薄く敷く） */ site?: boolean };
+export type PlanPlacement = { index: number; floorId: string; toWorld: ToWorld; scale: number; /** 縮尺の書き方（「1/50」「1/50・97% で印刷」） */ scaleLabel?: string; /** 配置図（下に薄く敷く） */ site?: boolean };
 /** 配置図から読んだもの（図面座標 mm）。levels: 敷地の高さ（設計 GL からの mm）、bm: BM から GL±0 までの高さ(mm) */
 export type SiteResult = { items: { type: SiteItem['type']; x: number; y: number }[]; levels: { x: number; y: number; gl: number }[]; bm?: number; /** 「下水引込へ」の文字の位置（公共ますの記号が無いときの下流端の手がかり） */ sewerOut?: { x: number; y: number }; /** 「前面道路」の文字の位置（図面座標）と幅員(mm) */ road?: { x: number; y: number; width?: number }; /** 敷地境界と道路（図面座標 mm。読めたときだけ） */ boundary?: BoundaryRead; /** 真北の向き（紙の上から時計回りの度。配置図は回転せずに合わせるのでそのまま工事の方位） */ north?: number };
 /** 器具の候補（どの階か付き）。使う人が確認してから置く */
@@ -280,7 +280,7 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     b = op.b;
     const walls = wallsOnFloor(b, f.floorId);
     const total = walls.reduce((s, w) => s + Math.hypot(b.corners[w.b].x - b.corners[w.a].x, b.corners[w.b].y - b.corners[w.a].y), 0);
-    placements.push({ index: r.index, floorId: f.floorId, toWorld: t, scale: r.scale!.scale });
+    placements.push({ index: r.index, floorId: f.floorId, toWorld: t, scale: r.scale!.scale, scaleLabel: scaleText(r.scale!) });
     // 器具の候補（文字から）。凡例・表の文字を除くため、通り芯（無ければ壁）の範囲 + 3m だけを見る
     const gwF = r.grid ? gridWorld(r.grid, t) : null;
     const area = gwF ? { x0: Math.min(...gwF.xs.values()) - 3000, x1: Math.max(...gwF.xs.values()) + 3000, y0: Math.min(...gwF.ys.values()) - 3000, y1: Math.max(...gwF.ys.values()) + 3000 } : undefined;
@@ -293,8 +293,9 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     // 床下点検口（給水・給湯のヘッダーをその周りに置く）。1 階の図面だけ
     if (n === floors[0]) hatches.push(...readHatches(r.page.texts.map((x) => ({ x: toWorldX(t, x.x), y: toWorldY(t, x.y), s: x.s })), area));
     note(r, true, walls.length ? `壁 ${walls.length} 本（延べ ${(total / 1000).toFixed(1)}m）・開口部 ${op.count} か所` : '壁の線を見つけられませんでした');
-    if (walls.length) found.push(`${n}階の壁 ${walls.length} 本・開口部 ${op.count} か所（1/${r.scale!.scale}${r.grid ? '、通り芯で位置合わせ' : ''}）`);
+    if (walls.length) found.push(`${n}階の壁 ${walls.length} 本・開口部 ${op.count} か所（${scaleText(r.scale!)}${r.grid ? '、通り芯で位置合わせ' : ''}）`);
     else ask(`${n}階の壁を読み取れませんでした。図面を下に敷いてあるので、なぞって描いてください`, 'low');
+    if (r.scale!.nominal) ask(`${n}階平面図は ${scaleText(r.scale!)}された図面とみて、寸法の数字に合うよう長さを直しました。壁の長さを 1 か所確かめてください`);
     if (r.scale!.guessed) ask(`${n}階平面図の縮尺は${r.scale!.byDims ? '寸法線と寸法の数字' : '通り芯の間隔'}から 1/${r.scale!.scale} と推定しました。壁の長さを 1 か所確かめてください`);
     if (!r.grid) ask(`${n}階平面図に通り芯（X1・Y1…）の文字が無いため、他の図面との位置合わせはしていません`);
   }
@@ -427,7 +428,7 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     const northNew = sr.north !== undefined && site?.north === undefined;
     const dup = (i: SiteResult['items'][number]) => site!.items.some((e) => e.type === i.type && Math.hypot(e.x - i.x, e.y - i.y) < 800);
     site = site ? { items: [...site.items, ...read1.items.filter((i) => !dup(i))], levels: [...site.levels, ...read1.levels], ...(site.bm !== undefined ? { bm: site.bm } : read1.bm !== undefined ? { bm: read1.bm } : {}), ...(site.sewerOut ? { sewerOut: site.sewerOut } : read1.sewerOut ? { sewerOut: read1.sewerOut } : {}), ...(site.road ? { road: site.road } : read1.road ? { road: read1.road } : {}), ...(site.boundary ? { boundary: site.boundary } : {}), ...(site.north !== undefined ? { north: site.north } : read1.north !== undefined ? { north: read1.north } : {}) } : read1;
-    placements.push({ index: r.index, floorId: floor1, toWorld: t, scale, site: true });
+    placements.push({ index: r.index, floorId: floor1, toWorld: t, scale, ...(r.scale ? { scaleLabel: scaleText(r.scale) } : {}), site: true });
     // 敷地境界・道路（先に読めた配置図のものを使う）
     if (!site.boundary) {
       const bd = boundaryFrom(r.page, t);

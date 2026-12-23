@@ -1,6 +1,7 @@
 /**
  * 編集画面のパネル類：プロパティ（選択対象の設定）、階バー、表示切替、ツールバー。
  */
+import { waterSheetName } from '../export/waterPlanSheet';
 import { AddNoteButton, NoteEditor } from './Notes';
 import { SitePanel } from './SitePanel';
 import { noteNumbers } from '../model/notes';
@@ -240,6 +241,13 @@ export function PropertyPanel() {
           </label>
           {fixtureConnected(doc, f.id) && <span className="small muted">配管がつながっているので、種類は配管を外してから変えます</span>}
         </div>
+        {!manhole && f.type !== 'waterMeter' && !isHeader(f.type) && FIXTURE_CATALOG[f.type].ports.some((p) => p.system === 'water' || p.system === 'hotWater') && (
+          <label className="field inline small" title="給水平面図に書く名前（建築図の呼び方: 手洗器・エコ給湯 など）。空なら種類ごとの呼び方">図面の名前
+            <input key={`${f.id}:${f.params?.label ?? ''}`} data-testid="fixture-label" defaultValue={f.params?.label ?? ''} placeholder={waterSheetName({ ...f, params: { ...f.params, label: undefined } })} maxLength={40}
+              onBlur={(e) => { const v = e.target.value.trim(); if (v !== (f.params?.label ?? '')) st.updateFixtureParams(f.id, { label: v || undefined }); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+          </label>
+        )}
         {manhole && (
           <div className="row" data-testid="manhole-params">
             <NumField label="口径" value={f.params?.diameter ?? 300} min={100} max={2000} testId="manhole-diameter" onCommit={(v) => st.updateFixtureParams(f.id, { diameter: v })} />
