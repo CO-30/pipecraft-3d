@@ -8,7 +8,7 @@ import type { Elevation } from './elevation';
 import type { Note } from './notes';
 
 /** 申請図面の現場設定。designGL: 設計地盤高(mm、1階 FL 基準。GL が床より下なら負)。未入力は図面に「仮」 */
-export type SiteSettings = { designGL?: number; municipalityProfileId?: string; /** 申請書類の入力値（様式の項目 id → 文字列） */ application?: Record<string, string>;
+export type SiteSettings = { designGL?: number; /** designGL は図面から読めず標準の高さで仮定した値（手で入れると消える） */ glAssumed?: boolean; municipalityProfileId?: string; /** 申請書類の入力値（様式の項目 id → 文字列） */ application?: Record<string, string>;
   /** 配置図から読んだ敷地の高さの点（図面座標 mm、gl: 設計 GL からの mm） */ groundPoints?: { x: number; y: number; gl: number }[];
   /** 自動で置いたマスを使う人が消した所（ここには自動で置き直さない） */ manholeSuppressed?: { x: number; y: number }[];
   /** 確認の質問に答えたときの、図面からのおすすめ（質問 id → 値）。後で図面が変わったら聞き直す */ confirmBasis?: Record<string, string>;

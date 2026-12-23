@@ -10,7 +10,7 @@ import { classifySheet, toWorldX, toWorldY } from '../model/planRead/sheet';
 import { openPdf } from './pdf';
 import { MAX_TEXT_PAGES, readVectorPages } from './pdfVector';
 
-export type PlanSetImport = { building: Building; designGL?: number; underlays: Record<string, Underlay>; fixtures: PlacedCandidate[]; report: ImportReport; site?: SiteResult; hatches?: Vec2[] };
+export type PlanSetImport = { building: Building; designGL?: number; underlays: Record<string, Underlay>; fixtures: PlacedCandidate[]; report: ImportReport; site?: SiteResult; hatches?: Vec2[]; shafts?: Vec2[] };
 /** 配置図の下敷きの濃さ。平面図と乗算で重ねるので、道路・敷地境界が読める濃さにする（2026-11-29、以前は 0.3） */
 const SITE_UNDERLAY_OPACITY = 0.45;
 /** 一度に読む枚数の上限（ページ数の合計） */
@@ -91,5 +91,5 @@ export async function importPlanSet(files: File[]): Promise<PlanSetImport> {
       report.levels?.push('mid');
     }
   }
-  return { building: r.building, designGL: r.designGL, underlays, fixtures: r.fixtures, report, ...(r.site ? { site: r.site } : {}), ...(r.hatches ? { hatches: r.hatches } : {}) };
+  return { building: r.building, designGL: r.designGL, underlays, fixtures: r.fixtures, report, ...(r.site ? { site: r.site } : {}), ...(r.hatches ? { hatches: r.hatches } : {}), ...(r.shafts ? { shafts: r.shafts } : {}) };
 }

@@ -77,7 +77,7 @@ export const buildingSchema = z.object({
 export const fixtureSchema = z.object({
   id: z.string().min(1),
   floorId: z.string().min(1),
-  type: z.enum(['toilet', 'washbasin', 'kitchen', 'bathtub', 'shower', 'washer', 'waterHeater', 'waterMeter', 'pump', 'panel', 'outlet', 'light', 'aircon', 'faucet', 'mixFaucet', 'outdoorFaucet', 'roofTank', 'waterHeader', 'hotWaterHeader',
+  type: z.enum(['toilet', 'washbasin', 'handWash', 'kitchen', 'bathtub', 'shower', 'washer', 'waterHeater', 'waterMeter', 'pump', 'panel', 'outlet', 'light', 'aircon', 'faucet', 'mixFaucet', 'outdoorFaucet', 'roofTank', 'waterHeader', 'hotWaterHeader',
     'manholeSewage', 'manholeRain', 'manholeTrap', 'manholeInvert', 'publicSewage', 'publicRain']),
   x: z.number().finite(),
   y: z.number().finite(),
@@ -165,6 +165,8 @@ export const elevationSchema = z.object({
 export const siteSchema = z.object({
   /** 設計地盤高(mm)。1階床面（FL±0）との高低差。GL が床より下なら負 */
   designGL: z.number().finite().optional(),
+  /** designGL が仮の値か（2026-12-23 追加。省略可） */
+  glAssumed: z.boolean().optional().catch(undefined),
   /** 使用中の自治体プロファイル ID（既定 standard） */
   municipalityProfileId: z.string().min(1).optional(),
   /** 配置図から読んだ敷地の高さの点（省略可） */

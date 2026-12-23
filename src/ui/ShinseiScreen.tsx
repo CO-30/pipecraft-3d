@@ -35,6 +35,7 @@ export type { ShinseiBuild } from './shinseiBuild';
 import { offsetLatLon, readMapSettings, writeMapSettings, type MapSettings } from '../model/locationMap';
 import { MAP_FRAME, MAP_PX } from '../export/locationSheet';
 import type { LocationBuild } from '../import/locationMap';
+import { glTentative } from '../model/levels';
 
 const ALL = '__all__';
 
@@ -271,8 +272,11 @@ export function ShinseiScreen({ onClose, initialDocs = false }: {
         <button data-testid="shinsei-manage-profiles" aria-label="プロファイルを管理" title="プロファイルを管理" onClick={() => setShowProfiles(true)}>⚙<span className="wide-text"> プロファイルを管理</span></button>
         <span className="field inline">
           <NumField label="設計GL（1階床 FL± mm）" value={gl ?? 0} testId="shinsei-gl" onCommit={(v) => updateSite({ designGL: v })} />
-          {gl === undefined
-            ? <span className="badge warn" data-testid="shinsei-gl-tentative" title="未入力のため仮の地盤高で描きます">仮</span>
+          {glTentative(doc.site)
+            ? <>
+                <span className="badge warn" data-testid="shinsei-gl-tentative" title={gl === undefined ? '未入力のため仮の地盤高で描きます' : '図面から読めなかったため、標準の高さで仮に描いています'}>仮</span>
+                {gl !== undefined && <button className="linkish small" data-testid="shinsei-gl-fix" onClick={() => updateSite({ designGL: gl })}>この高さで決める</button>}
+              </>
             : <button className="linkish small" data-testid="shinsei-gl-clear" onClick={() => updateSite({ designGL: undefined })}>未入力に戻す</button>}
         </span>
         <div className="seg-btns shinsei-kinds" role="group" aria-label="図の種類">

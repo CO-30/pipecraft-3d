@@ -263,7 +263,7 @@ type State = {
   addRiserFromNode(nodeId: string, target: 'up' | 'down' | number): void;
   /** 図面から読んだ器具の候補をまとめて置く（1 回の取り消しで戻せる）。置けた数を返す */
   /** 図面の器具の候補を置く。置いた器具の id を候補の順に返す（置けなかったものは null） */
-  placeFixtureCandidates(list: { floorId: string; type: FixtureType; x: number; y: number; rotation: Rotation }[]): (string | null)[];
+  placeFixtureCandidates(list: { floorId: string; type: FixtureType; x: number; y: number; rotation: Rotation; label?: string }[]): (string | null)[];
   /** 器具の真下に配管を落とす（床から depth mm 下。屋外の器具は地中）。作った本数を返す */
   dropFixturePipes(depth?: number): number;
   /** 床下へ落とした排水を、外壁の外に置いた汚水マスまでつなぐ（案）。つないだ本数を返す */
@@ -937,7 +937,7 @@ export const useStore = create<State>((set, get) => {
       let doc = get().doc, n = 0;
       const ids: (string | null)[] = [];
       for (const c of list) {
-        const r = placeFixture(doc, c.floorId, c.type, { x: c.x, y: c.y }, c.rotation);
+        const r = placeFixture(doc, c.floorId, c.type, { x: c.x, y: c.y }, c.rotation, c.label ? { label: c.label } : undefined);
         if (r.fixtureId) { doc = r.doc; n++; }
         ids.push(r.fixtureId ?? null);
       }
@@ -1065,6 +1065,8 @@ export const useStore = create<State>((set, get) => {
     updateSite: (patch) => {
       const doc = get().doc;
       let next: Doc = { ...doc, site: { ...doc.site, ...patch } };
+      // 設計GL を手で決めたら「仮」の印を外す
+      if ('designGL' in patch && next.site?.glAssumed) { const { glAssumed: _, ...site } = next.site; next = { ...next, site }; }
       // 確認の質問の答えを他の画面（申請書の入力・道路・確認申請書の読み込み）で手で変えたら、その項目の
       // 「答えたときの図面からのおすすめ」を消す（手で決めた答えを、図面が変わったからと聞き直さない）
       const basis = doc.site?.confirmBasis;

@@ -11,6 +11,8 @@ import { droppedEnd } from './riserChain';
 import type { Vec2 } from './building';
 import { wallsOnFloor } from './building';
 import type { Doc } from './doc';
+import { bathMixer } from './bathMixer';
+import { enclosed } from './enclosed';
 import { FIXTURE_CATALOG, fixtureCorners, groundZ, isHeader, moveFixture, placeFixture, portNodes, type Fixture, type FixtureType } from './fixtures';
 import { findFloorRoute, ROUTE_STEP, type RouteGoal, type RouteResult } from './floorRoute';
 import { assignAutoMaterials } from './materials';
@@ -38,12 +40,16 @@ const DRAIN_CLEAR = 30;
 /** 横の排水管と平行に走らない離れ（外径どうしの間 mm）と、それを調べる高さの幅（mm） */
 const PARALLEL_GAP = 70, PARALLEL_Z = 400;
 /** 給水・給湯口を床下へ下ろす器具（屋外の水栓・機器どうしをつなぐものは除く） */
-const SUPPLY_TYPES = new Set<FixtureType>(['toilet', 'washbasin', 'kitchen', 'bathtub', 'shower', 'washer', 'faucet', 'mixFaucet']);
+const SUPPLY_TYPES = new Set<FixtureType>(['toilet', 'washbasin', 'handWash', 'kitchen', 'bathtub', 'shower', 'washer', 'faucet', 'mixFaucet']);
 /** 基礎の内側の面から、スリーブ（KSS）から床下へ立ち上げる点までの離れ(mm) */
 const KSS_IN = 10;
 const WALL_GAP = 80, INSET = 150, OUT_GAP = 100, PIPE_GAP = 60, BUSY_GAP = 40, CORNER = 300, HEADER_IN = 600, FAR = 100_000;
 /** ヘッダーの周りに空けておく幅(mm)。長さの方向は少しだけ（入口へは長さの方向から入る） */
 const HEADER_CLEAR_LONG = 20, HEADER_CLEAR_WIDE = 60;
+/** 手洗器の給水を分けるトイレまでの距離(mm)（同じトイレの中） */
+const HANDWASH_REACH = 2000;
+/** ヘッダーの出口の側に空けておきたい幅(mm) */
+const HEADER_ROOM = 700;
 /** ヘッダーを横に並べるときの間(mm) */
 const HEADER_ROW_GAP = 500;
 /** 同じ外壁で、貫通どうしを離す距離(mm) */
@@ -68,6 +74,8 @@ export type SupplyRouteResult = {
   error?: string;
   /** ヘッダーを使わない（分岐でつなぐ）ときに、つなげなかった器具の数。ヘッダーを置くか聞くのに使う */
   needHeader?: { water: number; hot: number };
+  /** ヘッダーから道が見つからず、つなげなかった口の数 */
+  missed?: number;
 };
 
 /**
@@ -131,7 +139,27 @@ function segHitsBox(a: Vec2, b: Vec2, x0: number, x1: number, y0: number, y1: nu
 /** 給水の床下への入口を、給湯器の入口から横へずらす長さ(mm)（給湯器の立上りと重ねない） */
 const FEED_BESIDE_HEATER = 300;
 
+/** 器具をヘッダーへつなぐ順: near = ヘッダーに近い器具から（ふだん）、far = 遠い器具から */
+type AttachOrder = 'near' | 'far';
+/** 床下点検口があるときの引込の入口: 点検口の真横からずらす長さ(mm)、heater = 給湯器のそば（点検口が無いときと同じ） */
+type FeedShift = number | 'heater';
+const FEED_SHIFTS: FeedShift[] = [0, -700, 700, 'heater'];
+
+/**
+ * つなぐ。先に引いた管が後の器具の道をふさいで、つなげない口が残ったときは、つなぐ順・引込の入口を変えてやり直し、つながる数がいちばん多いものを採る
+ */
 export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: HeaderMode } = {}): SupplyRouteResult {
+  const count = (r: SupplyRouteResult) => r.connected.water + r.connected.hot;
+  let best: SupplyRouteResult | null = null;
+  for (const shift of doc.building.floors.some((f) => hatchesOn(doc, f.id).length) ? FEED_SHIFTS : FEED_SHIFTS.slice(0, 1)) for (const order of ['near', 'far'] as const) {
+    const r = routeOnce(doc, opts, order, shift);
+    if (r.error || !r.missed) return r;
+    if (!best || count(r) > count(best)) best = r;
+  }
+  return best!;
+}
+
+function routeOnce(doc: Doc, opts: { burial?: number; headers?: HeaderMode }, attachOrder: AttachOrder, feedShift: FeedShift): SupplyRouteResult {
   const none = (error?: string): SupplyRouteResult => ({ doc, pipes: 0, headers: 0, sleeves: 0, crossings: 0, valves: 0, connected: { water: 0, hot: 0 }, notes: [], ...(error ? { error } : {}) });
   const b = doc.building;
   const base = b.floors.slice().sort((p, q) => p.elevation - q.elevation)[0];
@@ -178,6 +206,7 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
   const newSegs: string[] = [];
   let pipes = 0, headers = 0, sleeves = 0, crossings = 0;
   const connected = { water: 0, hot: 0 };
+  let missed = 0;
   const notes: string[] = [];
   /** 止水栓を入れる口（つないだ器具の給水・給湯、給湯器の入口） */
   const valvePorts: string[] = [];
@@ -337,7 +366,10 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
       .filter(([a, b]) => Math.min(a.z, b.z) <= zU + 100 && Math.max(a.z, b.z) >= base.elevation + HEADER_MOUNT - 100); // HEADER_MOUNT は床からの高さ
     /** 箱 [x0,x1]×[y0,y1] を平面で横切る管があるか */
     const pipeIn = (x0: number, x1: number, y0: number, y1: number) => laid.some(([a, b]) => segHitsBox(a, b, x0, x1, y0, y1));
-    for (const inward of inwards) for (let step = 0; step < 8; step++) for (const sx of [0, 1, -1, 2, -2]) {
+    /** 出口の側（長さの方向に直角の両側）が HEADER_ROOM だけ空いているか。壁ぎわに置くと、出口へ入る道が片側しかなく、管が足りなくなる */
+    const open = (p: Vec2) => [-hw, 0, hw].every((dx) => [-1, 1].every((sy) => { for (let y = ROUTE_STEP; y <= HEADER_ROOM; y += ROUTE_STEP) if (!roomy({ x: p.x + dx, y: p.y + sy * y })) return false; return true; }));
+    // 点検口の周りに置くときは、まず両側の空いている所を探し、無ければこれまでどおり
+    for (const wide of hatch ? [true, false] : [false]) for (const inward of inwards) for (let step = 0; step < (wide ? 4 : 8); step++) for (const sx of [0, 1, -1, 2, -2]) {
       const d = HEADER_IN + step * 300;
       // 回さずに置くので、長さの方向は x。並べるときは HEADER_ROW_GAP 空ける（入口へまっすぐ入れるように）
       const p = { x: Math.round(near.x + inward.x * d + sx * (2 * hw + HEADER_ROW_GAP)), y: Math.round(near.y + inward.y * d) };
@@ -345,6 +377,7 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
       // 入口の前（長さの方向に 2 目）も空いていること
       pts.push({ x: p.x - hw - 2 * ROUTE_STEP, y: p.y });
       if (!pts.every((q) => roomy(q) && !footAt(q) && !inHeader(q, rs))) continue;
+      if (wide && !open(p)) continue;
       // ヘッダーとその周り・入口の前を、先の管が通っていないこと
       if (pipeIn(p.x - hw - 2 * ROUTE_STEP, p.x + hw + HEADER_CLEAR_LONG, p.y - HEADER_CLEAR_WIDE, p.y + HEADER_CLEAR_WIDE)) continue;
       const r = placeFixture(cur, base.id, type, p, 0, { mountZ: HEADER_MOUNT });
@@ -370,7 +403,7 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
       const id = placeHeader(type, near, inwards);
       if (!id) { notes.push(`${label}を置ける場所が床下に見つかりませんでした`); break; }
       const f = cur.fixtures[id];
-      if (!feed(nodeOf(id, 'in')!, f)) notes.push(`${label}の入口へ配管をつなげませんでした（手でつないでください）`);
+      if (!feed(nodeOf(id, 'in')!, f)) { missed++; notes.push(`${label}の入口へ配管をつなげませんでした（手でつないでください）`); }
       collect(f);
     }
     return outs;
@@ -411,7 +444,9 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
     // 上の階（バルコニー）の水栓は、ほかの上の階の器具と同じく、建物の中へ引き込んだ立て管から床下のヘッダーでつなぐ
     const upperFloor = f.floorId !== base.id;
     // （まだ立て管を下ろしていない上の階の水栓は今まで通り地中の給水管から。「給水・給湯をつなぐ」だけを押したとき）
-    if (f.type === 'outdoorFaucet' && (!upperFloor || !portNodes(cur.network, f.id).some((n) => droppedEnd(cur.network, n.id)))) { faucets.push(f); continue; }
+    // 1 階でも壁で囲まれた所（屋根付きのデッキなど）の水栓は、外の給水管からは建物に囲まれて届かないので、床下のヘッダーから（2026-12-23 大底邸の受理図: デッキの散水栓は PB13 でヘッダーから）
+    const deck = f.type === 'outdoorFaucet' && !upperFloor && enclosed(b, base.id, f) && inside(f);
+    if (f.type === 'outdoorFaucet' && !deck && (!upperFloor || !portNodes(cur.network, f.id).some((n) => droppedEnd(cur.network, n.id)))) { faucets.push(f); continue; }
     if (!SUPPLY_TYPES.has(f.type) && f.type !== 'outdoorFaucet') continue;
     const ports = portNodes(cur.network, f.id).filter((n) => { const sys = FIXTURE_CATALOG[f.type].ports.find((p) => p.id === n.portId)?.system; return sys === 'water' || sys === 'hotWater'; });
     const states = ports.map((n) => ({ n, st: portState(n) }));
@@ -422,6 +457,8 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
     indoorSeen++;
     // 2 階より上の器具も、1 階の床下まで下ろした立て管（無ければここで下ろす）の下の端からつなぐ（2026-11-29 実物: 2 階のトイレがつながっていなかった）
     for (const { n, st } of states) {
+      // 上の階の浴槽のお湯は、シャワーの管から分ける（joinUpperTubs）
+      if (upperFloor && st.kind === 'free' && n.portId === 'hot' && bathMixer(cur, f)) continue;
       const def = FIXTURE_CATALOG[f.type].ports.find((p) => p.id === n.portId)!;
       const end = underEnd(n, st, def.system, def.diameter);
       if (end) targets[def.system as 'water' | 'hotWater'].push({ end, fixtureId: f.id, port: n.id });
@@ -440,19 +477,42 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
   /** 外の給湯器へは、地中の HI から立ち上げてベンリカンでつなぎ、お湯は PB で床下へ戻す（地上で基礎を抜けられるとき） */
   const heaterOutdoor = caulk && !!heater && !heaterInside && !!heaterIn && !!heaterOut;
 
-  // --- 引込（メーター → 地中の HI → 床下の入口）。外に給湯器があればその近く、無ければメーターの近くの外壁から入れる ---
+  /** 1 階の床下点検口（建物の中にあるもの）。あればヘッダーをその周りに置く。2 つ以上あれば、つなぐ口までの距離の合計がいちばん短い所 */
+  const supplyEnds = [...targets.water, ...targets.hotWater].map((t) => t.end.pos);
+  const reach = (p: Vec2) => supplyEnds.reduce((s, q) => s + dist2(p, q), 0);
+  const hatches = hatchesOn(cur, base.id).filter((p) => inside(p)).sort((p, q) => reach(p) - reach(q));
+  const hatch: Vec2 | undefined = hatches[0];
+
+  // --- 引込（メーター → 地中の HI → 床下の入口）。外に給湯器があればその近く（床下点検口があれば、そこへ行く途中の点検口の真横）、無ければメーターの近くの外壁から入れる ---
   // 先に入口を決める（給湯器の貫通と同じ所にしない）
   const meterOut = nodeOf(meter.id, 'out')!;
-  const feedAt = (): Vec2 => {
+  const feedAt = (h?: Vec2, shift: FeedShift = 0): Vec2 => {
     if (!heaterOutdoor) return meterOut.pos;
     const d = { x: heaterIn!.pos.x - heaterOut!.pos.x, y: heaterIn!.pos.y - heaterOut!.pos.y }, L = Math.hypot(d.x, d.y) || 1;
-    return { x: heaterIn!.pos.x + (d.x / L) * FEED_BESIDE_HEATER, y: heaterIn!.pos.y + (d.y / L) * FEED_BESIDE_HEATER };
+    const beside = { x: heaterIn!.pos.x + (d.x / L) * FEED_BESIDE_HEATER, y: heaterIn!.pos.y + (d.y / L) * FEED_BESIDE_HEATER };
+    if (!h || shift === 'heater') return beside;
+    // 外回りの HI は、メーターから給湯器のある外壁に沿って通る。その途中で点検口（ヘッダー）の真横になる所
+    // （2026-12-23 大底邸の受理図。給湯器のそばまで行ってから床下を戻るより管が短い）
+    const w = extWalls.slice().sort((p, q) => pointSeg(beside, p.a, p.b) - pointSeg(beside, q.a, q.b))[0];
+    const vertical = Math.abs(w.a.x - w.b.x) < 1;
+    if (!vertical && Math.abs(w.a.y - w.b.y) >= 1) return beside;
+    const k = vertical ? 'y' : 'x';
+    const v = Math.max(Math.min(meterOut.pos[k], beside[k]), Math.min(Math.max(meterOut.pos[k], beside[k]), h[k] + shift));
+    return vertical ? { x: beside.x, y: v } : { x: v, y: beside.y };
   };
-  const feedEntry = entryFor(feedAt());
+  /** 入口 e の床下の点に、前に押したときに引いた引込があればそのノード */
+  const feedNodeAt = (e: Entry | null) => (e ? Object.values(cur.network.nodes).find((n) => dist2(n.pos, e.eIn) < 1 && Math.abs(n.pos.z - zU) < 1 && segmentsAt(cur.network, n.id).some((s) => s.system === 'water'))?.id ?? null : null);
+  let feedEntry = entryFor(feedAt(hatch, feedShift));
   /** 引込の入口の点（前に押したときに引いた引込があればそれ） */
-  let feedNode: string | null = feedEntry
-    ? Object.values(cur.network.nodes).find((n) => dist2(n.pos, feedEntry.eIn) < 1 && Math.abs(n.pos.z - zU) < 1 && segmentsAt(cur.network, n.id).some((s) => s.system === 'water'))?.id ?? null
-    : null;
+  let feedNode: string | null = feedNodeAt(feedEntry);
+  // もうメーターから引いてあるのに見つからなければ、前に押したときの入口（ほかの点検口・給湯器のそば）を探す
+  if (!feedNode && !free(meterOut)) for (const [h, shift] of [...hatches.flatMap((x) => FEED_SHIFTS.map((s) => [x, s] as const)), [undefined, 'heater'] as const]) {
+    const kept = usedSleeves.splice(0);
+    const e = entryFor(feedAt(h, shift));
+    const id = feedNodeAt(e);
+    if (id) { feedEntry = e; feedNode = id; break; }
+    usedSleeves.splice(0, usedSleeves.length, ...kept);
+  }
   /** 屋外の地中の道（建物を避ける。壁ぎわをきれいに這わせない） */
   const yard = makeYardRouter(doc);
   const HI = (dia: number): SegmentAttrs => ({ ...attrs('water', dia), material: 'HIVP' });
@@ -723,11 +783,18 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
     return [at, [side, { x: -side.x, y: -side.y }, { x: 1, y: 0 }, { x: -1, y: 0 }]];
   };
 
-  /** 1 階の床下点検口（建物の中にあるもの）。あればヘッダーをその周りに置く */
-  const hatch: Vec2 | undefined = hatchesOn(cur, base.id).find((p) => inside(p));
   if (hatch && !headerFixtures().length) notes.push('ヘッダーは床下点検口の近くに置きました（メモ「床下点検口」を動かして押し直すと、置く場所が変わります）');
   // --- 給水: メーター → 給水ヘッダー → 器具・給湯器の入口 ---
-  const waterTargets: { end: string; fixtureId: string; dia: number; port: string }[] = targets.water.map((t) => ({ end: t.end.id, fixtureId: t.fixtureId, dia: 13, port: t.port }));
+  const allWater: { end: string; fixtureId: string; dia: number; port: string }[] = targets.water.map((t) => ({ end: t.end.id, fixtureId: t.fixtureId, dia: 13, port: t.port }));
+  // 手洗器は、同じトイレ（すぐ近く）の給水の管から分ける（受理図の書き方。ヘッダーの出口を使わない）
+  const besideToilet = (t: (typeof allWater)[number]) => {
+    const f = cur.fixtures[t.fixtureId];
+    if (f.type !== 'handWash' || opts.headers === 'avoid') return undefined;
+    return allWater.filter((o) => { const g = cur.fixtures[o.fixtureId]; return g.type === 'toilet' && g.floorId === f.floorId && dist2(f, g) <= HANDWASH_REACH; })
+      .sort((p, q) => dist2(f, cur.fixtures[p.fixtureId]) - dist2(f, cur.fixtures[q.fixtureId]))[0];
+  };
+  const handWashes = allWater.map((t) => ({ t, toilet: besideToilet(t) })).filter((x): x is { t: (typeof allWater)[number]; toilet: (typeof allWater)[number] } => !!x.toilet);
+  const waterTargets = allWater.filter((t) => !handWashes.some((x) => x.t === t));
   if (heaterIn && free(heaterIn) && !heaterOutdoor) {
     const end = heaterInside ? dropLink(heaterIn, attrs('water', 20)) : wallLink(heaterIn, attrs('water', 20))?.id ?? null;
     if (end) waterTargets.push({ end, fixtureId: heater!.id, dia: 20, port: heaterIn.id });
@@ -746,6 +813,7 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
       const outs = headerOutlets('waterHeader', waterTargets.length, hNear, hDirs, feedWater);
       attach(waterTargets, outs, hNear, 'water', '給水ヘッダー');
     }
+    for (const { t, toilet } of handWashes) missed += branch('water', toilet.end, [t]);
   }
 
   // --- 外回り: 外の給湯器の入口・立水栓を、地中の HI から分岐でつなぐ（床下に入れない） ---
@@ -762,13 +830,14 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
     let ok = false;
     if (!segs.length) {
       // 立水栓の真下（地中）から分岐し、立水栓まで立ち上げる
-      const start = teeToMain(at(n.pos, burialZ), 13);
+      // 外回りの管は引込と同じ φ20 で、立ち上がりだけ φ13（受理図: 散水栓まで HI20）
+      const start = teeToMain(at(n.pos, burialZ), 20);
       if (start) { path([n.pos, at(n.pos, burialZ)], HI(13), n.id, start); ok = true; }
     } else if (segs.length === 1) {
       // 「器具の真下に配管を落とす」で下ろした立て管があれば、その下の端から
       const o = cur.network.nodes[segs[0].a === n.id ? segs[0].b : segs[0].a];
       // （真下でなくても、先が何にもつながっていない管なら、その端から地中の給水管へ）
-      if (!o.fixtureId && !inside(o.pos) && segmentsAt(cur.network, o.id).length === 1) ok = !!teeToMain(o.pos, 13, o.id);
+      if (!o.fixtureId && !inside(o.pos) && segmentsAt(cur.network, o.id).length === 1) ok = !!teeToMain(o.pos, 20, o.id);
       else continue; // もうつながっている
     } else continue;
     if (ok) { connected.water++; faucetsDone++; }
@@ -795,12 +864,17 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
       const feedHot = (inNode: PipeNode, f: Fixture): boolean => !!hotFeed && connect(hotFeed, inNode.id, attrs('hotWater', 20), [inletDir(f, inNode)]);
       const near = hatch ?? (hotFeed ? cur.network.nodes[hotFeed].pos : heaterOut.pos);
       const inward = !hatch && hotEntry ? { x: -hotEntry.n.x, y: -hotEntry.n.y } : toward(near, targets.hotWater.map((t) => t.end.pos));
-      const hotList = targets.hotWater.map((t) => ({ end: t.end.id, fixtureId: t.fixtureId, dia: 13, port: t.port }));
+      const allHot = targets.hotWater.map((t) => ({ end: t.end.id, fixtureId: t.fixtureId, dia: 13, port: t.port }));
+      // 浴槽のお湯は、同じ浴室のシャワーの管から分ける（受理図の書き方。ヘッダーの出口を使わない）
+      const showerOf = (t: (typeof allHot)[number]) => { const m = mode === 'avoid' ? undefined : bathMixer(cur, cur.fixtures[t.fixtureId]); return m && allHot.find((o) => o.fixtureId === m.id); };
+      const tubs = allHot.map((t) => ({ t, shower: showerOf(t) })).filter((x): x is { t: (typeof allHot)[number]; shower: (typeof allHot)[number] } => !!x.shower);
+      const hotList = allHot.filter((t) => !tubs.some((x) => x.t === t));
       if (mode === 'avoid' && hotFeed && !headerFixtures().some((f) => f.type === 'hotWaterHeader')) needHeader.hot = branch('hotWater', hotFeed, hotList);
       else {
         const [hNear, hDirs] = besideHeader('hotWaterHeader', near, around(inward), targets.hotWater.map((t) => t.end.pos));
-        const outs = headerOutlets('hotWaterHeader', targets.hotWater.length, hNear, hDirs, feedHot);
+        const outs = headerOutlets('hotWaterHeader', hotList.length, hNear, hDirs, feedHot);
         attach(hotList, outs, hNear, 'hotWater', '給湯ヘッダー');
+        for (const { t, shower } of tubs) missed += branch('hotWater', shower.end, [t]);
       }
     }
   }
@@ -808,11 +882,12 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
   /** 器具をヘッダーの出口へ（ヘッダーに近い器具から、通れる出口へ） */
   function attach(list: { end: string; fixtureId: string; dia: number; port: string }[], outs: Outlet[], near: Vec2, system: 'water' | 'hotWater', label: string) {
     const order = list.slice().sort((p, q) => dist2(cur.network.nodes[p.end].pos, near) - dist2(cur.network.nodes[q.end].pos, near));
+    if (attachOrder === 'far') order.reverse();
     for (const t of order) {
       if (!outs.length) { notes.push(`${label}の出口が足りず、つないでいない器具があります`); break; }
       const i = outs.findIndex((o) => connect(t.end, o.node.id, attrs(system, t.dia), o.dirs));
       if (i >= 0) { outs.splice(i, 1); connected[system === 'water' ? 'water' : 'hot']++; valvePorts.push(t.port); }
-      else notes.push(`${FIXTURE_CATALOG[cur.fixtures[t.fixtureId].type].label}${system === 'hotWater' ? 'の給湯' : ''}への道が見つかりませんでした`);
+      else { missed++; notes.push(`${FIXTURE_CATALOG[cur.fixtures[t.fixtureId].type].label}${system === 'hotWater' ? 'の給湯' : ''}への道が見つかりませんでした`); }
     }
   }
 
@@ -841,5 +916,5 @@ export function routeSupplies(doc: Doc, opts: { burial?: number; headers?: Heade
   if (!newSegs.length && !headers) return { ...none(), notes };
   // 下ろしたヘッダーは、配管がつながったものだけ知らせる（つながらなかったものは上の注意のとおり）
   notes.unshift(...lowered.filter((f) => portNodes(cur.network, f.id).some((n) => segmentsAt(cur.network, n.id).length > 0)).map((f) => `1 階に置いてあった${FIXTURE_CATALOG[f.type].label}を、同じ場所の床下へ下ろしてつなぎました`));
-  return { doc: { ...cur, network: assignAutoMaterials(cur.network, b, newSegs.filter((id) => cur.network.segments[id])) }, pipes, headers, sleeves, crossings, valves, connected, notes, ...(mode === 'avoid' ? { needHeader } : {}) };
+  return { doc: { ...cur, network: assignAutoMaterials(cur.network, b, newSegs.filter((id) => cur.network.segments[id])) }, pipes, headers, sleeves, crossings, valves, connected, notes, ...(missed ? { missed } : {}), ...(mode === 'avoid' ? { needHeader } : {}) };
 }

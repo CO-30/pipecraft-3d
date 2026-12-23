@@ -76,7 +76,7 @@ export function simultaneousCount(total: number): number {
 export function defaultFlow(type: FixtureType, portDia: number): number {
   if (type === 'waterHeater') return 20;
   if (portDia >= 20) return 20;
-  if (type === 'washbasin') return 8;
+  if (type === 'washbasin' || type === 'handWash') return 8;
   return 12;
 }
 

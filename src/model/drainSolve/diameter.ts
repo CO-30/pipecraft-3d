@@ -11,7 +11,7 @@ import { insideBuilding, underfloorLevels } from '../underfloorSlope';
 import { buildDrainTrees } from './tree';
 
 /** 器具排水負荷単位（住宅用の値） */
-export const FIXTURE_UNITS: Partial<Record<FixtureType, number>> = { toilet: 4, washbasin: 1, kitchen: 2, bathtub: 2, shower: 2, washer: 3 };
+export const FIXTURE_UNITS: Partial<Record<FixtureType, number>> = { toilet: 4, washbasin: 1, handWash: 1, kitchen: 2, bathtub: 2, shower: 2, washer: 3 };
 /** 管径 → 排水横枝管の許容負荷単位 */
 const UNIT_TABLE: [number, number][] = [[40, 3], [50, 6], [65, 12], [75, 20], [100, 160], [125, 360], [150, 620], [200, 1400]];
 export const diameterForUnits = (u: number) => UNIT_TABLE.find(([, max]) => u <= max)?.[0] ?? 250;

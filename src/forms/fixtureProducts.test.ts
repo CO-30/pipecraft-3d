@@ -39,6 +39,12 @@ describe('製品一覧表の行は器具とヘッダーから（受理された�
     const rows = fixtureProducts(house(['toilet']), { 'product.extra': '食洗機／1個／テスト電機\n手洗器, 1個\n\n' }, {});
     expect(rows.slice(1).map((r) => [r.name, r.qty, r.maker, r.cert])).toEqual([['食洗機', '1個', 'テスト電機', 'jwwa'], ['手洗器', '1個', '', 'jwwa']]);
   });
+  test('浴槽の横の混合水栓（図面から読んだシャワー）は「シャワー水栓」に数え、離れた混合水栓は「混合水栓」に', () => {
+    const doc = house(['bathtub', 'mixFaucet', 'mixFaucet']);
+    const [tub, near, away] = Object.values(doc.fixtures);
+    const d = { ...doc, fixtures: { [tub.id]: tub, [near.id]: { ...near, x: tub.x + 900, y: tub.y, floorId: tub.floorId }, [away.id]: { ...away, x: tub.x + 6000, y: tub.y } } };
+    expect(fixtureProducts(d, {}, {}).map((r) => [r.name, r.qty])).toEqual([['シャワー水栓 混合水栓', '1個'], ['混合水栓', '1個']]);
+  });
   test('浴槽だけ（シャワーを置いていない）でもシャワー水栓 1 個', () => {
     expect(fixtureProducts(house(['bathtub']), {}, {}).map((r) => r.name)).toEqual(['シャワー水栓 混合水栓']);
   });

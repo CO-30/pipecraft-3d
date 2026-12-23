@@ -3,16 +3,21 @@
  * 器具の口 → その階の床下（下の階の天井裏）→ いちばん下の階の近くの壁の面のすぐ横 → いちばん下の階の床下（下・横・下）。
  * 器具の真下にまっすぐ下ろすと 1 階の部屋の中を通ってしまうので、実際のパイプスペース（壁ぎわ）に寄せる。
  * 外壁なら家の内側の面、間仕切りなら器具の側の面。1 階の外側の器具（バルコニーなど）もいちばん近い外壁の内側へ。
+ * 1 階にパイプスペース（PS のメモ。図面の「PS」の文字から）が近くにあれば、給水・給湯は壁ぎわではなくそこへ集める（排水は勾配をとって外のますへ出すので、PS に集めない）。
  * ほかの立て管（taken）と重なるときは壁に沿ってずらす（3 階建てで真上に重なる器具・同じ器具の給水と排水）。
  */
 import { floorById, wallsOnFloor, type Vec2 } from './building';
 import type { Doc } from './doc';
 import type { Vec3 } from './network';
+import { shaftsOn } from './shaft';
 
 /** 壁の面からの離れ(mm)・寄せる壁を探す範囲(mm)・もう壁ぎわとみなす距離(mm) */
 export const RISER_GAP = 60, RISER_REACH = 3000, RISER_AT_WALL = 150;
 /** ほかの立て管と重なるとみなす距離(mm)・ずらす刻み(mm)・壁の端から離す長さ(mm) */
 export const RISER_CLEAR = 100, RISER_STEP = 120, WALL_END = 150;
+
+/** PS へ寄せる距離(mm)・PS の中で使う範囲（印からの半径 mm）・PS の中で壁の面から離す長さ(mm) */
+const SHAFT_REACH = 4500, SHAFT_R = 400, SHAFT_WALL = 50;
 
 type W = { a: Vec2; b: Vec2; t: number; exterior: boolean };
 
@@ -34,6 +39,22 @@ function closed(ext: W[]): boolean {
   const deg = new Map<string, number>();
   for (const w of ext) for (const p of [w.a, w.b]) { const k = `${Math.round(p.x)},${Math.round(p.y)}`; deg.set(k, (deg.get(k) ?? 0) + 1); }
   return [...deg.values()].every((n) => n >= 2 && n % 2 === 0);
+}
+
+const cross = (p: Vec2, q: Vec2, r: Vec2) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+/** PS（印 c）の中の、空いている所。印に近い順に RISER_STEP の升目を見て、壁に当たらず・壁の向こうでない所。無ければ null */
+function shaftSpot(c: Vec2, walls: W[], clear: (p: Vec2) => boolean): Vec2 | null {
+  const n = Math.floor(SHAFT_R / RISER_STEP);
+  const spots: Vec2[] = [];
+  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) spots.push({ x: c.x + i * RISER_STEP, y: c.y + j * RISER_STEP });
+  const d = (p: Vec2) => Math.hypot(p.x - c.x, p.y - c.y);
+  const free = (p: Vec2) => walls.every((w) => {
+    const L2 = (w.b.x - w.a.x) ** 2 + (w.b.y - w.a.y) ** 2;
+    const t = L2 ? Math.max(0, Math.min(1, ((p.x - w.a.x) * (w.b.x - w.a.x) + (p.y - w.a.y) * (w.b.y - w.a.y)) / L2)) : 0;
+    if (Math.hypot(p.x - (w.a.x + (w.b.x - w.a.x) * t), p.y - (w.a.y + (w.b.y - w.a.y) * t)) < w.t / 2 + SHAFT_WALL) return false;
+    return !(cross(c, p, w.a) * cross(c, p, w.b) < 0 && cross(w.a, w.b, c) * cross(w.a, w.b, p) < 0);
+  });
+  return spots.filter((p) => d(p) < SHAFT_R && clear(p) && free(p)).sort((p, q) => d(p) - d(q))[0] ?? null;
 }
 
 /** 壁を探す数（いちばん近い壁の場所が埋まっていれば、次に近い壁へ） */
@@ -59,6 +80,14 @@ export function upperRiserPath(doc: Doc, floorId: string, port: Vec3, depth: num
   const cx = (Math.min(...walls.flatMap((w) => [w.a.x, w.b.x])) + Math.max(...walls.flatMap((w) => [w.a.x, w.b.x]))) / 2;
   const cy = (Math.min(...walls.flatMap((w) => [w.a.y, w.b.y])) + Math.max(...walls.flatMap((w) => [w.a.y, w.b.y]))) / 2;
   const clear = (p: Vec2) => taken.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= RISER_CLEAR);
+
+  const via = (p: Vec2): Vec3[] => [port, { x: port.x, y: port.y, z: zc }, { x: p.x, y: p.y, z: zc - Math.hypot(p.x - port.x, p.y - port.y) * (opts.slope ?? 0) }, { x: p.x, y: p.y, z: bottom }];
+  // 1 階のパイプスペースが近くにあればそこへ（近い順）
+  const away = (p: Vec2) => Math.hypot(p.x - port.x, p.y - port.y);
+  for (const s of (opts.slope ? [] : shaftsOn(doc, base.id)).filter((p) => away(p) <= SHAFT_REACH).sort((p, q) => away(p) - away(q))) {
+    const p = shaftSpot(s, walls, clear);
+    if (p) return away(p) < 5 ? straight : via(p);
+  }
 
   // 近い壁から（壁の端から WALL_END は使わない）
   const near: { w: W; t: number; d: number }[] = [];
@@ -91,8 +120,7 @@ export function upperRiserPath(doc: Doc, floorId: string, port: Vec3, depth: num
       if (t < WALL_END || t > L - WALL_END) continue;
       const p = at(t, side);
       if (!clear(p) || Math.hypot(p.x - port.x, p.y - port.y) < 5) continue;
-      const z2 = zc - Math.hypot(p.x - port.x, p.y - port.y) * (opts.slope ?? 0);
-      return [port, { x: port.x, y: port.y, z: zc }, { x: p.x, y: p.y, z: z2 }, { x: p.x, y: p.y, z: bottom }];
+      return via(p);
     }
   }
   return straight;

@@ -11,7 +11,7 @@ import { newId } from './id';
 import { dist, moveNode, normalize, segmentsAt, type Network, type SystemType, type Vec3 } from './network';
 
 export type FixtureType =
-  | 'toilet' | 'washbasin' | 'kitchen' | 'bathtub' | 'shower' | 'washer' | 'waterHeater'
+  | 'toilet' | 'washbasin' | 'handWash' | 'kitchen' | 'bathtub' | 'shower' | 'washer' | 'waterHeater'
   | 'waterMeter' | 'pump' | 'panel' | 'outlet' | 'light' | 'aircon'
   | 'faucet' | 'mixFaucet' | 'outdoorFaucet' | 'roofTank'
   | 'waterHeader' | 'hotWaterHeader'
@@ -43,6 +43,8 @@ const P = (id: string, system: SystemType, diameter: number, dx: number, dy: num
 export const FIXTURE_CATALOG: Record<FixtureType, FixtureDef> = {
   toilet: { label: 'トイレ', size: { w: 400, d: 700, h: 800 }, base: 0, ports: [P('water', 'water', 13, 150, 300, 150, '給水'), P('sewage', 'sewage', 75, 0, 50, 0, '汚水')] },
   washbasin: { label: '洗面台', size: { w: 750, d: 500, h: 850 }, base: 0, ports: [P('water', 'water', 13, -100, 200, 500, '給水'), P('hot', 'hotWater', 13, 100, 200, 500, '給湯'), P('drain', 'drain', 40, 0, 200, 350, '排水')] },
+  // トイレの中の小さな手洗い（水だけ。2026-12-23 大底邸の受理図）
+  handWash: { label: '手洗器', size: { w: 300, d: 250, h: 800 }, base: 0, ports: [P('water', 'water', 13, 50, 80, 500, '給水'), P('drain', 'drain', 40, -50, 80, 350, '排水')] },
   kitchen: { label: 'キッチン', size: { w: 2550, d: 650, h: 850 }, base: 0, ports: [P('water', 'water', 13, -450, 250, 400, '給水'), P('hot', 'hotWater', 13, -300, 250, 400, '給湯'), P('drain', 'drain', 50, -375, 250, 250, '排水'), P('gas', 'gas', 20, 700, 250, 400, 'ガス')] },
   bathtub: { label: '浴槽', size: { w: 1600, d: 800, h: 550 }, base: 0, ports: [P('hot', 'hotWater', 13, -700, 350, 450, '給湯'), P('drain', 'drain', 40, -650, 0, 0, '排水')] },
   shower: { label: 'シャワー', size: { w: 900, d: 900, h: 100 }, base: 0, ports: [P('water', 'water', 13, -150, 420, 1000, '給水'), P('hot', 'hotWater', 13, 150, 420, 1000, '給湯'), P('drain', 'drain', 50, 0, 0, 0, '排水')] },
@@ -79,7 +81,7 @@ export const MANHOLE_SHORT: Partial<Record<FixtureType, string>> = { manholeSewa
 const MANHOLE_DEFAULT_DEPTH = 600;
 /** 選ぶ画面の並び（水まわり → 水栓 → 設備 → 電気） */
 export const FIXTURE_TYPES: FixtureType[] = [
-  'toilet', 'washbasin', 'kitchen', 'bathtub', 'shower', 'washer', 'faucet', 'mixFaucet', 'outdoorFaucet',
+  'toilet', 'washbasin', 'handWash', 'kitchen', 'bathtub', 'shower', 'washer', 'faucet', 'mixFaucet', 'outdoorFaucet',
   'waterHeater', 'waterMeter', 'roofTank', 'pump', 'waterHeader', 'hotWaterHeader', 'panel', 'outlet', 'light', 'aircon',
   ...MANHOLE_TYPES,
 ];
@@ -88,7 +90,7 @@ export const FIXTURE_TYPES: FixtureType[] = [
 export const FIXTURE_GROUPS: { label: string; types: FixtureType[] }[] = [
   { label: 'メーター・タンク', types: ['waterMeter', 'roofTank', 'pump', 'waterHeader', 'hotWaterHeader'] },
   { label: 'マス（排水）', types: MANHOLE_TYPES },
-  { label: '水まわり', types: ['toilet', 'washbasin', 'kitchen', 'bathtub', 'shower', 'washer'] },
+  { label: '水まわり', types: ['toilet', 'washbasin', 'handWash', 'kitchen', 'bathtub', 'shower', 'washer'] },
   { label: '水栓', types: ['faucet', 'mixFaucet', 'outdoorFaucet'] },
   { label: '給湯・空調', types: ['waterHeater', 'aircon'] },
   { label: '電気', types: ['panel', 'outlet', 'light'] },

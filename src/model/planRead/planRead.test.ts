@@ -7,7 +7,7 @@ import { PlanReadError, buildFromSheets, overlapLength } from './assemble';
 import { readHeights, readSlabOffset } from './heights';
 import { PT_TO_MM, alignTransform, baseTransform, classifySheet, gridWorld, readGrid, sheetScale, toWorldX, toWorldY, type PText } from './sheet';
 import { detectStrips, heavyWidth, subtract, type WSeg } from './strips';
-import { D, HEAVY, PITCH, THIN, W, elevationSheet, foundationSheet, gridLabels, page, planSheet, siteSheet, sketch, text, wall } from './testHouse';
+import { D, HEAVY, PITCH, THIN, W, elevationSheet, foundationSheet, gridLabels, line, page, planSheet, siteSheet, sketch, text, wall } from './testHouse';
 import { buildingStrips, wallsFromStrips } from './walls';
 
 const t = (s: string, h = 8, x = 0, y = 0): PText => ({ x, y, h, s });
@@ -17,6 +17,25 @@ const world = (pg = planSheet()) => {
   const segs: WSeg[] = pg.segs.map((s) => ({ x1: toWorldX(tr, s.x1), y1: toWorldY(tr, s.y1), x2: toWorldX(tr, s.x2), y2: toWorldY(tr, s.y2), w: s.w }));
   return { grid, tr, segs, gw: gridWorld(grid, tr) };
 };
+
+describe('注記の引出線（文字の下線）', () => {
+  /** 北の壁の外 240mm に、太い線の下線が付いた注記（下線の端から斜めの引出線） */
+  const withNote = (slant: boolean) => {
+    const s = sketch(100);
+    gridLabels(s, 9, 7);
+    wall(s, 0, D, W, D); wall(s, 0, 0, W, 0); wall(s, 0, 0, 0, D); wall(s, W, 0, W, D);
+    text(s, 3000, -2600, '1階 平面図 S:1/100', 10);
+    const y = D + 60 + 240;
+    text(s, 2700, y + 200, '一部壁補強', 5);
+    line(s, 2200, y, 3200, y);
+    if (slant) line(s, 3200, y, 3400, D - 700);
+    return buildFromSheets([{ name: 'a.pdf', page: page(s) }]).building;
+  };
+  it('下線と外壁の面を壁の両面と取り違えない', () => {
+    const b = withNote(true);
+    expect(wallsOnFloor(b, b.floors[0].id)).toHaveLength(4);
+  });
+});
 
 describe('図面の見分け（sheet）', () => {
   it('図面名から種類と階を決める。「展開図参照」の注記は図面名にしない', () => {
@@ -230,6 +249,7 @@ describe('図面一式 → 建物（assemble）', () => {
     expect(r.designGL).toBeUndefined();
     expect(membersOf(r.building)).toHaveLength(0);
     expect(r.report.check.join()).toMatch(/基礎伏図が無い.*立面図が無い/);
+    expect(r.report.check.join()).toContain('1階の床を GL+600mm と仮定');
   });
   it('基礎だけあって GL が読めないときは、標準の GL で基礎を置く', () => {
     const r = buildFromSheets(sheets().slice(0, 2));
