@@ -1,0 +1,1 @@
+function e(){let e=typeof document<`u`?new URL(`pdfjs/`,document.baseURI).href:`${globalThis.process?.cwd()??`.`}/node_modules/pdfjs-dist/`;return{cMapUrl:`${e}cmaps/`,cMapPacked:!0,standardFontDataUrl:`${e}standard_fonts/`}}export{e as t};
