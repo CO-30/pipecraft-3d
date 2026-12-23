@@ -38,7 +38,7 @@ function dedupe(texts: PText[]): PText[] {
 }
 
 const FIXTURE_WORDS: [RegExp, FixtureType][] = [
-  [/^(トイレ|便器|大便器)$/, 'toilet'], [/^(洗面器|洗面台|洗面化粧台)$/, 'washbasin'], [/^(流し台|キッチン|台所流し)$/, 'kitchen'],
+  [/^(トイレ|便器|大便器)$/, 'toilet'], [/^(洗面器|洗面台|洗面化粧台)$/, 'washbasin'], [/^手洗い?器$/, 'handWash'], [/^(流し台|キッチン|台所流し)$/, 'kitchen'],
   [/^洗濯機/, 'washer'], [/^シャワー$/, 'shower'], [/^(浴槽|UB)$/, 'bathtub'], [/^給湯器/, 'waterHeater'], [/^(散水栓|立水栓)$/, 'outdoorFaucet'], [/^水栓$/, 'faucet'],
 ];
 const PARTS: [RegExp, string][] = [[/^止水栓(\d+)?/, '止水栓'], [/^量水器(\d+)?/, '量水器'], [/^給水ヘッダー(\d+)?/, '給水ヘッダー'], [/^給湯ヘッダー(\d+)?/, '給湯ヘッダー'], [/^通気弁/, '通気弁']];

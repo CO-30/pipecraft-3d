@@ -5,7 +5,8 @@
  * 置く。位置は目安なので、使う人が下に敷いた図面の絵に合わせて動かす前提（候補として確認してもらう）。純粋関数。
  */
 import type { Vec2 } from '../building';
-import { FIXTURE_CATALOG, type FixtureType, type Rotation } from '../fixtures';
+import { BATH_REACH } from '../bathMixer';
+import { FIXTURE_CATALOG, localToPlan, type FixtureType, type Rotation } from '../fixtures';
 import { matchSlot, roomBox, roomSlots, MATCH_MM, type RoomBox, type Slot } from './roomSlots';
 
 /** 部屋の名前から出した候補の部屋の情報（直し方を覚える・合わせるのに使う。src/learn/fixtureLearning.ts） */
@@ -26,6 +27,8 @@ export type FixtureCandidate = {
   rotation: Rotation;
   /** 何から候補にしたか（「WC」の部屋、「立水栓」の文字） */
   source: string;
+  /** 図面に書く名前（UB の「シャワー」など。無ければ器具の種類の名前） */
+  label?: string;
   /** 文字のすぐそばに置いた（部屋の名前から置いたものは false = 位置は大まか） */
   near: boolean;
   room?: CandidateRoom;
@@ -43,17 +46,19 @@ const WORDS: [RegExp, FixtureType][] = [
   [/給湯器|給湯機|エコキュート|エコジョーズ|ボイラー/, 'waterHeater'],
   [/壁水栓|壁付水栓|横水栓/, 'faucet'],
   [/洗濯機|洗濯パン/, 'washer'],
-  [/洗面化粧台|洗面台|洗面器|手洗器|手洗い器|スロップシンク/, 'washbasin'],
+  [/手洗い?器/, 'handWash'],
+  [/洗面化粧台|洗面台|洗面器|造作洗面|スロップシンク/, 'washbasin'],
   [/便器|ウォシュレット/, 'toilet'],
 ];
 /**
  * 部屋の名前（1 語全体が一致。「UB1616」のように寸法の数字が付いてもよい）→ その部屋の器具。
  * generic: 「LDK」「DK」のように台所を含むだけの名前（「キッチン」の文字が別にあればそちらを採る）
  */
-const ROOMS: { re: RegExp; types: FixtureType[]; generic?: boolean }[] = [
+const ROOMS: { re: RegExp; types: FixtureType[]; generic?: boolean; /** 洗濯の部屋（洗面が別の部屋なら、洗面台は置かない） */ laundry?: boolean }[] = [
   { re: /^(WC|W\.C\.?|トイレ|便所|TOILET)\d*$/, types: ['toilet'] },
   { re: /^(UB|浴室|バス|バスルーム|ユニットバス|BATH|BATHROOM)\d*$/, types: ['bathtub'] },
-  { re: /^(洗面|洗面室|洗面所|洗面脱衣|洗面脱衣室|脱衣|脱衣室|脱衣所|サニタリー|ランドリー|ランドリールーム|LAUNDRY|洗濯室|家事室|パウダールーム)$/, types: ['washbasin', 'washer'] },
+  { re: /^(洗面|洗面室|洗面所|洗面脱衣|洗面脱衣室|脱衣|脱衣室|脱衣所|サニタリー|SANITARY|家事室|パウダールーム)$/, types: ['washbasin', 'washer'] },
+  { re: /^(ランドリー|ランドリールーム|LAUNDRY|洗濯室)$/, types: ['washbasin', 'washer'], laundry: true },
   { re: /^(キッチン|台所|厨房|KITCHEN)$/, types: ['kitchen'] },
   { re: /^(DK|LDK)$/, types: ['kitchen'], generic: true },
 ];
@@ -87,6 +92,12 @@ function facing(n: Vec2): Rotation {
   return n.x > 0 ? 90 : 270;
 }
 
+/** 点 p にある器具の向き（いちばん近い壁を背にする）。近くに壁が無ければ 0 */
+export function facingWall(p: Vec2, walls: WallLine[]): Rotation {
+  const w = nearestWall(p, walls);
+  return w ? facing(w.n) : 0;
+}
+
 /**
  * texts: 平面図の文字（図面座標）。walls: その階の壁。area: 建物の範囲（凡例・表の文字を除くため。省略時は壁の範囲 + 3m）
  */
@@ -97,8 +108,8 @@ export function guessFixtures(texts: WText[], walls: WallLine[], area?: { x0: nu
     : null);
   const inArea = (t: WText) => !box || (t.x >= box.x0 && t.x <= box.x1 && t.y >= box.y0 && t.y <= box.y1);
   const named: FixtureCandidate[] = [];
-  /** 部屋の名前から出した候補。label は部屋の文字の位置（重なりの判定は壁へ寄せる前の位置で行う） */
-  const roomed: (FixtureCandidate & { label: Vec2; generic: boolean })[] = [];
+  /** 部屋の名前から出した候補。at は部屋の文字の位置（重なりの判定は壁へ寄せる前の位置で行う） */
+  const roomed: (FixtureCandidate & { at: Vec2; generic: boolean; laundry: boolean })[] = [];
   const far = (p: Vec2, q: Vec2, mm: number) => Math.hypot(p.x - q.x, p.y - q.y) >= mm;
   for (const t of texts) {
     if (!inArea(t)) continue;
@@ -119,7 +130,7 @@ export function guessFixtures(texts: WText[], walls: WallLine[], area?: { x0: nu
       const room = ROOMS.find((r) => r.re.test(norm(token).replace(/[.．・･]/g, '')));
       if (!room) continue;
       // 同じ文字を 2 度読んだもの（重ね書き）は 1 つ。離れた同じ名前は別の部屋
-      if (roomed.some((o) => o.type === room.types[0] && !far(o.label, t, TWICE_MM))) continue;
+      if (roomed.some((o) => o.type === room.types[0] && !far(o.at, t, TWICE_MM))) continue;
       const wall = nearestWall(t, walls);
       room.types.forEach((type, i) => {
         const size = FIXTURE_CATALOG[type].size;
@@ -134,21 +145,66 @@ export function guessFixtures(texts: WText[], walls: WallLine[], area?: { x0: nu
         }
         const c: FixtureCandidate = { type, x: Math.round(p.x), y: Math.round(p.y), rotation: wall ? facing(wall.n) : 0, source: `「${token}」の部屋`, near: false };
         const info = roomInfo(norm(token), t, size, walls, c);
-        roomed.push({ ...c, ...(info ? { room: info } : {}), label: { x: t.x, y: t.y }, generic: !!room.generic });
+        roomed.push({ ...c, ...(info ? { room: info } : {}), at: { x: t.x, y: t.y }, generic: !!room.generic, laundry: !!room.laundry });
       });
     }
   }
+  // 洗濯の部屋の「壁付給水」は、洗濯機の水栓の位置
+  for (const t of texts) {
+    if (!inArea(t) || !/壁付給水/.test(norm(t.s)) || named.some((o) => o.type === 'washer' && !far(o, t, SAME_MM))) continue;
+    const r = roomed.find((o) => o.type === 'washer' && o.laundry && !far(o.at, t, SAME_MM) && (!o.room || inBox(o.room.box, t)));
+    if (r) named.push({ type: 'washer', ...againstWall(t, FIXTURE_CATALOG.washer.size, walls), source: `「${t.s.trim()}」の文字（洗濯の部屋）`, near: true });
+  }
   const out: FixtureCandidate[] = [...named];
+  // 洗面と洗濯が別の部屋なら、洗面台は洗面の部屋・洗濯機は洗濯の部屋に 1 つずつ（同じ物を両方に置かない）
+  const washRoom = roomed.some((c) => c.laundry);
+  const basinElse = named.some((o) => o.type === 'washbasin') || roomed.some((c) => c.type === 'washbasin' && !c.laundry);
   // 「キッチン」と書かれていれば、「LDK」からは置かない
   const specific = new Set(roomed.filter((c) => !c.generic).map((c) => c.type));
-  for (const { label, generic, ...c } of roomed) {
+  for (const { at, generic, laundry, ...c } of roomed) {
     if (generic && specific.has(c.type)) continue;
+    if (laundry ? c.type === 'washbasin' && basinElse : c.type === 'washer' && washRoom) continue;
     // 器具の名前の文字がその部屋にあれば、文字の方を採る
-    if (named.some((o) => o.type === c.type && !far(o, label, SAME_MM))) continue;
+    if (named.some((o) => o.type === c.type && !far(o, at, SAME_MM))) continue;
     out.push(c);
+  }
+  // 浴室には、浴槽と一緒にシャワー（混合水栓）を付ける。浴槽だけだと給水が来ない（受理図: UB へ給水 1・給湯 1、名前は「シャワー」）
+  for (const c of out.filter((x) => x.type === 'bathtub')) {
+    if (out.some((o) => (o.type === 'mixFaucet' || o.type === 'shower' || o.type === 'faucet') && !far(o, c, BATH_REACH))) continue;
+    out.push({ type: 'mixFaucet', ...showerSpot(c), source: `${c.source}のシャワー`, near: false, label: 'シャワー' });
   }
   return out;
 }
+
+/** 点 p の器具を、いちばん近い壁を背にして壁から出ない位置に置く。壁が無ければそのまま */
+function againstWall(p: Vec2, size: { w: number; d: number }, walls: WallLine[]): { x: number; y: number; rotation: Rotation } {
+  const w = nearestWall(p, walls);
+  if (!w) return { x: Math.round(p.x), y: Math.round(p.y), rotation: 0 };
+  const off = w.t / 2 + size.d / 2;
+  const q = { x: w.a.x + w.u.x * w.s + w.n.x * off, y: w.a.y + w.u.y * w.s + w.n.y * off };
+  // 角では、横の壁からも出ないように
+  const b = roomBox(p, walls), hw = (Math.abs(w.n.y) > 0.5 ? size.w : size.d) / 2, hd = (Math.abs(w.n.y) > 0.5 ? size.d : size.w) / 2;
+  const clamp = (v: number, lo: number, hi: number) => (hi < lo ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
+  if (b) { q.x = clamp(q.x, b.x0 + hw, b.x1 - hw); q.y = clamp(q.y, b.y0 + hd, b.y1 - hd); }
+  return { x: Math.round(q.x), y: Math.round(q.y), rotation: facing(w.n) };
+}
+
+/** シャワーの位置: 浴槽の横の空いた側（洗い場）の、浴槽の口に近い方の壁。部屋の箱が無ければ浴槽のすぐ前 */
+function showerSpot(tub: FixtureCandidate): { x: number; y: number; rotation: Rotation } {
+  const size = FIXTURE_CATALOG.bathtub.size, off = FIXTURE_CATALOG.mixFaucet.size.d / 2, half = FIXTURE_CATALOG.mixFaucet.size.w / 2;
+  // 浴槽の前（壁と反対）の向き f と、口のある側の向き s
+  const f = { x: ({ 0: 0, 90: 1, 180: 0, 270: -1 } as const)[tub.rotation], y: ({ 0: -1, 90: 0, 180: 1, 270: 0 } as const)[tub.rotation] };
+  const hot = FIXTURE_CATALOG.bathtub.ports.find((p) => p.id === 'hot')!;
+  const h = localToPlan(tub, hot.dx, 0), s = { x: Math.sign(Math.round(h.x - tub.x)), y: Math.sign(Math.round(h.y - tub.y)) };
+  const b = tub.room?.box;
+  if (!b) return { x: Math.round(tub.x + f.x * (size.d / 2 + half)), y: Math.round(tub.y + f.y * (size.d / 2 + half)), rotation: tub.rotation };
+  // 洗い場の真ん中（浴槽の前の面から部屋の向かいの面まで）。狭ければ部屋の真ん中
+  const mid = (t: number, lo: number, hi: number, dir: number) => { const e = t + (dir * size.d) / 2, w = dir > 0 ? hi : lo; return Math.abs(w - e) > 2 * half ? (e + w) / 2 : (lo + hi) / 2; };
+  const p = f.x ? { x: mid(tub.x, b.x0, b.x1, f.x), y: s.y > 0 ? b.y1 - off : b.y0 + off } : { x: s.x > 0 ? b.x1 - off : b.x0 + off, y: mid(tub.y, b.y0, b.y1, f.y) };
+  return { x: Math.round(p.x), y: Math.round(p.y), rotation: facing({ x: -s.x, y: -s.y }) };
+}
+
+const inBox = (b: RoomBox, p: Vec2) => p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1;
 
 /** 文字のある部屋の箱とスロット。箱を作れない・器具の入る辺が無いときは undefined */
 function roomInfo(name: string, label: Vec2, size: { w: number; d: number }, walls: WallLine[], c: FixtureCandidate): CandidateRoom | undefined {

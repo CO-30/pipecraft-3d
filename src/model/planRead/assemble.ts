@@ -7,12 +7,16 @@ import { DEFAULT_FLOOR_HEIGHT, DEFAULT_SLAB, OPENING_DEFAULTS, addFloor, addOpen
 import { membersOf, withMember } from '../members';
 import { closeOutline, mergeGuides } from './closeOutline';
 import { heavyWidth, detectStrips, significantWidths, WALL_STRIP, type StripOptions, type WSeg } from './strips';
-import { FIXTURE_CATALOG } from '../fixtures';
-import { guessFixtures, type FixtureCandidate } from './fixtureGuess';
+import { FIXTURE_CATALOG, type FixtureType } from '../fixtures';
+import { DEFAULT_GL_TO_FL } from '../levels';
+import { facingWall, guessFixtures, type FixtureCandidate } from './fixtureGuess';
 import { siteLabelItems } from './equipment';
 import { alignSite, alignSiteByLines, readSite, type SiteItem } from './siteRead';
 import { readBoundary, type BoundaryRead } from './siteBoundary';
 import { readHatches } from '../hatch';
+import { readFaucetSymbols } from './faucetSymbol';
+import { readHandBasin, readSink } from './handBasin';
+import { readShafts } from '../shaft';
 import { DEFAULT_SLAB_BELOW_FOOTING, readHeights, readSlabOffset, slabMarks, type Heights } from './heights';
 import {
   PT_TO_MM, SHEET_LABEL, alignTransform, baseTransform, classifySheet, gridWorld, planRank, readGrid, scaleText, sheetScale, toWorldX, toWorldY,
@@ -38,7 +42,7 @@ export type PlanPlacement = { index: number; floorId: string; toWorld: ToWorld; 
 export type SiteResult = { items: { type: SiteItem['type']; x: number; y: number }[]; levels: { x: number; y: number; gl: number }[]; bm?: number; /** 「下水引込へ」の文字の位置（公共ますの記号が無いときの下流端の手がかり） */ sewerOut?: { x: number; y: number }; /** 「前面道路」の文字の位置（図面座標）と幅員(mm) */ road?: { x: number; y: number; width?: number }; /** 敷地境界と道路（図面座標 mm。読めたときだけ） */ boundary?: BoundaryRead; /** 真北の向き（紙の上から時計回りの度。配置図は回転せずに合わせるのでそのまま工事の方位） */ north?: number };
 /** 器具の候補（どの階か付き）。使う人が確認してから置く */
 export type PlacedCandidate = FixtureCandidate & { floorId: string };
-export type PlanSetResult = { building: Building; designGL?: number; plans: PlanPlacement[]; fixtures: PlacedCandidate[]; report: ImportReport; site?: SiteResult; /** 1 階平面図の「床下点検口」の位置（図面座標 mm） */ hatches?: Vec2[] };
+export type PlanSetResult = { building: Building; designGL?: number; plans: PlanPlacement[]; fixtures: PlacedCandidate[]; report: ImportReport; site?: SiteResult; /** 1 階平面図の「床下点検口」の位置（図面座標 mm） */ hatches?: Vec2[]; /** 1 階平面図のパイプスペース（「PS」）の位置（図面座標 mm） */ shafts?: Vec2[] };
 
 /** 配置図の記号と平面図の文字が同じ器具とみなす距離(mm)。文字は記号のすぐ横に書かれる */
 const SITE_SAME_MM = 2500;
@@ -59,7 +63,7 @@ export class PlanReadError extends Error {
 /** 基礎の立上りは壁より厚い（120〜400mm）。人通口は切れ目のまま残す */
 const FOOTING_STRIP: StripOptions = { minT: 100, maxT: 420, minLen: WALL_STRIP.minLen };
 /** 立面図から読めなかったときの標準値(mm): GL〜1階の床、GL〜基礎の天端 */
-export const DEFAULT_GL_TO_FL = 600, DEFAULT_FOOTING_TOP = 400;
+export const DEFAULT_FOOTING_TOP = 400;
 /** 平面図の文字から配置図の物を拾う範囲（建物の周り）。公共ますは道路の近くにあるので広め。凡例は図面の端なので外れる */
 const SITE_LABEL_MARGIN = 12000;
 /** 配置図を線で合わせるとき、平面図の線を使う範囲（1 階の壁のまわり）。敷地境界は家から数 m。表題欄・図面の枠は入れない */
@@ -76,11 +80,30 @@ const MIN_SEGS = 200;
 type Read = { index: number; name: string; page: VectorPage; kind: SheetKind; floor: number; floors: number[]; roof: boolean; title: string; grid: Grid | null; scale: ReturnType<typeof sheetScale> };
 /** RC 造の壁の帯（木造の既定より厚い壁まで。柱（600 角など）は壁にしない） */
 const RC_WALL_STRIP: StripOptions = { minT: 100, maxT: 400, minLen: 400 };
+/** 窓と窓の間・角の短い壁とみなす長さの下限(mm) */
+const STUB_MIN = 90;
 /** 図面の文字に RC 造と書いてあるか */
 const isRC = (pages: VectorPage[]) => pages.some((p) => p.texts.some((t) => /RC造|ＲＣ造|鉄筋コンクリート|壁式構造/.test(t.s.normalize('NFKC').replace(/\s+/g, ''))));
 
+/** 注記の下線とみなす、文字の幅に対する線の長さの比 */
+const UNDERLINE = [0.6, 2];
+/**
+ * 注記の下線（端から斜めの引出線が出ている、文字のすぐ下の横線）を除いた線（2026-12-23 実物: 太い下線が窓の線と組になって外壁の外の壁になった）
+ */
+function withoutNoteLines(page: VectorPage): VectorPage['segs'] {
+  const slant = page.segs.filter((s) => Math.abs(s.x1 - s.x2) > 0.5 && Math.abs(s.y1 - s.y2) > 0.5 && Math.hypot(s.x1 - s.x2, s.y1 - s.y2) >= 5);
+  const tip = (x: number, y: number) => slant.some((s) => Math.hypot(s.x1 - x, s.y1 - y) < 0.6 || Math.hypot(s.x2 - x, s.y2 - y) < 0.6);
+  const under = (s: VectorPage['segs'][number]) => page.texts.some((t) => {
+    const L = Math.abs(s.x1 - s.x2), w = textWidth(t);
+    return s.y1 > t.y && s.y1 - t.y <= t.h * 1.5 && t.x > Math.min(s.x1, s.x2) && t.x < Math.max(s.x1, s.x2) && L >= w * UNDERLINE[0] && L <= w * UNDERLINE[1];
+  });
+  return page.segs.filter((s) => Math.abs(s.y1 - s.y2) > 0.1 || Math.abs(s.x1 - s.x2) < 5 || !under(s) || !(tip(s.x1, s.y1) || tip(s.x2, s.y2)));
+}
+/** 文字の幅の目安(pt): 全角は高さと同じ、半角は 0.6 倍 */
+const textWidth = (t: { s: string; h: number }) => [...t.s].reduce((v, c) => v + (/[\x20-\x7e\uff61-\uff9f]/.test(c) ? 0.6 : 1), 0) * t.h;
+
 function worldSegs(page: VectorPage, t: ToWorld, gw: GridWorld | null): WSeg[] {
-  const all = page.segs.map((s) => ({ x1: toWorldX(t, s.x1), y1: toWorldY(t, s.y1), x2: toWorldX(t, s.x2), y2: toWorldY(t, s.y2), w: s.w }));
+  const all = withoutNoteLines(page).map((s) => ({ x1: toWorldX(t, s.x1), y1: toWorldY(t, s.y1), x2: toWorldX(t, s.x2), y2: toWorldY(t, s.y2), w: s.w }));
   if (!gw) return all;
   const xs = [...gw.xs.values()], ys = [...gw.ys.values()];
   const x0 = Math.min(...xs) - GRID_MARGIN, x1 = Math.max(...xs) + GRID_MARGIN, y0 = Math.min(...ys) - GRID_MARGIN, y1 = Math.max(...ys) + GRID_MARGIN;
@@ -96,7 +119,7 @@ function readWallsRaw(page: VectorPage, t: ToWorld, gw: GridWorld | null, o: Str
   const segs = worldSegs(page, t, gw);
   if (!heavyWidth(segs)) return [];
   const grid = gw ? { gridX: [...gw.xs.values()], gridY: [...gw.ys.values()] } : {};
-  const walls = wallsFromStrips(detectStrips(segs, o), segs, grid);
+  const walls = wallsFromStrips(detectStrips(segs, o), segs, { ...grid, stubs: detectStrips(segs, { ...o, minLen: STUB_MIN }) });
   // いちばん太い線が柱・枠など一部だけで、壁を次の太さで描いている図面（RC の図面に多い）: 外周の壁が通り芯の外周の
   // 半分にも満たなければ、次の太さの線まで含めて読み、壁がはっきり多くなるならそちらを採る
   const ws = significantWidths(segs);
@@ -254,7 +277,7 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
   let b = emptyBuilding();
   const placements: PlanPlacement[] = [];
   const fixtures: PlacedCandidate[] = [];
-  const hatches: Vec2[] = [];
+  const hatches: Vec2[] = [], shafts: Vec2[] = [];
   const topFloor = floors.at(-1)!;
   const aligned = new Map<Read, { t: ToWorld; specs: WallSpec[]; shifted: boolean } | null>();
   for (let n = 1; n <= topFloor; n++) {
@@ -287,11 +310,34 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     // 出入口（ドア）の位置も渡す（器具の候補の部屋の情報＝直し方を覚えるのに使う）
     const doorsOn = (id: string) => Object.values(b.openings).filter((o) => o.wallId === id && o.type === 'door').map((o) => o.offset);
     const lines = walls.map((w) => ({ a: b.corners[w.a], b: b.corners[w.b], thickness: w.thickness, doors: doorsOn(w.id) }));
-    const cands = guessFixtures(r.page.texts.map((x) => ({ x: toWorldX(t, x.x), y: toWorldY(t, x.y), s: x.s })), lines, area);
+    const texts = r.page.texts.map((x) => ({ x: toWorldX(t, x.x), y: toWorldY(t, x.y), s: x.s }));
+    const cands = guessFixtures(texts, lines, area);
+    // トイレの中の手洗器（文字が無く、カウンターの丸だけのもの）
+    const near = (p: Vec2, type: FixtureType, mm: number) => cands.some((c) => c.type === type && Math.hypot(c.x - p.x, c.y - p.y) < mm);
+    const drawn = r.page.segs.map((s) => ({ x1: toWorldX(t, s.x1), y1: toWorldY(t, s.y1), x2: toWorldX(t, s.x2), y2: toWorldY(t, s.y2), w: s.w }));
+    // 「造作洗面」などの文字の近くに洗面器の絵があれば、その位置に（文字は横に書かれている）
+    for (const c of cands) {
+      const p = c.type === 'washbasin' && c.near ? readSink(drawn, c) : null;
+      if (p) Object.assign(c, p, { rotation: facingWall(p, lines) });
+    }
+    for (const c of cands.filter((x) => x.type === 'toilet' && x.room)) {
+      const p = readHandBasin(drawn, texts, c.room!.box);
+      if (p && !near(p, 'handWash', 2000) && !near(p, 'washbasin', 1500)) cands.push({ type: 'handWash', ...p, rotation: facingWall(p, lines), source: `「${c.room!.name}」の中の丸い手洗い`, near: true });
+    }
+    // 立水栓（凡例の □○ と同じ形の記号）。1 階だけ
+    if (n === floors[0]) for (const q of readFaucetSymbols(r.page)) {
+      const p = { x: Math.round(toWorldX(t, q.x)), y: Math.round(toWorldY(t, q.y)) };
+      if (area && (p.x < area.x0 || p.x > area.x1 || p.y < area.y0 || p.y > area.y1)) continue;
+      if (!near(p, 'outdoorFaucet', 1000)) cands.push({ type: 'outdoorFaucet', ...p, rotation: 0, source: '「立水栓」の記号（凡例と同じ形）', near: true });
+    }
     // 屋外の器具（立水栓・給湯器）は 1 階の図面から出たものだけ（上の階の図面にも同じ文字が写っていることがある）
     fixtures.push(...cands.filter((c) => n === floors[0] || (c.type !== 'outdoorFaucet' && c.type !== 'waterHeater')).map((c) => ({ ...c, floorId: f.floorId })));
     // 床下点検口（給水・給湯のヘッダーをその周りに置く）。1 階の図面だけ
-    if (n === floors[0]) hatches.push(...readHatches(r.page.texts.map((x) => ({ x: toWorldX(t, x.x), y: toWorldY(t, x.y), s: x.s })), area));
+    // パイプスペース（2 階の立て管をそこへ集める）も 1 階の図面から
+    if (n === floors[0]) {
+      hatches.push(...readHatches(texts, area));
+      if (floors.length > 1) shafts.push(...readShafts(texts, area));
+    }
     note(r, true, walls.length ? `壁 ${walls.length} 本（延べ ${(total / 1000).toFixed(1)}m）・開口部 ${op.count} か所` : '壁の線を見つけられませんでした');
     if (walls.length) found.push(`${n}階の壁 ${walls.length} 本・開口部 ${op.count} か所（${scaleText(r.scale!)}${r.grid ? '、通り芯で位置合わせ' : ''}）`);
     else ask(`${n}階の壁を読み取れませんでした。図面を下に敷いてあるので、なぞって描いてください`, 'low');
@@ -307,7 +353,7 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
   // 器具の候補の数（配置図を読んだあと、配置図で置いた物と重なる候補を除いて数え直す）
   const countLine = (list: PlacedCandidate[]) => {
     const count = new Map<string, number>();
-    for (const c of list) count.set(FIXTURE_CATALOG[c.type].label, (count.get(FIXTURE_CATALOG[c.type].label) ?? 0) + 1);
+    for (const c of list) { const l = c.label ?? FIXTURE_CATALOG[c.type].label; count.set(l, (count.get(l) ?? 0) + 1); }
     return `器具の候補 ${list.length} 個（${[...count].map(([k, n]) => (n > 1 ? `${k}×${n}` : k)).join('・')}）`;
   };
   const countAt = fixtures.length ? found.push(countLine(fixtures)) - 1 : -1;
@@ -501,6 +547,8 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
   }
   if (!reads.some((r) => r.kind === 'foundation')) ask('基礎伏図が無いので、基礎は入っていません', 'low');
   if (!hasElevation) ask(`立面図が無いので、高さは標準値です（${b.floors.map((_, i) => `${i + 1}階`).join('・')}${b.floors.length > 1 ? 'とも' : ''} ${mm(DEFAULT_FLOOR_HEIGHT)}mm。「階の設定」で直せます）`);
+  // 基礎を置いたときは、同じことを基礎の所で書いている
+  if (gl === undefined && !membersOf(b).length) ask(`GL の高さが図面から読めなかったので、1階の床を GL+${DEFAULT_GL_TO_FL}mm と仮定しています（「申請図面」の「設計GL」で直せます）`);
   for (const r of reads) if (r.page.truncated) ask(`${r.name} は線が多すぎて途中までしか読んでいません。壁が欠けていないか確かめてください`, 'low');
   for (const r of reads) {
     if (sheets[r.index].note) continue;
@@ -514,5 +562,6 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     else found.splice(countAt, 1);
   }
   if (hatches.length) found.push(`床下点検口 ${hatches.length} か所（給水・給湯のヘッダーをその周りに置きます。メモ「床下点検口」を動かすと置く場所が変わります）`);
-  return { building: b, designGL: gl === undefined ? undefined : -gl, plans: placements, fixtures: kept, report: { sheets, found, check, levels }, ...(site ? { site } : {}), ...(hatches.length ? { hatches } : {}) };
+  if (shafts.length) found.push(`パイプスペース（PS）${shafts.length} か所（2 階から下りる管をそこへ集めます。メモ「パイプスペース」を動かすと通す場所が変わります）`);
+  return { building: b, designGL: gl === undefined ? undefined : -gl, plans: placements, fixtures: kept, report: { sheets, found, check, levels }, ...(site ? { site } : {}), ...(hatches.length ? { hatches } : {}), ...(shafts.length ? { shafts } : {}) };
 }

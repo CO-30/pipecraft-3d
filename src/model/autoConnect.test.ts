@@ -391,6 +391,16 @@ describe('2 階の器具（2026-11-29 実物: 2 階のトイレがつながっ�
     for (let i = 0; i < xs.length; i++) for (let j = i + 1; j < xs.length; j++) expect(Math.hypot(xs[i].x - xs[j].x, xs[i].y - xs[j].y)).toBeGreaterThanOrEqual(99);
   });
 
+  test('2 階の床下を横に引く管は 2 階の所属（平面図・画面で 2 階に出る）。1 階の床下の端は 1 階', () => {
+    const t = twoStory();
+    const d = dropFixturePipes(t.doc, 300, undefined, { toLowest: true }).doc;
+    const f2 = d.building.floors[1];
+    const horizontal = Object.values(d.network.segments).filter((s) => { const [p, q] = [d.network.nodes[s.a].pos, d.network.nodes[s.b].pos]; return Math.hypot(p.x - q.x, p.y - q.y) > 1 && p.z > 1000; });
+    expect(horizontal.length).toBeGreaterThan(0);
+    for (const s of horizontal) for (const id of [s.a, s.b]) expect(d.network.nodes[id].floorId).toBe(f2.id);
+    for (const n of Object.values(d.network.nodes)) if (n.pos.z < 0) expect(n.floorId).not.toBe(f2.id);
+  });
+
   test('前の版の短い立て管を引き直すとき、管種などの指定は引き継ぐ', () => {
     const t = twoStory();
     let old = dropFixturePipes(t.doc).doc;

@@ -1,7 +1,7 @@
 /**
  * 給水装置 平面図（申請用、A3 横）。南部水道企業団（南風原町）で受理された実物（2026-11-16 入手の給水平面図）の書き方に合わせる:
  * - 各階の平面（壁・器具）を並べ（上の階を左）、給水＝実線・給湯＝一点鎖線（同じ色。白黒で刷っても見分けられる）で重ねる
- * - 管の文字は「HI20×4.3」（管種口径×長さ m）、ポリブテン（PB）は「PB13」「4.1」の 2 段。曲がりは 1 本にまとめる
+ * - 管の文字は「HI20×4.3」（管種口径×長さ m）、ポリブテン（PB）は「PB13」「4.1」の 2 段（長い管は管に沿って「PB13×6.9」の 1 行）。曲がりは 1 本にまとめる
  * - ヘッダーは「給水ヘッダー7P」「給湯ヘッダー3P」、メーターは「量水器20mm」を枠で囲んで図の上に書く
  * - 敷地境界・道路・GL は排水平面図と同じ（planSite.ts）。凡例の箱と「※単位はmm 管長はm」、表題欄
  * 配水管・分水栓・逆止弁などは工事データに無いので書かない（無いものを作って書かない）。
@@ -12,14 +12,14 @@ import { FIXTURE_CATALOG, fixtureCorners, isHeader, isManhole, type Fixture } fr
 import { meterNoteLines, waterOf, type MunicipalityProfile } from '../model/municipality';
 import { resolveIntake, serviceLenText, type Intake } from '../model/waterIntake';
 import { resolveTapLocate } from '../model/tapLocate';
-import { waterRisers } from '../model/waterRisers';
-import type { Segment } from '../model/network';
+import { nodeFloor, waterRisers, type WaterRiser } from '../model/waterRisers';
+import type { PipeNode, Segment } from '../model/network';
 import { planLength } from '../model/slope';
 import { drawingMaterial, isPB } from '../model/materials';
 import { groupRuns } from '../model/drainRuns';
 import { dateJa } from './report';
 import { SCALES } from './drawingPdf';
-import { around, LabelPlacer, textWidth, type LabelLine } from './labelLayout';
+import { alongLine, around, LabelPlacer, textWidth, type LabelLine } from './labelLayout';
 import { drawGroundMarks, drawNorthArrow, drawSiteLines, NORTH_REACH, SITE, sitePoints } from './planSite';
 import { chainLine, drawFrame, drawSymbol, drawTitleBlock, GRAY, PAPER_MM, titleWidth, WARN, type Sheet } from './sheet';
 import type { SheetMeta } from './profileSheet';
@@ -38,12 +38,17 @@ const FIX = '#9ca3af';
 const isSupply = (s: string) => s === 'water' || s === 'hotWater';
 /** 給水・給湯の口がある器具だけ描く */
 const hasSupplyPort = (t: Fixture['type']) => !isManhole(t) && FIXTURE_CATALOG[t].ports.some((p) => isSupply(p.system));
-const onFloor = (b: Doc['building'], f: Floor, z: number) => {
-  if (!b.floors.length) return true; // 階が無い工事は全部を 1 枚に
-  const first = b.floors[0]?.id === f.id, last = b.floors.at(-1)?.id === f.id;
-  return (first || z >= f.elevation - 1) && (last || z < f.elevation + f.height - 1);
-};
+/** 管の階: 横の管・縦の管とも下の端の階（縦の管はつながる階すべてに点を描く） */
+const onFloor = (b: Doc['building'], f: Floor, n: PipeNode) => !b.floors.length || nodeFloor(b.floors, n).id === f.id; // 階が無い工事は全部を 1 枚に
 type Box = { minX: number; minY: number; maxX: number; maxY: number };
+
+/** 1 つの旗にまとめる立て管どうしの離れ(mm)。パイプスペースを通る管は 1 つの旗（受理図: PS ごとに「2階／PB13」を 1 つ） */
+const RISER_GROUP = 500;
+function groupRisers(list: WaterRiser[]): WaterRiser[] {
+  const out: WaterRiser[] = [];
+  for (const r of list) if (!out.some((o) => o.bottom.id === r.bottom.id && o.top.id === r.top.id && o.spec === r.spec && !o.existing === !r.existing && Math.hypot(o.x - r.x, o.y - r.y) <= RISER_GROUP)) out.push(r);
+  return out;
+}
 
 /** 旗記号（実物: 他の階への立て管の位置に赤い三角）。竿の根元が (x, y)。塗りの三角なので白黒でも見える。占める範囲を返す */
 function drawFlag(sheet: Sheet, x: number, y: number, color: string): { x1: number; y1: number; x2: number; y2: number } {
@@ -91,12 +96,13 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   /** segs: この階に描く管（縦管はつながる階すべてに点を描く）。own: この階で長さを数える管（下の端がある階だけ。階をまたぐ縦管を 2 回数えない） */
   type FloorPlan = { f: Floor; box: Box; segs: Segment[]; own: Segment[] };
   // 他の階への立て管（旗記号）。通る階の平面の範囲に入れる（端の無い間の階でも旗が平面の外に出ない）
-  const risers = waterRisers(doc);
+  const risers = groupRisers(waterRisers(doc));
   const plans: FloorPlan[] = [];
+  const lower = (s: Segment) => (net.nodes[s.a].pos.z <= net.nodes[s.b].pos.z ? net.nodes[s.a] : net.nodes[s.b]);
   for (const f of floors) {
     const pts: { x: number; y: number }[] = [];
-    const own = segs.filter((s) => onFloor(b, f, Math.min(net.nodes[s.a].pos.z, net.nodes[s.b].pos.z)));
-    const fs = segs.filter((s) => own.includes(s) || (planLength(net, s) < 1 && (onFloor(b, f, net.nodes[s.a].pos.z) || onFloor(b, f, net.nodes[s.b].pos.z))));
+    const own = segs.filter((s) => onFloor(b, f, lower(s)));
+    const fs = segs.filter((s) => own.includes(s) || (planLength(net, s) < 1 && (onFloor(b, f, net.nodes[s.a]) || onFloor(b, f, net.nodes[s.b]))));
     const first = f.id === floors[0].id;
     // 上の階は、給水・給湯があるときだけ描く
     if (!first && !fs.length) continue;
@@ -177,7 +183,8 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   sheet.ops.push({ t: 'text', x: 25, y: 22, s: title, size: 6, bold: true });
   sheet.ops.push({ t: 'text', x: 25 + textWidth(title, 6) + 4, y: 22, s: `S=1/${scale}`, size: 3, color: GRAY });
 
-  const placer = new LabelPlacer(sheet, { x1: 11, y1: top - 4, x2: W - 11, y2: H - 11 });
+  // 文字を管の線に載せるより、少し離して引出線で書く。引出線も管をなるべくまたがない
+  const placer = new LabelPlacer(sheet, { x1: 11, y1: top - 4, x2: W - 11, y2: H - 11 }, { textOnSeg: 150, leaderCross: 12, softCap: 900, hardCost: 5000 });
   // 方位記号（敷地で北の向きを入れたときだけ）: 右上の余白（ヘッダー・量水器の枠があればその左）
   const boxW = Math.max(notes.length ? noteW : 0, meterLines.length ? meterW : 0); // 右上の枠（ヘッダー・注記枠）の広い方を方位記号が避ける
   drawNorthArrow(sheet, placer, doc.site?.north, Math.max(25 + textWidth(title, 6) + 4 + textWidth(`S=1/${scale}`, 3) + 6 + NORTH_REACH, (boxW ? W - 12 - boxW - 6 : W - 16) - NORTH_REACH), 21);
@@ -335,7 +342,15 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
       // 文字は管の横（管と直角の側）に置く。自分の管の上には載せない
       const A = net.nodes[rep.a].pos, B = net.nodes[rep.b].pos;
       const prefer = Math.abs(B.y - A.y) > Math.abs(B.x - A.x) ? [0, 180, -45, 135] : [-90, 90, -45, 135];
-      later.push(() => placer.place([...around(m.x, m.y, lines, { gap: 1.2, prefer }), ...around(m.x, m.y, lines, { gap: 3, leaderAlways: true, leaderColor: GRAY }).map((cd) => ({ ...cd, penalty: cd.penalty + 50 }))]));
+      // 長い管は、管に沿って 1 行で（受理された実物: 「PB13×6.9」「HI20×3.2」を管と平行に）。同じ向きの管が並ぶ所は、空いている所から引出線
+      const one: LabelLine = { s: `${spec(rep)}×${len}`, size: lines[0].size, color: c };
+      const [ax, ay, bx, by] = [X(A.x), Y(A.y), X(B.x), Y(B.y)];
+      const spots = [0.5, 0.3, 0.7, 0.15, 0.85].map((t) => ({ x: ax + (bx - ax) * t, y: ay + (by - ay) * t }));
+      later.push(() => placer.place([
+        ...alongLine(ax, ay, bx, by, one),
+        ...spots.flatMap((q, i) => around(q.x, q.y, lines, { gap: 1.2, prefer, leaderColor: GRAY }).map((cd) => ({ ...cd, penalty: cd.penalty + 3 + i * 6 }))),
+        ...around(m.x, m.y, lines, { gap: 3, leaderAlways: true, leaderColor: GRAY }).map((cd) => ({ ...cd, penalty: cd.penalty + 50 })),
+      ]));
     }
   });
   // 凡例（図に出ているものだけ）

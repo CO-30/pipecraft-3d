@@ -62,8 +62,8 @@ describe('器具の候補（fixtureGuess）', () => {
     expect(big[0].near).toBe(true);
   });
   it('部屋の名前: 寸法の数字付き・続け書き・半角カナも読む。「キッチン」があれば「LDK」からは置かない', () => {
-    expect(guessFixtures([{ x: 2000, y: 400, s: 'UB1616' }], walls).map((x) => x.type)).toEqual(['bathtub']);
-    expect(guessFixtures([{ x: 2000, y: 400, s: 'UB WC' }], walls).map((x) => x.type)).toEqual(['bathtub', 'toilet']);
+    expect(guessFixtures([{ x: 2000, y: 400, s: 'UB1616' }], walls).map((x) => x.type)).toEqual(['bathtub', 'mixFaucet']);
+    expect(guessFixtures([{ x: 2000, y: 400, s: 'UB WC' }], walls).map((x) => x.type)).toEqual(['bathtub', 'toilet', 'mixFaucet']);
     expect(guessFixtures([{ x: 2000, y: 400, s: 'ﾄｲﾚ' }], walls).map((x) => x.type)).toEqual(['toilet']);
     const k = guessFixtures([{ x: 2000, y: 1500, s: 'LDK' }, { x: 2000, y: 2700, s: 'ｷｯﾁﾝ' }], walls);
     expect(k.map((x) => x.source)).toEqual(['「ｷｯﾁﾝ」の部屋']);
@@ -141,5 +141,51 @@ describe('器具の真下に配管を落とす（dropPipes）', () => {
     expect(again.pipes).toBe(0);
     expect(again.doc).toBe(once.doc);
     expect(dropFixturePipes(once.doc, 500).pipes).toBe(4);
+  });
+});
+
+describe('洗面と洗濯が別の部屋の家（2026-12-23 実物 2 階: Sanitary に「造作洗面」、Laundry に「壁付給水 H=1300」）', () => {
+  const wide: WallLine[] = [
+    { a: { x: 0, y: 0 }, b: { x: 5000, y: 0 }, thickness: 105 }, { a: { x: 0, y: 3000 }, b: { x: 5000, y: 3000 }, thickness: 105 },
+    { a: { x: 0, y: 0 }, b: { x: 0, y: 3000 }, thickness: 105 }, { a: { x: 2500, y: 0 }, b: { x: 2500, y: 3000 }, thickness: 105 }, { a: { x: 5000, y: 0 }, b: { x: 5000, y: 3000 }, thickness: 105 },
+  ];
+  const types = (ts: { x: number; y: number; s: string }[]) => guessFixtures(ts, wide).map((c) => c.type).sort();
+  it('洗面器は造作洗面の所に、洗濯機は洗濯の部屋に 1 つずつ。同じ物を両方の部屋に置かない', () => {
+    const c = guessFixtures([{ x: 1000, y: 2400, s: '造作洗面' }, { x: 1200, y: 1500, s: 'Sanitary' }, { x: 3700, y: 1500, s: 'Laundry' }], wide);
+    expect(c.map((x) => x.type).sort()).toEqual(['washbasin', 'washer']);
+    expect(c.find((x) => x.type === 'washbasin')!.x).toBeLessThan(2500);
+    expect(c.find((x) => x.type === 'washer')!.x).toBeGreaterThan(2500);
+  });
+  it('部屋の名前だけでも、洗面と洗濯に分ける', () => {
+    expect(types([{ x: 1200, y: 1500, s: 'Sanitary' }, { x: 3700, y: 1500, s: 'Laundry' }])).toEqual(['washbasin', 'washer']);
+  });
+  it('家事室（作業の部屋）は洗濯の部屋とみなさず、洗面脱衣室の洗濯機をそちらへ移さない', () => {
+    expect(guessFixtures([{ x: 1200, y: 1500, s: '洗面脱衣室' }, { x: 3700, y: 1500, s: '家事室' }], wide).some((c) => c.type === 'washer' && c.x < 2500)).toBe(true);
+  });
+  it('洗濯の部屋だけのときは、これまでどおり洗面台と洗濯機の両方', () => {
+    expect(types([{ x: 3700, y: 1500, s: 'Laundry' }])).toEqual(['washbasin', 'washer']);
+  });
+  it('洗濯の部屋の「壁付給水」は洗濯機の水栓の位置。洗濯の部屋の外の「壁付給水」は使わない', () => {
+    const c = guessFixtures([{ x: 3700, y: 1500, s: 'Laundry' }, { x: 4500, y: 2600, s: '壁付給水' }], wide);
+    expect(c.filter((x) => x.type === 'washer')).toHaveLength(1);
+    const w = c.find((x) => x.type === 'washer')!;
+    expect(w.x).toBeGreaterThan(4000);
+    expect(w.y).toBeLessThanOrEqual(3000 - 52 - 320); // 壁の中に入らない
+    expect(w.x).toBeLessThanOrEqual(5000 - 52 - 320);
+    expect(types([{ x: 1200, y: 1500, s: '壁付給水' }])).toEqual([]);
+  });
+});
+
+describe('UB のシャワー水栓', () => {
+  it('浴槽と一緒にシャワー（混合水栓）を、洗い場の側の壁に置く。UB には給水も要る', () => {
+    const c = guessFixtures([{ x: 2000, y: 400, s: 'UB' }], walls);
+    const tub = c.find((x) => x.type === 'bathtub')!, sh = c.find((x) => x.type === 'mixFaucet')!;
+    expect(sh.label).toBe('シャワー');
+    expect(Math.min(Math.abs(sh.x - 60), Math.abs(sh.x - 3940))).toBeLessThan(120); // 左右の壁ぎわ
+    expect(sh.y).toBeGreaterThan(tub.y + FIXTURE_CATALOG.bathtub.size.d / 2); // 浴槽の外（洗い場）
+    expect(sh.y).toBeLessThan(3000);
+  });
+  it('浴室に「シャワー」「混合水栓」の文字があっても 2 つにしない', () => {
+    expect(guessFixtures([{ x: 2000, y: 400, s: 'UB' }, { x: 2300, y: 600, s: 'シャワー水栓' }], walls).filter((x) => x.type === 'mixFaucet' || x.type === 'shower')).toHaveLength(1);
   });
 });

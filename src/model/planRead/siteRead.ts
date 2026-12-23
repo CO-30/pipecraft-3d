@@ -35,7 +35,7 @@ const LEGEND: Record<string, 'publicSewer' | 'sewer' | 'rain' | 'meter' | 'level
   立水栓: 'other', 散水栓: 'other', 浸透槽: 'other', 浸透桝: 'other', 玄関位置: 'other', 給湯器: 'other',
 };
 /** 四角の横の円・円弧（短い線の集まり）の中心と半径（最小二乗の円の当てはめ。半分しか描かれていない円でもよい）。円らしくなければ null */
-function circleNear(segs: PSeg[], b: { cx: number; cy: number; size: number }, reach: number): { c: Vec2; r: number } | null {
+export function circleNear(segs: PSeg[], b: { cx: number; cy: number; size: number }, reach: number): { c: Vec2; r: number } | null {
   const pts = segs.filter((s) => len(s) < 0.8).flatMap((s) => [{ x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 }])
     .filter((m) => Math.hypot(m.x - b.cx, m.y - b.cy) < reach && (Math.abs(m.x - b.cx) > b.size / 2 + 0.1 || Math.abs(m.y - b.cy) > b.size / 2 + 0.1));
   // 当てはめて、円から外れた点（近くの破線など）を除いてもう一度
@@ -67,13 +67,13 @@ function fitCircle(pts: Vec2[]): { c: Vec2; r: number; sd: number } | null {
   return { c, r, sd };
 }
 
-type Box = { cx: number; cy: number; size: number; cross: boolean };
+export type Box = { cx: number; cy: number; size: number; cross: boolean };
 
 /**
  * 凡例の立水栓（□○）と同じ形か: 四角の上下左右、凡例と同じ離れの所に、凡例と同じ半径の円（半分以上描かれていればよい）がある。
  * 雨どいの丸（大きさ・離れが違う）や近くの別の円弧と見分ける
  */
-function isFaucet(segs: PSeg[], b: Box, f: { r: number; off: number }): boolean {
+export function isFaucet(segs: PSeg[], b: Box, f: { r: number; off: number }): boolean {
   const pts = segs.filter((s) => len(s) < 0.8).flatMap((s) => [{ x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 }])
     .filter((p) => Math.hypot(p.x - b.cx, p.y - b.cy) < f.off + f.r * 1.5);
   for (const [ux, uy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -88,7 +88,7 @@ function isFaucet(segs: PSeg[], b: Box, f: { r: number; off: number }): boolean 
 
 
 /** 軸に平行な四角（上下の辺がそろっている）を探す。sizes の大きさ（±15%）だけ */
-function findBoxes(segs: PSeg[], sizes: number[]): Box[] {
+export function findBoxes(segs: PSeg[], sizes: number[]): Box[] {
   const hs = segs.filter((s) => Math.abs(s.y1 - s.y2) < 0.05 && sizes.some((z) => Math.abs(len(s) - z) <= z * 0.15));
   const out: Box[] = [];
   for (const h of hs) {
@@ -197,21 +197,56 @@ export function readSite(page: VectorPage): SiteRead {
   // 設計 GL = BM + bm なので、BM 基準の高さ v は GL 基準で v − bm。基準の関係が書いてなければ使わない（推測で入れない）
   if (bm !== undefined) for (const k of kbmLevels) levels.push({ p: k.p, gl: k.v - bm, kbm: true });
   // 凡例が無ければ文字から。「量水器」の横の「WM」は上で数えたものと同じ物（同じ位置の同じ種類は 1 つ）
-  if (!has) for (const it of textItems(page.texts)) if (!items.some((o) => o.type === it.type && Math.hypot(o.p.x - it.p.x, o.p.y - it.p.y) < 3)) items.push(it);
+  if (!has) for (const it of textItems(page.texts, page.segs)) if (!items.some((o) => o.type === it.type && Math.hypot(o.p.x - it.p.x, o.p.y - it.p.y) < 3)) items.push(it);
   // 凡例があってもメーターの記号が凡例に無いことが多い: 記号で読めなければ「水道メーター」の文字から（2026-12-23 大底邸）
-  if (has && !items.some((o) => o.type === 'waterMeter')) items.push(...textItems(page.texts).filter((it) => it.type === 'waterMeter' && !inLegend(it.p)));
+  if (has && !items.some((o) => o.type === 'waterMeter')) items.push(...textItems(page.texts, page.segs).filter((it) => it.type === 'waterMeter' && !inLegend(it.p)));
   const road = readRoad(page.texts);
   const north = readNorth(page)?.deg;
   return { legend: has ? legend : null, items, levels, ...(bm !== undefined ? { bm } : {}), ...(sewerOut ? { sewerOut } : {}), ...(road ? { road } : {}), ...(north !== undefined ? { north } : {}), ...(bm === undefined && kbmLevels.length ? { kbmUnused: kbmLevels.length } : {}) };
+}
+
+/** 引出線の線とみなす長さの下限(pt)（先の丸・矢印の細かい線は除く）と、線の端どうしがつながっているとみなす離れ(pt) */
+const LEADER_MIN = 5, LEADER_JOIN = 0.6;
+/**
+ * 注記の引出線が指している所（2026-12-23 実物: 「水道ﾒｰﾀｰ:／袖壁埋め込み」は敷地の外に書かれ、線の先の丸が敷地の中のメーター）。
+ * 文字（続く行を含む）のすぐ下の横線の端から、斜めの線をたどった先。斜めの線が無ければ undefined（表の枠・下線は引出線ではない）
+ */
+function leaderEnd(t: PText, texts: PText[], segs: PSeg[]): Vec2 | undefined {
+  let last = t;
+  for (;;) {
+    const next = texts.find((o) => o.y > last.y + 1 && o.y - last.y <= t.h * 1.8 && Math.abs(o.x - t.x) <= t.h * 4);
+    if (!next) break;
+    last = next;
+  }
+  const long = segs.filter((s) => len(s) >= LEADER_MIN);
+  const flat = (s: PSeg) => Math.abs(s.y1 - s.y2) < 0.1;
+  const slanted = long.filter((s) => Math.abs(s.x1 - s.x2) > 0.5 && Math.abs(s.y1 - s.y2) > 0.5);
+  const joined = (p: Vec2, q: Vec2) => Math.hypot(p.x - q.x, p.y - q.y) <= LEADER_JOIN;
+  const ends = (s: PSeg): [Vec2, Vec2] => [{ x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 }];
+  const shelves = long.filter((s) => flat(s) && s.y1 > t.y && s.y1 - last.y <= t.h * 1.5 && Math.min(s.x1, s.x2) <= t.x && Math.max(s.x1, s.x2) >= t.x)
+    .sort((a, b) => Math.abs(a.y1 - last.y) - Math.abs(b.y1 - last.y));
+  for (const shelf of shelves) for (const start of ends(shelf)) {
+    let p = start;
+    const used = new Set<PSeg>();
+    for (;;) {
+      const s = slanted.find((o) => !used.has(o) && ends(o).some((e) => joined(e, p)));
+      if (!s) break;
+      used.add(s);
+      const [a, b] = ends(s);
+      p = joined(a, p) ? b : a;
+    }
+    if (used.size) return p;
+  }
+  return undefined;
 }
 
 /** 「汚」の丸を公共ます（つなぐ先）とみなす「既設汚水枡に接続」「公共」などの文字までの距離(pt)、「量水器」の横の「W」の記号までの距離(pt) */
 const PUBLIC_NEAR = 60, METER_MARK = 20;
 /**
  * 凡例の無い配置図の文字から置く物（2026-11-29 実物）: 丸の中の「汚」→ 汚水ます（近くに「既設汚水枡」「公共」の文字があれば汚水公共ます＝つなぐ先）、
- * 「量水器」「水道メーター」→ 水道メーター（すぐ横の「W」「WM」の記号があればその位置）
+ * 「量水器」「水道メーター」→ 水道メーター（すぐ横の「W」「WM」の記号、引出線があればその先の位置）
  */
-function textItems(texts: PText[]): SiteItem[] {
+function textItems(texts: PText[], segs: PSeg[]): SiteItem[] {
   const out: SiteItem[] = [];
   for (const t of texts) {
     const s = norm(t.s);
@@ -220,7 +255,7 @@ function textItems(texts: PText[]): SiteItem[] {
       out.push({ type: pub ? 'publicSewage' : 'manholeSewage', p: { x: t.x, y: t.y } });
     } else if (/^(量水器|水道メーター)(\(.*\))?[:：]?$/.test(s)) { // 「水道ﾒｰﾀｰ:」（「袖壁埋め込み」などの注記が続く。2026-12-23 大底邸）
       const mark = texts.filter((o) => /^WM?$/.test(norm(o.s)) && Math.hypot(o.x - t.x, o.y - t.y) <= METER_MARK).sort((a, b) => Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y))[0];
-      out.push({ type: 'waterMeter', p: mark ? { x: mark.x, y: mark.y } : { x: t.x, y: t.y } });
+      out.push({ type: 'waterMeter', p: mark ? { x: mark.x, y: mark.y } : leaderEnd(t, texts, segs) ?? { x: t.x, y: t.y } });
     }
   }
   return out;

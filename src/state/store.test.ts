@@ -583,6 +583,14 @@ describe('申請図面: 現場設定と勾配固定', () => {
     expect(s().doc.site).toEqual({ designGL: -450, municipalityProfileId: 'standard' });
   });
 
+  it('仮の設計GL は、手で入れると（同じ値でも）「仮」の印が外れる。他の設定を変えても外れない', () => {
+    useStore.setState({ doc: { ...s().doc, site: { designGL: -600, glAssumed: true } } });
+    s().updateSite({ municipalityProfileId: 'standard' });
+    expect(s().doc.site?.glAssumed).toBe(true);
+    s().updateSite({ designGL: -600 });
+    expect(s().doc.site).toEqual({ designGL: -600, municipalityProfileId: 'standard' });
+  });
+
   it('setSegmentSlope は 1/n を比率で保存して固定（📌）。高さは自動計算: 両端の差 = 勾配 × 長さ。固定を外すと屋内の最小勾配', () => {
     s().setDrawAttrs({ system: 'drain', diameter: 100 });
     s().drawPolyline([v(0, 0, 0), v(5000, 0, 0)]);

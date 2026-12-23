@@ -64,6 +64,12 @@ describe('排水の自動計算のピン（手で固定した値）', () => {
   });
 });
 
+test('設計GL の「仮」の印は保存しても残り、壊れていればその項目だけ捨てる', async () => {
+  const { siteSchema } = await import('./schema');
+  expect(siteSchema.parse({ designGL: -600, glAssumed: true })).toEqual({ designGL: -600, glAssumed: true });
+  expect(siteSchema.parse({ designGL: -600, glAssumed: 'x' }).designGL).toBe(-600);
+});
+
 describe('敷地の北の向き（2026-12-06 追加）', () => {
   test('保存した north（0〜359°）は読み込み直しても残る。範囲外は受け付けない。無い古いデータもそのまま読める', async () => {
     const { siteSchema } = await import('./schema');

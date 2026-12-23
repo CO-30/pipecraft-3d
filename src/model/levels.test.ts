@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createBuildingFromDims } from './building';
 import { buildingBoxes } from './building3d';
 import { groundZ } from './fixtures';
-import { glOfDepth, levelSummary, levelText, underfloorText, viewGroundZ, SLAB_THICKNESS } from './levels';
+import { glOfDepth, glTentative, importedGL, levelSummary, levelText, underfloorText, viewGroundZ, SLAB_THICKNESS } from './levels';
 import { withMember } from './members';
 
 const base = () => createBuildingFromDims({ width: 8000, depth: 6000, floors: 1, floorHeight: 2970, wallThickness: 150, slabThickness: 200 });
@@ -50,5 +50,18 @@ describe('高さの基準（GL・基礎天端・床下の底）', () => {
     expect(skirts[0].center.z + skirts[0].size.z / 2).toBe(-200); // 床の下端（床の厚さ 200）
     expect(buildingBoxes(base(), {}).some((x) => x.key.endsWith(':skirt'))).toBe(false);
     expect(buildingBoxes(withFooting(), { designGL: -611 }).some((x) => x.key.endsWith(':skirt'))).toBe(false);
+  });
+});
+
+describe('図面から GL が読めなかった工事（仮の GL）', () => {
+  it('読めた GL はそのまま、読めなければ 1 階の床を GL+600 と仮定して「仮」の印を付ける', () => {
+    expect(importedGL(-450)).toEqual({ designGL: -450 });
+    expect(importedGL(undefined)).toEqual({ designGL: -600, glAssumed: true });
+  });
+  it('仮の GL は未入力と同じく「仮」と表示し、手で入れたら印が消える', () => {
+    expect(glTentative({ designGL: -600, glAssumed: true })).toBe(true);
+    expect(glTentative({})).toBe(true);
+    expect(glTentative({ designGL: -600 })).toBe(false);
+    expect(levelSummary(withFooting(), { designGL: -611, glAssumed: true }).tentative).toBe(true);
   });
 });

@@ -22,14 +22,24 @@ describe('給水平面図（実物の書き方: 南部水道企業団で受理�
     expect(renderWaterPlanSheet(doc, STANDARD_PROFILE, meta)).toBeUndefined();
   });
 
-  it('管に「HI20×長さ」、PB は「PB13」「長さ」の 2 段。ヘッダーは出口の数（給水ヘッダー3P）と量水器の口径を箱に書く', () => {
+  it('管に「HI20×長さ」。PB は長い管なら管に沿って「PB13×長さ」、短い管や混んだ所は「PB13」「長さ」の 2 段。ヘッダーは出口の数（給水ヘッダー3P）と量水器の口径を箱に書く', () => {
     const ts = textsOf(headerHouse());
     expect(ts.some((s) => /^HI20×\d+\.\d$/.test(s))).toBe(true);
-    expect(ts).toContain('PB13');
+    expect(ts.some((s) => /^PB13(×\d+\.\d)?$/.test(s))).toBe(true);
+    // 2 段で書いたときは、長さも必ず書く
+    expect(ts.filter((s) => /^\d+\.\d$/.test(s)).length).toBeGreaterThanOrEqual(ts.filter((s) => s === 'PB13').length);
     expect(ts).toContain('給水ヘッダー3P');
     expect(ts).toContain('給湯ヘッダー1P');
     expect(ts.some((s) => /^量水器\d+mm$/.test(s))).toBe(true);
     expect(ts).toContain('給水平面図');
+  });
+
+  it('縦の長い管の文字は、管と平行に（下から上へ読む向き）書く（受理された実物の HI20×3.2）', () => {
+    const f = addFloor(emptyBuilding(), { height: 3000 });
+    const net = addPolyline(emptyNetwork(), [{ x: 0, y: 0, z: -300 }, { x: 0, y: 9000, z: -300 }], { system: 'water', diameter: 20 }).net;
+    const sheet = renderWaterPlanSheet({ building: f.b, network: net, fixtures: {}, site: { designGL: 0 } }, STANDARD_PROFILE, meta)!;
+    const t = sheet.ops.find((o) => o.t === 'text' && /×9\.0$/.test(o.s)) as { rotate?: number };
+    expect(Math.abs(t.rotate ?? 0)).toBe(90);
   });
 
   it('給湯は一点鎖線（白黒でも給水と見分けられる）。凡例に給水・給湯と「※単位はmm 管長はm」', () => {
@@ -270,6 +280,33 @@ describe('他の階への立て管の旗記号（実物: 赤い三角＋「2階�
     expect(Math.abs(p2[0] - p3[0])).toBeLessThan(0.01);
     expect(p2[1]).toBeGreaterThanOrEqual(p1[1] + m + 12 + m - 0.01);
     expect(p3[1]).toBeGreaterThanOrEqual(p2[1] + m + 12 + m - 0.01);
+    expect(findTextOverlaps(sheet)).toEqual([]);
+  });
+  /** 2 階の床下（1 階の天井裏）を横に引き、PS から 1 階の床下へ下ろす 2 本（まとめてつなぐの形。点の所属階は 2 階） */
+  const viaShaft = (): Doc => {
+    const d = twoStory(), b = d.building, [, f2] = b.floors;
+    let net = emptyNetwork();
+    for (const y of [0, 120]) {
+      const r = addPolyline(net, [{ x: 4000, y, z: f2.elevation + 500 }, { x: 4000, y, z: f2.elevation - 300 }, { x: 1000, y, z: f2.elevation - 300 }, { x: 1000, y, z: -300 }, { x: -2000, y, z: -300 }], { system: 'water', diameter: 13, material: 'PB' });
+      net = r.net;
+      for (const id of r.nodeIds.slice(0, 3)) net = { ...net, nodes: { ...net.nodes, [id]: { ...net.nodes[id], floorId: f2.id } } };
+    }
+    return { ...d, network: net };
+  };
+  it('2 階の床下を横に引く管は 2 階の平面に描き、旗は PS（1 階から上がる所）だけに立てる', () => {
+    const sheet = renderWaterPlanSheet(viaShaft(), STANDARD_PROFILE, meta)!;
+    const fs = flags(sheet).slice(0, -1);
+    // PS の 2 本はひとまとまりなので、旗は各階に 1 つ
+    expect(fs).toHaveLength(2);
+    const [f1, f2] = fs.map((f) => f.pts[0]);
+    // 2 階の平面（下）で、PS の旗から右へ 3m の線がある
+    const scale = Number(sheet.ops.find((o): o is Extract<Op, { t: 'text' }> => o.t === 'text' && o.s.startsWith('S=1/'))!.s.slice(4));
+    const run = sheet.ops.filter((o): o is Extract<Op, { t: 'line' }> => o.t === 'line' && Math.abs(Math.abs(o.x2 - o.x1) - 3000 / scale) < 0.01 && Math.abs(o.y1 - o.y2) < 0.01);
+    expect(run.filter((o) => Math.abs(o.y1 - f2[1]) < 5)).toHaveLength(2);
+    // 1 階の平面の 3m の線は床下の 2 本だけ（左へ）
+    expect(run.filter((o) => Math.abs(o.y1 - f1[1]) < 5).every((o) => Math.max(o.x1, o.x2) <= f1[0] + 0.01)).toBe(true);
+    const ts = sheet.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
+    expect(ts.filter((s) => s === '2階')).toHaveLength(2);
     expect(findTextOverlaps(sheet)).toEqual([]);
   });
   it('建物の中を空白（選べる）: 2 階は 1 階のすぐ下。外壁だけ描き、間仕切り・器具の外形は描かない（器具の名前は書く）', () => {

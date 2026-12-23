@@ -15,7 +15,7 @@ import { floorById, roomArea, wallLength, wallsOnFloor } from '../model/building
 import { MEMBER_LABEL, stairSteps } from '../model/members';
 import { detour, findHits } from '../model/obstacles';
 import { DEFAULT_DROP_DEPTH, DROP_MAX, DROP_MIN } from '../model/dropPipes';
-import { levelSummary, levelText } from '../model/levels';
+import { glTentative, levelSummary, levelText } from '../model/levels';
 import { minSlopeFor, resolveProfile } from '../model/municipality';
 import { useProfiles } from './useProfiles';
 import { runAutoConnect } from './autoConnectRun';
@@ -258,7 +258,7 @@ export function PropertyPanel() {
             </label>
             <label className="small inline" title={f.type.startsWith('public') ? '既存の公共マスなら付ける（申請図面では青。新設なら赤）' : '申請図面では既設を青で描きます'}><input type="checkbox" data-testid="manhole-existing" checked={!!f.params?.existing} onChange={(e) => st.updateFixtureParams(f.id, { existing: e.target.checked || undefined })} /> 既設</label>
             <NumField label="管底高 FL" value={manholeInvertZ(f, doc.building, doc.site) - fl.elevation} testId="manhole-invert" onCommit={(v) => st.updateFixtureParams(f.id, { invertZ: v + fl.elevation })} />
-            <span className="small muted" data-testid="manhole-depth">深さ {Math.round(manholeDepth(f, doc.building, doc.site))}mm（GL {doc.site?.designGL === undefined ? '仮 ' : ''}1階FL{groundZ(doc.building, doc.site) >= 0 ? '+' : ''}{Math.round(groundZ(doc.building, doc.site))}）</span>
+            <span className="small muted" data-testid="manhole-depth">深さ {Math.round(manholeDepth(f, doc.building, doc.site))}mm（GL {glTentative(doc.site) ? '仮 ' : ''}1階FL{groundZ(doc.building, doc.site) >= 0 ? '+' : ''}{Math.round(groundZ(doc.building, doc.site))}）</span>
             <NumField label="落差（流入側の管底が高い分）" value={f.params?.drop ?? 0} testId="manhole-drop" onCommit={(v) => st.updateFixtureParams(f.id, { drop: v > 0 ? Math.round(v) : undefined })} />
             {(ports[0]?.dropIn ?? 0) > (f.params?.drop ?? 0) + 50 && <span className="small" data-testid="manhole-auto-drop">⤵ 公共ますまでの勾配が強すぎるので、ここで {Math.round(ports[0]!.dropIn!)}mm ドロップ（自動。上流の管底を変えると変わります）</span>}
             {(f.params?.drop ?? 0) > 0 && <span className="small muted" data-testid="manhole-drop-note">落差桝: 上流からの管は管底 +{Math.round(f.params!.drop!)} に着きます（縦断図は H{Math.round(manholeDepth(f, doc.building, doc.site) - f.params!.drop!)}-{Math.round(manholeDepth(f, doc.building, doc.site))}）</span>}
@@ -469,7 +469,7 @@ function DropPipes() {
           setTimeout(() => useStore.getState().routeSupplies(rules), 30);
         }}>🚰 給水・給湯を床下でつなぐ（案）</button>
       </div>
-      <div className="muted small">1 階の器具が対象です（屋外の水栓は除く）。つながっていない給水・給湯口だけをつなぐので、何度押しても増えません。</div>
+      <div className="muted small">上の階の器具も 1 階の床下からつなぎます（屋外の水栓は地中の給水管から）。つながっていない給水・給湯口だけをつなぐので、何度押しても増えません。</div>
     </div>
   );
 }

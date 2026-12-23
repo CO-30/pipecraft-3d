@@ -7,6 +7,16 @@ import type { SiteSettings } from './doc';
 import { groundZ } from './fixtures';
 import { membersOf } from './members';
 
+/** 図面から GL が読めないときの、1 階の床の GL からの高さ(mm) */
+export const DEFAULT_GL_TO_FL = 600;
+
+/** 設計 GL が仮か（未入力、または図面から読めず標準の高さで仮定したまま） */
+export const glTentative = (site?: SiteSettings): boolean => site?.designGL === undefined || !!site.glAssumed;
+
+/** 図面から作る工事の設計 GL。読めなければ標準の高さで仮定する（外の給水管を地中に通すのに地面の高さが要る） */
+export const importedGL = (read: number | undefined): Pick<SiteSettings, 'designGL' | 'glAssumed'> =>
+  (read === undefined ? { designGL: -DEFAULT_GL_TO_FL, glAssumed: true } : { designGL: read });
+
 /** 3D に描く床下の底（スラブ）の厚さ(mm) */
 export const SLAB_THICKNESS = 150;
 
@@ -21,13 +31,13 @@ function footings(b: Building) {
 /** 3D の地面の高さ（絶対 mm）: マス・外の配管と同じ設計地盤高（groundZ） */
 export const viewGroundZ = (b: Building, site?: SiteSettings): number => groundZ(b, site);
 
-/** GL からの高さ(mm): floor = 1 階の床、footingTop = 基礎天端、slabTop = 床下の底。tentative: 設計 GL 未入力 */
+/** GL からの高さ(mm): floor = 1 階の床、footingTop = 基礎天端、slabTop = 床下の底。tentative: 設計 GL が未入力か仮 */
 export type LevelSummary = { floor: number; footingTop?: number; slabTop?: number; tentative: boolean };
 
 export function levelSummary(b: Building, site?: SiteSettings): LevelSummary {
   const gl = viewGroundZ(b, site);
   const f = footings(b);
-  const r: LevelSummary = { floor: Math.round(lowest(b) - gl), tentative: site?.designGL === undefined };
+  const r: LevelSummary = { floor: Math.round(lowest(b) - gl), tentative: glTentative(site) };
   if (f.length) r.footingTop = Math.round(Math.max(...f.map((x) => x.z1)) - gl);
   if (b.foundation) r.slabTop = Math.round(lowest(b) + b.foundation.slabTop - gl);
   return r;

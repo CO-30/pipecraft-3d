@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addFloor, addWall, createBuildingFromDims, wallsOnFloor } from './building';
 import type { Doc } from './doc';
 import { emptyNetwork } from './network';
+import { addShaftNotes } from './shaft';
 import { upperRiserPath } from './upperRiser';
 
 /** 8000×6000 の 2 階建て（壁厚 150）。1 階に x = 4000 の間仕切り */
@@ -73,5 +74,34 @@ describe('上の階の立て管の道（レビューの指摘）', () => {
     expect(p[1].z).toBe(2600);
     expect(p[2].z).toBeCloseTo(2600 - 580 * 0.02, 1);
     expect(p[3].z).toBe(-300);
+  });
+});
+
+describe('1 階のパイプスペース（PS）があれば、立て管をそこへ集める（2026-12-23 受理された実物）', () => {
+  // PS は北西の角の小部屋（x 0〜700、y 5300〜6000）
+  const ps = { x: 350, y: 5650 };
+  const withPs = () => { const h = house(); return { ...h, doc: addShaftNotes(h.doc, h.f1, [ps]) }; };
+  it('近い壁ではなく、PS を通して下ろす', () => {
+    const { doc, f2 } = withPs();
+    const p = upperRiserPath(doc, f2, { x: 3300, y: 5000, z: 3100 }, 300, []);
+    expect(p).toHaveLength(4);
+    expect(p[2]).toEqual({ ...ps, z: 2600 });
+    expect(p[3]).toEqual({ ...ps, z: -300 });
+  });
+  it('2 本目からは PS の中で 120mm ずつ離し、壁に当たらない', () => {
+    const { doc, f2 } = withPs();
+    const taken: { x: number; y: number }[] = [];
+    for (let i = 0; i < 6; i++) {
+      const e = upperRiserPath(doc, f2, { x: 3300, y: 5000, z: 3100 }, 300, taken).at(-1)!;
+      for (const q of taken) expect(Math.hypot(q.x - e.x, q.y - e.y)).toBeGreaterThanOrEqual(119);
+      expect(Math.hypot(e.x - ps.x, e.y - ps.y)).toBeLessThan(400);
+      expect(e.x).toBeGreaterThan(75 + 50);
+      expect(e.y).toBeLessThan(6000 - 75 - 50);
+      taken.push({ x: e.x, y: e.y });
+    }
+  });
+  it('PS が遠い（4.5m 超）器具は、これまでどおり近い壁ぎわへ', () => {
+    const { doc, f2 } = withPs();
+    expect(upperRiserPath(doc, f2, { x: 7000, y: 1000, z: 3100 }, 300, []).at(-1)!.x).not.toBeCloseTo(ps.x, 0);
   });
 });

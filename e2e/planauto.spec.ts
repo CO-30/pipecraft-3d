@@ -218,17 +218,19 @@ test.describe('図面から自動で3Dにする', () => {
     expect(mh).toHaveLength(1);
     expect(mh[0].x).toBe(-60 - 700);
     expect(Math.abs(mh[0].y - 5100)).toBeLessThan(300);
-    // 落とした 2 本 + 便器の枝 + 本管 2 本 + 45° + 基礎を抜けてマスへ（GL が仮なので外の口は GL−370 より深く、外で落とさない）
+    // 立面図が無いので、GL は 1 階の床の 600 下と仮定（「仮」の印付き。2026-12-23）
+    expect(doc.site).toMatchObject({ designGL: -600, glAssumed: true });
+    // 落とした 2 本 + 便器の枝 + 本管 2 本 + 45° + 基礎を抜ける管 + 基礎を出てすぐ土かぶりの深さまで落とす管 + マスまでの管
     const segs2 = Object.values(doc.network.segments) as { system: string; diameter: number }[];
-    expect(segs2).toHaveLength(7);
+    expect(segs2).toHaveLength(9);
     expect(segs2.filter((s) => s.diameter === 100).length).toBeGreaterThanOrEqual(2);
     // 基礎貫通スリーブ（KSA）の形: 基礎の内側で 45° で下り、地中で基礎を抜けてマスへ。建物の外（西の外壁より外）に配管の点は無い。地面より下の点は管頂の土かぶり 20cm 以上
-    const gl = doc.site?.designGL ?? 0; // この工事は立面図が無いので GL は仮（床の高さ）
+    const gl = doc.site?.designGL ?? 0;
     const nodes = (Object.values(doc.network.nodes) as { pos: { y: number; z: number }; fixtureId?: string }[]).filter((n) => !n.fixtureId);
     expect(nodes.filter((n) => (n.pos as { x?: number }).x! < -60)).toHaveLength(0);
     expect(nodes.filter((n) => n.pos.z < gl - 300).every((n) => gl - (n.pos.z + 89) >= 200)).toBe(true);
     await page.getByTestId('drain-route').click(); // もう一度押しても増えない
-    expect(Object.keys((await full(page)).network.segments)).toHaveLength(7);
+    expect(Object.keys((await full(page)).network.segments)).toHaveLength(9);
     await show(page, '3D');
     if (!isMobile()) await page.getByRole('button', { name: '設備だけ' }).click(); // スマホは 👁 の中
     await page.waitForTimeout(600);

@@ -12,7 +12,7 @@ const SITE: ReadonlySet<FixtureType> = new Set(['publicSewage', 'publicRain', 'm
 /** 平面図から候補に出さない物（使う人が後で置く・自動で置く物） */
 const NOT_READ: ReadonlySet<FixtureType> = new Set(['waterHeader', 'hotWaterHeader', 'pump', 'panel', 'outlet', 'light', 'aircon', 'roofTank']);
 
-export type DocLike = { building: Building; fixtures: Record<string, Fixture>; site?: { designGL?: number } };
+export type DocLike = { building: Building; fixtures: Record<string, Fixture>; site?: { designGL?: number; glAssumed?: boolean } };
 
 export function truthFromDoc(doc: DocLike, over: Record<string, unknown> & { id: string; kind: string }): Truth {
   const b = doc.building;
@@ -20,7 +20,7 @@ export function truthFromDoc(doc: DocLike, over: Record<string, unknown> & { id:
   const fx = Object.values(doc.fixtures).filter((f) => !f.params?.auto);
   const base = {
     floors: b.floors.map((f, i) => ({ n: i + 1, height: f.height })),
-    ...(doc.site?.designGL !== undefined ? { glToFl: -doc.site.designGL } : {}),
+    ...(doc.site?.designGL !== undefined && !doc.site.glAssumed ? { glToFl: -doc.site.designGL } : {}),
     walls: Object.values(b.walls).map((w) => ({
       floor: no.get(w.floorId)!, a: { x: b.corners[w.a].x, y: b.corners[w.a].y }, b: { x: b.corners[w.b].x, y: b.corners[w.b].y }, thickness: w.thickness,
     })),
