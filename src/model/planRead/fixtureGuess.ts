@@ -57,8 +57,8 @@ const WORDS: [RegExp, FixtureType][] = [
 const ROOMS: { re: RegExp; types: FixtureType[]; generic?: boolean; /** 洗濯の部屋（洗面が別の部屋なら、洗面台は置かない） */ laundry?: boolean }[] = [
   { re: /^(WC|W\.C\.?|トイレ|便所|TOILET)\d*$/, types: ['toilet'] },
   { re: /^(UB|浴室|バス|バスルーム|ユニットバス|BATH|BATHROOM)\d*$/, types: ['bathtub'] },
-  { re: /^(洗面|洗面室|洗面所|洗面脱衣|洗面脱衣室|脱衣|脱衣室|脱衣所|サニタリー|SANITARY|パウダールーム)$/, types: ['washbasin', 'washer'] },
-  { re: /^(ランドリー|ランドリールーム|LAUNDRY|洗濯室|家事室)$/, types: ['washbasin', 'washer'], laundry: true },
+  { re: /^(洗面|洗面室|洗面所|洗面脱衣|洗面脱衣室|脱衣|脱衣室|脱衣所|サニタリー|SANITARY|家事室|パウダールーム)$/, types: ['washbasin', 'washer'] },
+  { re: /^(ランドリー|ランドリールーム|LAUNDRY|洗濯室)$/, types: ['washbasin', 'washer'], laundry: true },
   { re: /^(キッチン|台所|厨房|KITCHEN)$/, types: ['kitchen'] },
   { re: /^(DK|LDK)$/, types: ['kitchen'], generic: true },
 ];

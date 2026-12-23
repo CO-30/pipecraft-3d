@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Doc } from './doc';
 import { autoConnect } from './autoConnect';
 import { placeFixture, portNodes } from './fixtures';
-import { segmentsAt } from './network';
+import { addPolyline, deleteSegment, segmentsAt } from './network';
 import { routeSupplies } from './supplyRoute';
 import { supplyHouse } from './testSupplyHouse';
 
@@ -30,6 +30,22 @@ describe('手洗器', () => {
     expect(r.missed).toBeUndefined();
     expect(usedOutlets(r.doc)).toHaveLength(usedOutlets(base.doc).length);
     expect(reach(r.doc, port(r.doc, hw.fixtureId!, 'water').id).has(port(r.doc, h.ids.toilet, 'water').id)).toBe(true);
+  });
+  it('トイレの給水がつながらなかったら、水の来ない管から分けない（つながらなかったと知らせる）', () => {
+    // トイレと手洗器のまわりを床下の排水管で囲んで、ヘッダーへの道をふさぐ
+    const [x0, x1, y0, y1] = [300, 2600, 3700, 5850];
+    let net = hw.doc.network;
+    for (const [a, b] of [[[x0, y0], [x1, y0]], [[x1, y0], [x1, y1]], [[x1, y1], [x0, y1]], [[x0, y1], [x0, y0]]])
+      net = addPolyline(net, [{ x: a[0], y: a[1], z: -300 }, { x: b[0], y: b[1], z: -300 }], { system: 'drain', diameter: 100 }).net;
+    const r = routeSupplies({ ...hw.doc, network: net });
+    expect(r.notes.join()).toContain('トイレへの道が見つかりませんでした');
+    expect(reach(r.doc, port(r.doc, hw.fixtureId!, 'water').id).has(port(r.doc, h.ids.toilet, 'water').id)).toBe(false);
+    expect(r.notes.join()).toContain('手洗器');
+    // ふさいでいた管を消してもう一度押せば、両方つながる
+    const clear = { ...r.doc, network: Object.values(r.doc.network.segments).filter((x) => x.system === 'drain').reduce((n, x) => deleteSegment(n, x.id), r.doc.network) };
+    const again = routeSupplies(clear);
+    expect(again.connected.water).toBe(2);
+    expect(reach(again.doc, port(again.doc, hw.fixtureId!, 'water').id).has(port(again.doc, h.ids.toilet, 'water').id)).toBe(true);
   });
   it('近くにトイレが無ければヘッダーから', () => {
     const far = placeFixture(h.doc, h.floorId, 'handWash', { x: 7000, y: 1500 });

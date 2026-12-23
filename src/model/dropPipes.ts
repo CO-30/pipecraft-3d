@@ -9,6 +9,7 @@ import type { Doc } from './doc';
 import { FIXTURE_CATALOG, groundZ, portNodes, type FixtureType } from './fixtures';
 import { addPolyline, addRiser, deleteSegment, segmentsAt, splitSegment, type Network, type PipeNode, type SegmentAttrs, type SystemType, type Vec3 } from './network';
 import { zOnFloor } from './pipeFloors';
+import { droppedEnd } from './riserChain';
 import { upperRiserPath } from './upperRiser';
 
 /** 床下へ落とす深さの初期値（床からの mm） */
@@ -25,33 +26,34 @@ const DROP_TYPES = new Set<FixtureType>(['toilet', 'washbasin', 'handWash', 'kit
 const OUTDOOR = new Set<FixtureType>(['outdoorFaucet']);
 const DROP_SYSTEMS = new Set<SystemType>(['water', 'hotWater', 'drain', 'sewage']);
 
-/** シャワーのお湯の口から真下にたどった、高さ z の所。曲がりの点が無ければ管を分けて作る。まだ下ろしていなければ null */
+/**
+ * シャワーのお湯の口から真下にたどった、浴槽のお湯を分ける所: 床下で横へ曲がる点。まっすぐ下りていれば高さ z で管を分けて作る。
+ * 先がまだ何にもつながっていない（下ろしただけの）管なら null（分けると、あとで床下のヘッダーからつなげなくなる）
+ */
 function showerHotAt(net: Network, mixerId: string, z: number): { net: Network; id: string; pos: Vec3 } | null {
   let cur = portNodes(net, mixerId).find((n) => n.portId === 'hot');
-  const at = (n: PipeNode) => ({ net, id: n.id, pos: n.pos });
-  while (cur && cur.pos.z > z + 1) {
+  if (!cur || droppedEnd(net, cur.id)) return null;
+  for (;;) {
     const here: PipeNode = cur;
     const seg = segmentsAt(net, here.id).find((s) => {
       const o = net.nodes[s.a === here.id ? s.b : s.a].pos;
       return s.system === 'hotWater' && Math.hypot(o.x - here.pos.x, o.y - here.pos.y) < 1 && o.z < here.pos.z - 1;
     });
-    if (!seg) return null;
+    if (!seg) return here.fixtureId ? null : { net, id: here.id, pos: here.pos };
     const low = net.nodes[seg.a === here.id ? seg.b : seg.a];
-    if (low.pos.z < z - 1) {
+    if (here.pos.z > z + 1 && low.pos.z < z - 1) {
       const r = splitSegment(net, seg.id, { ...here.pos, z });
       return { net: r.net, id: r.nodeId, pos: r.net.nodes[r.nodeId].pos };
     }
     cur = low;
   }
-  return cur && !cur.fixtureId ? at(cur) : null;
 }
 
 /**
  * 上の階の浴槽のお湯を、同じ浴室のシャワーの管（その階の床下）から分ける（受理図の書き方: PS からシャワーまで 1 本、そこから浴槽へ）。
- * シャワーの管を 1 階までつないだあとに呼ぶ。もうつながっている浴槽には何もしない
+ * シャワーの管を床下のヘッダーなどへつないだあとに呼ぶ。もうつながっている浴槽には何もしない
  */
-export function joinUpperTubs(doc: Doc, depthIn = DEFAULT_DROP_DEPTH): Doc {
-  const depth = Math.max(DROP_MIN, Math.min(DROP_MAX, Number.isFinite(depthIn) ? depthIn : DEFAULT_DROP_DEPTH));
+export function joinUpperTubs(doc: Doc): Doc {
   const lowest = [...doc.building.floors].sort((a, b) => a.elevation - b.elevation)[0];
   let net = doc.network;
   for (const f of Object.values(doc.fixtures)) {
@@ -59,8 +61,8 @@ export function joinUpperTubs(doc: Doc, depthIn = DEFAULT_DROP_DEPTH): Doc {
     if (!mixer || !floor || !lowest || floor.elevation <= lowest.elevation) continue;
     const hot = portNodes(net, f.id).find((n) => n.portId === 'hot');
     if (!hot || segmentsAt(net, hot.id).length) continue;
-    const tee = showerHotAt(net, mixer.id, floor.elevation - depth);
-    if (!tee) continue;
+    const tee = showerHotAt(net, mixer.id, floor.elevation - DEFAULT_DROP_DEPTH);
+    if (!tee || tee.pos.z >= hot.pos.z) continue;
     const r = addPolyline(tee.net, [hot.pos, { ...hot.pos, z: tee.pos.z }, tee.pos], { system: 'hotWater', diameter: 13 }, { startNodeId: hot.id, endNodeId: tee.id });
     net = r.net;
     for (const id of r.nodeIds) { const n0 = net.nodes[id]; if (!n0.fixtureId && zOnFloor(floor, n0.pos.z)) net = { ...net, nodes: { ...net.nodes, [id]: { ...n0, floorId: floor.id } } }; }

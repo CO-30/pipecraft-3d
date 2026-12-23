@@ -4,7 +4,7 @@
  * 屋外の管の高さ・勾配・曲がりのマスは、いつもの排水の自動計算（solveDrain）が入れる。
  */
 import type { Doc } from './doc';
-import { dropFixturePipes, joinUpperTubs } from './dropPipes';
+import { dropFixturePipes } from './dropPipes';
 import { routeDrainMain } from './drainMain';
 import { FIXTURE_CATALOG, localToPlan, portNodes, type Fixture, type FixtureType } from './fixtures';
 import { MANHOLE_OFFSET, openDrainEnds, routeDrainsOut, type DrainRules } from './drainRoute';
@@ -273,7 +273,7 @@ export function autoConnect(doc: Doc, opts: { drainRules?: DrainRules; burial?: 
   const d2: typeof main = rest ? { ...main, doc: rest.doc, pipes: main.pipes + rest.pipes, skipped: main.skipped + rest.skipped, sleeves: main.sleeves + rest.sleeves + dm.sleeves } : { ...main, doc: dm.doc, sleeves: main.sleeves + dm.sleeves };
   const d3 = connectYard(d2.doc);
   const s = routeSupplies(d3.doc, { headers, ...(opts.burial !== undefined ? { burial: opts.burial } : {}) });
-  const d4 = joinUpperTubs(s.error ? d3.doc : s.doc, opts.dropDepth);
+  const d4 = s.error ? d3.doc : s.doc;
   const v = addVentValves(d4);
   if (d1.pipes) summary.push(`器具の真下に配管を ${d1.pipes} 本落としました`);
   if (d1.upper) summary.push(`${[...d1.upper.keys()].join('・')}の器具 ${[...d1.upper.values()].reduce((a, b) => a + b, 0)} 個は、${d1.base}の床下まで立て管で下ろしました（その階の床下で横に引き、${d1.base}の近くの壁ぎわを通しています。床下の本管・ヘッダーからつなぎます。パイプスペースの位置を確かめてください）`);

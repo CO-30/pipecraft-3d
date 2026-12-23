@@ -1,6 +1,7 @@
 /** 床下点検口があれば、給水・給湯のヘッダーをその周りに置き、ヘッダーから器具へつなぐ（2026-12-22 ユーザー指定） */
 import { describe, expect, it } from 'vitest';
-import { FIXTURE_CATALOG, moveFixture, placeFixture } from './fixtures';
+import { FIXTURE_CATALOG, moveFixture, placeFixture, portNodes } from './fixtures';
+import { addPolyline, segmentsAt } from './network';
 import { addHatchNotes } from './hatch';
 import { routeSupplies } from './supplyRoute';
 import { supplyHouse } from './testSupplyHouse';
@@ -77,5 +78,22 @@ describe('床下点検口の周りにヘッダー', () => {
     const { doc, floorId } = supplyHouse();
     const a = routeSupplies(doc), b = routeSupplies(addHatchNotes(doc, floorId, [{ x: 20000, y: 1500 }]));
     expect(headersOf(b.doc).map((h) => [h.x, h.y])).toEqual(headersOf(a.doc).map((h) => [h.x, h.y]));
+  });
+});
+
+describe('ヘッダーと同じ線に床下の排水管があるとき（2026-12-23 大底邸: 洗濯機・洗面の排水がヘッダーと同じ線を通り、給水がヘッダーに入らなかった）', () => {
+  it('入口へつなげる所までヘッダーをずらす。つながらないまま「つないだ」ことにしない', () => {
+    const d = eastHouse();
+    const doc = addHatchNotes(d.doc, d.floorId, [{ x: 5500, y: 3700 }]);
+    // 何も無いときのヘッダーの真下に、長さの方向と平行に排水の管を通す
+    const h0 = headersOf(routeSupplies(doc).doc).find((h) => h.type === 'waterHeader')!;
+    const pts = [{ x: 4400, y: h0.y + 15, z: -340 }, { x: 7600, y: h0.y + 15, z: -360 }];
+    const net = addPolyline(doc.network, pts, { system: 'drain', diameter: 75 }).net;
+    const r = routeSupplies({ ...doc, network: net });
+    for (const h of headersOf(r.doc)) {
+      const inlet = portNodes(r.doc.network, h.id).find((n) => n.portId === 'in')!;
+      expect(segmentsAt(r.doc.network, inlet.id).length).toBe(1);
+    }
+    expect(r.notes.join()).not.toContain('入口へ配管をつなげませんでした');
   });
 });

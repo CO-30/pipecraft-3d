@@ -469,7 +469,7 @@ function DropPipes() {
           setTimeout(() => useStore.getState().routeSupplies(rules), 30);
         }}>🚰 給水・給湯を床下でつなぐ（案）</button>
       </div>
-      <div className="muted small">1 階の器具が対象です（屋外の水栓は除く）。つながっていない給水・給湯口だけをつなぐので、何度押しても増えません。</div>
+      <div className="muted small">上の階の器具も 1 階の床下からつなぎます（屋外の水栓は地中の給水管から）。つながっていない給水・給湯口だけをつなぐので、何度押しても増えません。</div>
     </div>
   );
 }

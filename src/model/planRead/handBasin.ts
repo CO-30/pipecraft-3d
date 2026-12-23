@@ -12,6 +12,8 @@ const R_MIN = 90, R_MAX = 230, DRAIN_MIN = 15, DRAIN_MAX = 80;
 const SHORT = 90, JOIN = 3, ROUND = 0.04;
 /** 洗面器の外形の長い辺・短い辺(mm)、文字からの離れ(mm) */
 const SINK_L = [400, 1000], SINK_S = [280, 700], SINK_REACH = 1500;
+/** 正方形に近い（短い辺が長い辺のこの割合を超える）この大きさ以上の四角は、洗濯機の防水パン */
+const PAN_RATIO = 0.9, PAN_L = 560;
 
 /** 端どうしがつながる線をひとまとまりに */
 function clusters(list: WSeg[]): WSeg[][] {
@@ -64,7 +66,7 @@ export function readSink(segs: WSeg[], note: Vec2): Vec2 | null {
   let best: { c: Vec2; d: number } | null = null;
   for (const s of shapes) {
     const L = Math.max(s.x1 - s.x0, s.y1 - s.y0), S = Math.min(s.x1 - s.x0, s.y1 - s.y0);
-    if (L < SINK_L[0] || L > SINK_L[1] || S < SINK_S[0] || S > SINK_S[1]) continue;
+    if (L < SINK_L[0] || L > SINK_L[1] || S < SINK_S[0] || S > SINK_S[1] || (L >= PAN_L && S > L * PAN_RATIO)) continue;
     if (!drains.some((d) => d.c.x > s.x0 && d.c.x < s.x1 && d.c.y > s.y0 && d.c.y < s.y1)) continue;
     const d = Math.hypot(s.c.x - note.x, s.c.y - note.y);
     if (d <= SINK_REACH && (!best || d < best.d)) best = { c: s.c, d };

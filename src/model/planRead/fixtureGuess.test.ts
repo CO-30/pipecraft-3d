@@ -159,6 +159,9 @@ describe('洗面と洗濯が別の部屋の家（2026-12-23 大底邸 2 階: San
   it('部屋の名前だけでも、洗面と洗濯に分ける', () => {
     expect(types([{ x: 1200, y: 1500, s: 'Sanitary' }, { x: 3700, y: 1500, s: 'Laundry' }])).toEqual(['washbasin', 'washer']);
   });
+  it('家事室（作業の部屋）は洗濯の部屋とみなさず、洗面脱衣室の洗濯機をそちらへ移さない', () => {
+    expect(guessFixtures([{ x: 1200, y: 1500, s: '洗面脱衣室' }, { x: 3700, y: 1500, s: '家事室' }], wide).some((c) => c.type === 'washer' && c.x < 2500)).toBe(true);
+  });
   it('洗濯の部屋だけのときは、これまでどおり洗面台と洗濯機の両方', () => {
     expect(types([{ x: 3700, y: 1500, s: 'Laundry' }])).toEqual(['washbasin', 'washer']);
   });
