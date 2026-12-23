@@ -310,6 +310,19 @@ describe('配置図（assemble）', () => {
     expect(r.plans.some((p) => p.site)).toBe(true);
     expect(r.report.found.join()).toContain('配置図: 汚水公共ます 1・汚水ます 4・雨水ます 2・立水栓 1・水道メーター 1');
     expect(r.report.found.join()).toContain('BM は GL−550');
+    // KBM 基準の配置図: 「設計GL:KBM+150」と「KBM+300」→ GL+150 の敷地の高さ。知らせる
+    const kbm = siteSheet();
+    kbm.texts = kbm.texts.filter((t) => !/BM/.test(t.s));
+    const any = kbm.texts.find((t) => t.s === 'GL-950')!;
+    kbm.texts.push({ x: 20, y: 20, h: 2, s: '設計GL:KBM+150' }, { x: any.x + 3, y: any.y + 3, h: any.h, s: 'KBM+300' });
+    const rk = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: kbm }]);
+    expect(rk.site!.levels.map((l) => l.gl)).toContain(150);
+    expect(rk.report.found.join()).toContain('BM は GL−150（図面の高さの基準。設計 GL より 150mm 低い）。BM 基準で書かれた敷地の高さ 1 か所を設計 GL 基準に直して使います');
+    // 基準の文が無ければ使わず、確かめてほしいことに出す
+    const lone = siteSheet();
+    lone.texts = lone.texts.filter((t) => !/BM/.test(t.s));
+    lone.texts.push({ x: any.x + 3, y: any.y + 3, h: any.h, s: 'KBM+300' });
+    expect(buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: lone }]).report.check.join()).toContain('BM 基準の高さ（「KBM+300」など）1 か所は、設計 GL との関係');
   });
   it('外壁で合わなくても、平面図にも描かれた敷地境界などの長い線で合わせる（2026-11-29 実物の平面詳細図）', () => {
     // 平面図に敷地境界（配置図と同じ位置）を細い線で描く。配置図は家の外形を描かず軒の線だけ（外壁では合わない）

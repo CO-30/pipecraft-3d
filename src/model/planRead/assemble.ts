@@ -441,7 +441,11 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     note(r, true, parts.length ? parts.join('・') : how);
     found.push(`配置図: ${parts.join('・') || 'ますの記号なし'}${levels.length ? `、敷地の高さ ${levels.length} か所（${sgl(Math.min(...gls))}〜${sgl(Math.max(...gls))}）` : ''}（${how}）`);
     if (northNew) found.push(`配置図: 真北の矢印から方位を読みました（${sr.north === 0 ? '紙の真上（0°）' : `紙の上から時計回りに約 ${sr.north}°`}）。申請の平面図に方位記号を描きます（「建物 ▸ 敷地」で方位をもう入れてあれば、そちらを使います）。「建物 ▸ 敷地」で確かめられます`);
-    if (sr.bm !== undefined) found.push(`配置図: BM は GL−${mm(sr.bm)}（「BM+${sr.bm}=GL±0」）`);
+    if (sr.bm !== undefined) {
+      const used = sr.levels.filter((l) => l.kbm && l.gl < floorGL).length;
+      found.push(`配置図: BM は ${sr.bm === 0 ? 'GL±0（設計 GL と同じ高さ）' : `GL${sr.bm > 0 ? '−' : '+'}${mm(Math.abs(sr.bm))}（図面の高さの基準。設計 GL より ${mm(Math.abs(sr.bm))}mm ${sr.bm > 0 ? '低い' : '高い'}）`}${used ? `。BM 基準で書かれた敷地の高さ ${used} か所を設計 GL 基準に直して使います` : ''}`);
+    }
+    if (sr.kbmUnused) ask(`配置図の BM 基準の高さ（「KBM+300」など）${sr.kbmUnused} か所は、設計 GL との関係（「設計GL:KBM+150」など）が見つからないので使っていません`, 'low');
     // 建物と道路の関係: 「前面道路」の文字が家（1 階の壁の範囲の中心）から見てどちらにあるか（図面の向きで）
     if (site.road && cs.length) {
       const dx = site.road.x - (Math.min(...cs.map((c) => c.x)) + Math.max(...cs.map((c) => c.x))) / 2, dy = site.road.y - (Math.min(...cs.map((c) => c.y)) + Math.max(...cs.map((c) => c.y))) / 2;
