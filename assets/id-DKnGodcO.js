@@ -1,0 +1,1 @@
+var e=0;function t(t){e=(e+1)%1e6;let n=``,r=globalThis.crypto;if(r?.getRandomValues){let e=new Uint32Array(2);r.getRandomValues(e),n=e[0].toString(36)+e[1].toString(36)}else n=Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2);return`${t}_${Date.now().toString(36)}${e.toString(36)}${n}`}export{t};
