@@ -43,7 +43,7 @@ const P = (id: string, system: SystemType, diameter: number, dx: number, dy: num
 export const FIXTURE_CATALOG: Record<FixtureType, FixtureDef> = {
   toilet: { label: 'トイレ', size: { w: 400, d: 700, h: 800 }, base: 0, ports: [P('water', 'water', 13, 150, 300, 150, '給水'), P('sewage', 'sewage', 75, 0, 50, 0, '汚水')] },
   washbasin: { label: '洗面台', size: { w: 750, d: 500, h: 850 }, base: 0, ports: [P('water', 'water', 13, -100, 200, 500, '給水'), P('hot', 'hotWater', 13, 100, 200, 500, '給湯'), P('drain', 'drain', 40, 0, 200, 350, '排水')] },
-  // トイレの中の小さな手洗い（水だけ。2026-12-23 大底邸の受理図）
+  // トイレの中の小さな手洗い（水だけ。2026-12-23 受理された実物）
   handWash: { label: '手洗器', size: { w: 300, d: 250, h: 800 }, base: 0, ports: [P('water', 'water', 13, 50, 80, 500, '給水'), P('drain', 'drain', 40, -50, 80, 350, '排水')] },
   kitchen: { label: 'キッチン', size: { w: 2550, d: 650, h: 850 }, base: 0, ports: [P('water', 'water', 13, -450, 250, 400, '給水'), P('hot', 'hotWater', 13, -300, 250, 400, '給湯'), P('drain', 'drain', 50, -375, 250, 250, '排水'), P('gas', 'gas', 20, 700, 250, 400, 'ガス')] },
   bathtub: { label: '浴槽', size: { w: 1600, d: 800, h: 550 }, base: 0, ports: [P('hot', 'hotWater', 13, -700, 350, 450, '給湯'), P('drain', 'drain', 40, -650, 0, 0, '排水')] },

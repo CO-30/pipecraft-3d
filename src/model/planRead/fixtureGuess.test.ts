@@ -144,7 +144,7 @@ describe('器具の真下に配管を落とす（dropPipes）', () => {
   });
 });
 
-describe('洗面と洗濯が別の部屋の家（2026-12-23 大底邸 2 階: Sanitary に「造作洗面」、Laundry に「壁付給水 H=1300」）', () => {
+describe('洗面と洗濯が別の部屋の家（2026-12-23 実物 2 階: Sanitary に「造作洗面」、Laundry に「壁付給水 H=1300」）', () => {
   const wide: WallLine[] = [
     { a: { x: 0, y: 0 }, b: { x: 5000, y: 0 }, thickness: 105 }, { a: { x: 0, y: 3000 }, b: { x: 5000, y: 3000 }, thickness: 105 },
     { a: { x: 0, y: 0 }, b: { x: 0, y: 3000 }, thickness: 105 }, { a: { x: 2500, y: 0 }, b: { x: 2500, y: 3000 }, thickness: 105 }, { a: { x: 5000, y: 0 }, b: { x: 5000, y: 3000 }, thickness: 105 },

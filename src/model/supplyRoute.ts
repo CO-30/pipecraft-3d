@@ -473,7 +473,7 @@ function routeOnce(doc: Doc, opts: { burial?: number; headers?: HeaderMode }, at
     // 上の階（バルコニー）の水栓は、ほかの上の階の器具と同じく、建物の中へ引き込んだ立て管から床下のヘッダーでつなぐ
     const upperFloor = f.floorId !== base.id;
     // （まだ立て管を下ろしていない上の階の水栓は今まで通り地中の給水管から。「給水・給湯をつなぐ」だけを押したとき）
-    // 1 階でも壁で囲まれた所（屋根付きのデッキなど）の水栓は、外の給水管からは建物に囲まれて届かないので、床下のヘッダーから（2026-12-23 大底邸の受理図: デッキの散水栓は PB13 でヘッダーから）
+    // 1 階でも壁で囲まれた所（屋根付きのデッキなど）の水栓は、外の給水管からは建物に囲まれて届かないので、床下のヘッダーから（2026-12-23 受理された実物: デッキの散水栓は PB13 でヘッダーから）
     const deck = f.type === 'outdoorFaucet' && !upperFloor && enclosed(b, base.id, f) && inside(f);
     if (f.type === 'outdoorFaucet' && !deck && (!upperFloor || !portNodes(cur.network, f.id).some((n) => droppedEnd(cur.network, n.id)))) { faucets.push(f); continue; }
     if (!SUPPLY_TYPES.has(f.type) && f.type !== 'outdoorFaucet') continue;
@@ -521,7 +521,7 @@ function routeOnce(doc: Doc, opts: { burial?: number; headers?: HeaderMode }, at
     const beside = { x: heaterIn!.pos.x + (d.x / L) * FEED_BESIDE_HEATER, y: heaterIn!.pos.y + (d.y / L) * FEED_BESIDE_HEATER };
     if (!h || shift === 'heater') return beside;
     // 外回りの HI は、メーターから給湯器のある外壁に沿って通る。その途中で点検口（ヘッダー）の真横になる所
-    // （2026-12-23 大底邸の受理図。給湯器のそばまで行ってから床下を戻るより管が短い）
+    // （2026-12-23 受理された実物。給湯器のそばまで行ってから床下を戻るより管が短い）
     const w = extWalls.slice().sort((p, q) => pointSeg(beside, p.a, p.b) - pointSeg(beside, q.a, q.b))[0];
     const vertical = Math.abs(w.a.x - w.b.x) < 1;
     if (!vertical && Math.abs(w.a.y - w.b.y) >= 1) return beside;

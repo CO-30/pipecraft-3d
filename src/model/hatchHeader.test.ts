@@ -8,7 +8,7 @@ import { supplyHouse } from './testSupplyHouse';
 
 const headersOf = (doc: ReturnType<typeof supplyHouse>['doc']) => Object.values(doc.fixtures).filter((f) => f.type === 'waterHeader' || f.type === 'hotWaterHeader');
 
-/** メーターが北東の外、給湯器が東の外壁の南寄り（大底邸と同じ並び） */
+/** メーターが北東の外、給湯器が東の外壁の南寄り（実物と同じ並び） */
 function eastHouse() {
   const h = supplyHouse({ meter: false });
   let doc = moveFixture(h.doc, h.ids.heater, { x: 8300, y: 1000 });
@@ -48,7 +48,7 @@ describe('床下点検口の周りにヘッダー', () => {
     expect(hs.length).toBeGreaterThan(0);
     for (const h of hs) expect(Math.hypot(h.x - best.x, h.y - best.y)).toBe(Math.min(...pts.map((p) => Math.hypot(h.x - p.x, h.y - p.y))));
   });
-  it('給湯器が外にあるとき、引込は給湯器のそばまで行かず、点検口の真横の外壁から入れる（2026-12-23 大底邸の受理図: 外回りの HI の途中からまっすぐ床下へ）', () => {
+  it('給湯器が外にあるとき、引込は給湯器のそばまで行かず、点検口の真横の外壁から入れる（2026-12-23 受理された実物: 外回りの HI の途中からまっすぐ床下へ）', () => {
     const d = eastHouse();
     const r = routeSupplies(addHatchNotes(d.doc, d.floorId, [{ x: 5500, y: 3700 }]));
     const ys = crossings(r.doc, 'water');
@@ -81,7 +81,7 @@ describe('床下点検口の周りにヘッダー', () => {
   });
 });
 
-describe('ヘッダーと同じ線に床下の排水管があるとき（2026-12-23 大底邸: 洗濯機・洗面の排水がヘッダーと同じ線を通り、給水がヘッダーに入らなかった）', () => {
+describe('ヘッダーと同じ線に床下の排水管があるとき（2026-12-23 実物: 洗濯機・洗面の排水がヘッダーと同じ線を通り、給水がヘッダーに入らなかった）', () => {
   it('入口へつなげる所までヘッダーをずらす。つながらないまま「つないだ」ことにしない', () => {
     const d = eastHouse();
     const doc = addHatchNotes(d.doc, d.floorId, [{ x: 5500, y: 3700 }]);

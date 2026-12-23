@@ -1,4 +1,4 @@
-/** UB のシャワー水栓（2026-12-23 大底邸の受理図: UB へ給水 1 本・給湯 1 本。お湯はシャワーから浴槽へ分ける） */
+/** UB のシャワー水栓（2026-12-23 受理された実物: UB へ給水 1 本・給湯 1 本。お湯はシャワーから浴槽へ分ける） */
 import { describe, expect, it } from 'vitest';
 import type { Doc } from './doc';
 import { addFloor, addWall } from './building';

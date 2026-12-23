@@ -15,7 +15,7 @@ const circle = (cx: number, cy: number, r: number): PSeg[] => Array.from({ lengt
 const legend = [...square(57, 220, 4), ...circle(61, 220, 2)];
 const page = (segs: PSeg[], texts = [{ s: '立水栓', x: 78, y: 220, h: 6 }]): VectorPage => ({ widthPt: 1191, heightPt: 842, segs, texts });
 
-describe('平面図の立水栓の記号（凡例の □○ と同じ形。2026-12-23 大底邸）', () => {
+describe('平面図の立水栓の記号（凡例の □○ と同じ形。2026-12-23 実物）', () => {
   it('凡例の 2 倍の大きさ・回した向きの記号も読む。位置は四角の中心。凡例そのものは数えない', () => {
     const r = readFaucetSymbols(page([...legend, ...square(500, 400, 8), ...circle(492, 400, 4), ...square(520, 560, 8), ...circle(520, 552, 4)]));
     expect(r).toHaveLength(2);

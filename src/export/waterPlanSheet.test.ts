@@ -34,7 +34,7 @@ describe('給水平面図（実物の書き方: 南部水道企業団で受理�
     expect(ts).toContain('給水平面図');
   });
 
-  it('縦の長い管の文字は、管と平行に（下から上へ読む向き）書く（大底邸の受理図の HI20×3.2）', () => {
+  it('縦の長い管の文字は、管と平行に（下から上へ読む向き）書く（受理された実物の HI20×3.2）', () => {
     const f = addFloor(emptyBuilding(), { height: 3000 });
     const net = addPolyline(emptyNetwork(), [{ x: 0, y: 0, z: -300 }, { x: 0, y: 9000, z: -300 }], { system: 'water', diameter: 20 }).net;
     const sheet = renderWaterPlanSheet({ building: f.b, network: net, fixtures: {}, site: { designGL: 0 } }, STANDARD_PROFILE, meta)!;

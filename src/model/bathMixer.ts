@@ -1,4 +1,4 @@
-/** 浴槽と同じ浴室のシャワー（壁付の混合水栓・シャワー）。お湯はシャワーへ 1 本引き、そこから浴槽へ分ける（2026-12-23 大底邸の受理図）。純粋関数 */
+/** 浴槽と同じ浴室のシャワー（壁付の混合水栓・シャワー）。お湯はシャワーへ 1 本引き、そこから浴槽へ分ける（2026-12-23 受理された実物）。純粋関数 */
 import { wallsOnFloor, type Vec2 } from './building';
 import type { Doc } from './doc';
 import type { Fixture } from './fixtures';

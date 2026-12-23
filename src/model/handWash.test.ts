@@ -1,4 +1,4 @@
-/** 手洗器（トイレの中の小さな手洗い）と、壁で囲まれた所（屋根付きのデッキ）の水栓（2026-12-23 大底邸の受理図） */
+/** 手洗器（トイレの中の小さな手洗い）と、壁で囲まれた所（屋根付きのデッキ）の水栓（2026-12-23 受理された実物） */
 import { describe, expect, it } from 'vitest';
 import type { Doc } from './doc';
 import { autoConnect } from './autoConnect';

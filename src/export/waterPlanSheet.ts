@@ -342,7 +342,7 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
       // 文字は管の横（管と直角の側）に置く。自分の管の上には載せない
       const A = net.nodes[rep.a].pos, B = net.nodes[rep.b].pos;
       const prefer = Math.abs(B.y - A.y) > Math.abs(B.x - A.x) ? [0, 180, -45, 135] : [-90, 90, -45, 135];
-      // 長い管は、管に沿って 1 行で（大底邸の受理図: 「PB13×6.9」「HI20×3.2」を管と平行に）。同じ向きの管が並ぶ所は、空いている所から引出線
+      // 長い管は、管に沿って 1 行で（受理された実物: 「PB13×6.9」「HI20×3.2」を管と平行に）。同じ向きの管が並ぶ所は、空いている所から引出線
       const one: LabelLine = { s: `${spec(rep)}×${len}`, size: lines[0].size, color: c };
       const [ax, ay, bx, by] = [X(A.x), Y(A.y), X(B.x), Y(B.y)];
       const spots = [0.5, 0.3, 0.7, 0.15, 0.85].map((t) => ({ x: ax + (bx - ax) * t, y: ay + (by - ay) * t }));

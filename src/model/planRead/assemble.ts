@@ -88,7 +88,7 @@ const isRC = (pages: VectorPage[]) => pages.some((p) => p.texts.some((t) => /RC�
 /** 注記の下線とみなす、文字の幅に対する線の長さの比 */
 const UNDERLINE = [0.6, 2];
 /**
- * 注記の下線（端から斜めの引出線が出ている、文字のすぐ下の横線）を除いた線（2026-12-23 大底邸: 太い下線が窓の線と組になって外壁の外の壁になった）
+ * 注記の下線（端から斜めの引出線が出ている、文字のすぐ下の横線）を除いた線（2026-12-23 実物: 太い下線が窓の線と組になって外壁の外の壁になった）
  */
 function withoutNoteLines(page: VectorPage): VectorPage['segs'] {
   const slant = page.segs.filter((s) => Math.abs(s.x1 - s.x2) > 0.5 && Math.abs(s.y1 - s.y2) > 0.5 && Math.hypot(s.x1 - s.x2, s.y1 - s.y2) >= 5);
