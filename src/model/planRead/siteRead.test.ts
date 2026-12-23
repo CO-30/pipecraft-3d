@@ -64,6 +64,17 @@ describe('凡例の無い配置図（2026-11-29 実物: 「汚」の丸と「既
     expect(readSite(pg([['量水器', 648, 284], ['(新設)', 649, 291], ['W', 662, 289]])).items).toEqual([{ type: 'waterMeter', p: { x: 662, y: 289 } }]);
     expect(readSite(pg([['量水器(新設)', 500, 400]])).items).toEqual([{ type: 'waterMeter', p: { x: 500, y: 400 } }]);
   });
+  it('「水道ﾒｰﾀｰ:」（半角カナ・注記が続くコロン）も水道メーター（2026-12-23 大底邸）', () => {
+    expect(readSite(pg([['水道ﾒｰﾀｰ:', 500, 400], ['袖壁埋め込み', 540, 400]])).items).toEqual([{ type: 'waterMeter', p: { x: 500, y: 400 } }]);
+  });
+  it('凡例があっても、メーターの記号が無ければ「水道メーター」の文字から置く（凡例の中の文字は使わない）', () => {
+    const sh = siteSheet();
+    // 凡例の外の「WM」の記号を消し、凡例の外に「水道ﾒｰﾀｰ:」だけ書く
+    const texts = sh.texts.filter((t) => !(t.s === 'WM' || t.s === '水道メーター') || t.x > 600).filter((t) => t.s !== 'WM');
+    const r = readSite({ ...sh, texts: [...texts, { x: 300, y: 300, h: 7, s: '水道ﾒｰﾀｰ:' }] });
+    expect(r.legend).not.toBeNull();
+    expect(r.items.filter((x) => x.type === 'waterMeter')).toEqual([{ type: 'waterMeter', p: { x: 300, y: 300 } }]);
+  });
   it('「量水器」の横の記号が「WM」でも水道メーターは 1 つ', () => {
     expect(readSite(pg([['量水器', 648, 284], ['WM', 662, 289]])).items).toEqual([{ type: 'waterMeter', p: { x: 662, y: 289 } }]);
   });

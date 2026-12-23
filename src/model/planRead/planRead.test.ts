@@ -22,6 +22,8 @@ describe('図面の見分け（sheet）', () => {
   it('図面名から種類と階を決める。「展開図参照」の注記は図面名にしない', () => {
     expect(classifySheet([t('展開図参照', 14), t('造作ｶｳﾝﾀｰ展開図参照', 14), t('1階 平面詳細図', 6)])).toMatchObject({ kind: 'plan', floor: 1 });
     expect(classifySheet([t('2階平面図')])).toMatchObject({ kind: 'plan', floor: 2 });
+    // 「※展開図参照」が 2 行に分かれた注記「※展開図」「参照」も図面名にしない（2026-12-23 大底邸の 2 階平面詳細図）
+    expect(classifySheet([t('※展開図', 14), t('参照', 14), t('2階平面詳細図', 6)])).toMatchObject({ kind: 'plan', floor: 2 });
     expect(classifySheet([t('2F平面図')])).toMatchObject({ kind: 'plan', floor: 2 });
     expect(classifySheet([t('平面図'), t('３Ｆ')])).toMatchObject({ kind: 'plan', floor: 3 });
     expect(classifySheet([t('基 礎 伏 図 S : 1 / 7 5', 12)]).kind).toBe('foundation');

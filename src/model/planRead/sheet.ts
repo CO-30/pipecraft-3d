@@ -10,7 +10,8 @@ export type PSeg = { x1: number; y1: number; x2: number; y2: number; w: number }
 /** 文字。x, y は文字の中心、h は文字の高さ */
 export type PText = { x: number; y: number; h: number; s: string };
 /** truncated: 線が多すぎて途中までしか読んでいない */
-export type VectorPage = { widthPt: number; heightPt: number; segs: PSeg[]; texts: PText[]; truncated?: boolean; /** 文字だけ読んで線は読まなかった（図面リスト・仕様書など） */ skipped?: boolean };
+export type VectorPage = { widthPt: number; heightPt: number; segs: PSeg[]; texts: PText[]; truncated?: boolean; /** 文字だけ読んで線は読まなかった（図面リスト・仕様書など） */ skipped?: boolean;
+  /** 文字が正立するよう紙を時計回りに回した角度（横に寝かせて置いた図面）。下敷きの画像も同じだけ回す */ turn?: number };
 
 export type SheetKind = 'plan' | 'foundation' | 'elevation' | 'section' | 'site' | 'detail' | 'other' | 'unknown';
 export const SHEET_LABEL: Record<SheetKind, string> = {
@@ -85,8 +86,8 @@ export function planRank(title: string): number {
 }
 
 function titleKind(s: string): SheetKind | null {
-  // 「展開図参照」「別紙参照」は他の図面を指す注記
-  if (/参照|別紙|による/.test(s)) return null;
+  // 「展開図参照」「別紙参照」は他の図面を指す注記。「※展開図」（「参照」が次の行に分かれた注記）も（2026-12-23 大底邸の 2 階平面詳細図）
+  if (/参照|別紙|による/.test(s) || /^[※＊*]/.test(s)) return null;
   for (const [re, kind] of TITLE_WORDS) if (re.test(s)) return kind;
   return null;
 }
@@ -292,6 +293,48 @@ export function scaleFromDimLines(texts: PText[], segs: PSeg[]): number | undefi
   return top && top[1] >= 3 && top[1] * 2 >= dims.length && top[1] > (ranked[1]?.[1] ?? 0) ? top[0] : undefined;
 }
 
+/**
+ * 縮小・拡大して印刷した図面の倍率のずれ（2026-12-23 大底邸: 1/50 の図面を A3 に 97% で「用紙に合わせて」書き出し、通り芯 910 が 880 になった）。
+ * 縮尺 1/s として、通り芯の間隔・寸法線の長さと寸法の数字の比（実際 ÷ 縮尺どおり）を集め、0.92〜1.08 の中で 3 つ以上（通り芯は間隔の種類で数える）
+ * そろった比（±0.5%）を返す。ずれが 1% 未満・そろわないときは 1
+ */
+export function printFactor(texts: PText[], grid: Grid | null, segs: PSeg[] | undefined, s: number): number {
+  const ratios: number[] = [];
+  const near = (want: number, vals: number[]) => vals.filter((d) => d / want >= 0.92 && d / want <= 1.08).map((d) => d / want);
+  if (grid) {
+    const dims = [...new Set(texts.map((t) => dimNumber(norm(t.s))).filter((v): v is number => v !== null))];
+    const gaps = [...grid.xs, ...grid.ys].length ? [grid.xs, grid.ys].flatMap((g) => g.slice(1).map((l, i) => Math.abs(l.pos - g[i].pos))) : [];
+    const kinds = [...new Set(gaps.filter((d) => d > 3).map((d) => Math.round(d * 2) / 2))];
+    // 間隔ごとに 1 票: 縮尺どおりの数字（±0.5%）があれば 1、無ければ近い数字が 1 つだけのときその比
+    for (const g of kinds) { const r = near(g * PT_MM * s, dims); if (r.some((x) => Math.abs(x - 1) <= 0.005)) ratios.push(1); else if (r.length === 1) ratios.push(r[0]); }
+  }
+  if (segs) {
+    const dims = texts.flatMap((t) => { const v = dimValue(t.s); return v === null ? [] : [{ t, v }]; });
+    const lines = segs.filter((g) => (Math.abs(g.x2 - g.x1) < 0.5 || Math.abs(g.y2 - g.y1) < 0.5) && Math.hypot(g.x2 - g.x1, g.y2 - g.y1) >= 10);
+    if (dims.length <= 600 && lines.length * dims.length <= 40_000_000) for (const { t, v } of dims) {
+      const lim = Math.max(8, t.h * 1.5);
+      let best: { off: number; r: number } | null = null;
+      for (const g of lines) {
+        const hz = Math.abs(g.y2 - g.y1) < 0.5;
+        const L = hz ? Math.abs(g.x2 - g.x1) : Math.abs(g.y2 - g.y1);
+        const [lo, hi] = hz ? [Math.min(g.x1, g.x2), Math.max(g.x1, g.x2)] : [Math.min(g.y1, g.y2), Math.max(g.y1, g.y2)];
+        const along = hz ? t.x : t.y, off = hz ? Math.abs(t.y - g.y1) : Math.abs(t.x - g.x1);
+        if (off > lim || along < lo + L * 0.25 || along > hi - L * 0.25) continue;
+        const r = v / (L * PT_MM * s);
+        if (r >= 0.92 && r <= 1.08 && (!best || off < best.off)) best = { off, r };
+      }
+      if (best) ratios.push(best.r);
+    }
+  }
+  if (ratios.length < 3) return 1;
+  // いちばん多くの比が ±0.5% に入る値
+  let top = { r: 1, n: 0 };
+  for (const r of ratios) { const n = ratios.filter((x) => Math.abs(x / r - 1) <= 0.005).length; if (n > top.n) top = { r, n }; }
+  const set = ratios.filter((x) => Math.abs(x / top.r - 1) <= 0.005);
+  const r = set.reduce((a, b) => a + b, 0) / set.length;
+  return top.n >= 3 && top.n * 2 >= ratios.length && Math.abs(r - 1) >= 0.01 ? r : 1;
+}
+
 /** 通り芯の間隔（紙の pt）でいちばん多いもの */
 function modalPitch(g: GridLine[]): number {
   const d = g.slice(1).map((l, i) => Math.abs(l.pos - g[i].pos) / (l.n - g[i].n)).sort((a, b) => a - b);
@@ -302,8 +345,17 @@ function modalPitch(g: GridLine[]): number {
  * 縮尺（1/n の n）。図面の文字 → 無ければ通り芯の間隔が 910mm（尺モジュール）か 1000mm に最も近くなる縮尺。
  * guessed: 文字から読めず推定した
  */
-export function sheetScale(texts: PText[], grid: Grid | null, segs?: PSeg[]): { scale: number; guessed: boolean; /** 寸法線から推定 */ byDims?: boolean } | null {
+export type SheetScale = { scale: number; guessed: boolean; /** 寸法線から推定 */ byDims?: boolean; /** 縮小・拡大して印刷した図面: 図面に書かれた縮尺（scale はずれを直した値で小数になる） */ nominal?: number };
+/** 縮尺の書き方（「1/50」。縮小印刷なら「1/50・97% で印刷」） */
+export const scaleText = (sc: SheetScale) => sc.nominal ? `1/${sc.nominal}・${Math.round((sc.nominal / sc.scale) * 100)}% で印刷` : `1/${sc.scale}`;
+
+export function sheetScale(texts: PText[], grid: Grid | null, segs?: PSeg[]): SheetScale | null {
   const s = detectDrawingScale(texts.map((t) => t.s));
+  // 縮小・拡大して印刷した図面（「用紙に合わせて」書き出した PDF）: 書かれた縮尺のまま、紙の長さを倍率で直す
+  if (s) {
+    const f = printFactor(texts, grid, segs, s);
+    if (f !== 1) return { scale: s * f, guessed: false, nominal: s };
+  }
   // 通り芯の間隔と寸法の数字が合う縮尺: 文字の縮尺が無いとき、または文字の縮尺では合う寸法がその半分以下
   // （図の中の詳細の「S=1/20」だけが書かれていて、たまたま 1〜2 か所合う）ときに使う
   if (grid) {

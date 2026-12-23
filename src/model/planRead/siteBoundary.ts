@@ -232,6 +232,7 @@ export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2
   if (cand.length < 3) return null;
 
   // 家の中心から外へ線を出す
+  const roadTexts = texts.filter((t) => /道路(?!境界)|幅員|号線/.test(norm(t.s)));
   const N = 720, EXT = 300, SIN_MIN = Math.sin((15 * Math.PI) / 180);
   const hits: (number | null)[] = [];
   for (let k = 0; k < N; k++) {
@@ -254,7 +255,16 @@ export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2
     });
     hs.sort((p, q) => p.t - q.t);
     const first = hs[0];
-    const lab = first && !cand[first.i].labeled ? hs.find((h) => cand[h.i].labeled && h.t <= first.t + 1500) : undefined;
+    // 文字の無い線（塀・駐車場の線など）の 6m 先までに境界の文字の付いた線があればそちら（2026-12-23 大底邸: 1.5m では塀の線を拾った）。
+    // ただし 1.5m より先で、間に道路の文字（道路中心線・幅員・道路名）があれば、それは道路の向こう側の線なので採らない
+    const side = (l: Line, p: Vec2) => { const d = u(l.th); return Math.sign(-d.y * p.x + d.x * p.y - l.c); };
+    const across = (near: Line, far: { i: number; t: number }) => {
+      const F = cand[far.i], hit = { x: c0.x + r.x * far.t, y: c0.y + r.y * far.t };
+      // 2 本の線の間にあり、どちらの線にも沿った範囲（線の端から 500 以内）にある道路の文字
+      const within = (l: Line, p: Vec2) => { const d = u(l.th), s = p.x * d.x + p.y * d.y; return s >= l.s0 - 500 && s <= l.s1 + 500; };
+      return roadTexts.some((x) => side(near, x) !== side(near, c0) && side(F, x) === side(F, c0) && within(near, x) && within(F, x) && Math.hypot(x.x - hit.x, x.y - hit.y) < 15000);
+    };
+    const lab = first && !cand[first.i].labeled ? hs.find((h) => cand[h.i].labeled && h.t <= first.t + 6000 && (h.t <= first.t + 1500 || !across(cand[first.i], h))) : undefined;
     hits.push((lab ?? first)?.i ?? null);
   }
   if (hits.filter((h) => h === null).length > N * 0.05) return null;
@@ -268,6 +278,9 @@ export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2
   };
   let runs = runsOf(hits).filter((r) => r.n >= 3 || cand[r.i].labeled);
   runs = runsOf(runs.flatMap((r) => Array(r.n).fill(r.i)));
+  // 境界の文字が付いた線だけでほぼ 1 周する（9 割以上）なら、文字の無い線（塀・駐車場の線など）のまとまりは除く（2026-12-23 大底邸）
+  const labN = runs.filter((r) => cand[r.i].labeled).reduce((t, r) => t + r.n, 0);
+  if (runs.filter((r) => cand[r.i].labeled).length >= 3 && labN >= runs.reduce((t, r) => t + r.n, 0) * 0.9) runs = runsOf(runs.filter((r) => cand[r.i].labeled).flatMap((r) => Array(r.n).fill(r.i)));
   if (runs.length < 3) return null;
   // 角: 隣どうしの線の交点（平行なら近い端どうしをつなぐ）。edgeLine[k]: 辺 k（pts[k] → pts[k+1]）の線
   const pts: Vec2[] = [], edgeLine: Line[] = [];

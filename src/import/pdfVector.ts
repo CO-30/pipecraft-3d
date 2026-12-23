@@ -3,6 +3,7 @@
  * 画像にしないので、線の位置は PDF の精度のまま。曲線は読まない（壁・基礎は直線で拾う）。
  */
 import type { PSeg, PText, VectorPage } from '../model/planRead/sheet';
+import { pdfDataOptions, type PdfDataOptions } from './pdfOptions';
 
 type Mat = [number, number, number, number, number, number];
 const mul = (m: Mat, n: Mat): Mat => [
@@ -67,6 +68,26 @@ export function opsToSegments(ops: OpList, OPS: OpCodes, viewport: number[]): PS
   return out;
 }
 
+/**
+ * 図面を紙に 90° 回して置いた PDF（A3 縦の紙に横長の図面。2026-12-23 大底邸の実物）を、文字が正立する向きに回す角度（0/90/180/270、時計回り）。
+ * 文字の行の向き（紙の座標）を文字数で重み付けして多い方を採る。正立が多ければ 0
+ */
+export function uprightTurn(items: TextItemLike[], viewport: number[]): number {
+  const w = [0, 0, 0, 0]; // 右・下・左・上
+  for (const it of items) {
+    const s = it.str?.trim();
+    if (!s || !it.transform) continue;
+    const t = it.transform, m = viewport;
+    const dx = m[0] * t[0] + m[2] * t[1], dy = m[1] * t[0] + m[3] * t[1];
+    const k = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 0 : 2) : (dy > 0 ? 1 : 3);
+    w[k] += s.length;
+  }
+  const total = w.reduce((a, b) => a + b, 0);
+  const best = w.indexOf(Math.max(...w));
+  if (best === 0 || total < 40 || w[best] < total * 0.6) return 0;
+  return [0, 270, 180, 90][best];
+}
+
 /** 文字（PDF の座標）→ 紙の座標の中心と高さ */
 export function textItemsToTexts(items: TextItemLike[], viewport: number[]): PText[] {
   const out: PText[] = [];
@@ -85,9 +106,9 @@ export function textItemsToTexts(items: TextItemLike[], viewport: number[]): PTe
   return out;
 }
 
-type PdfJs = { getDocument(src: { data: Uint8Array }): { promise: Promise<PdfDocLike>; destroy(): unknown }; OPS: Record<string, number> };
+type PdfJs = { getDocument(src: { data: Uint8Array } & Partial<PdfDataOptions>): { promise: Promise<PdfDocLike>; destroy(): unknown }; OPS: Record<string, number> };
 type PdfDocLike = { numPages: number; getPage(n: number): Promise<PdfPageLike> };
-type PdfPageLike = { cleanup?(): unknown; getViewport(o: { scale: number }): { width: number; height: number; transform: number[] }; getOperatorList(): Promise<OpList>; getTextContent(): Promise<{ items: unknown[] }> };
+type PdfPageLike = { rotate?: number; cleanup?(): unknown; getViewport(o: { scale: number; rotation?: number }): { width: number; height: number; transform: number[] }; getOperatorList(): Promise<OpList>; getTextContent(): Promise<{ items: unknown[] }> };
 
 /** PDF のページ（先頭から maxPages まで）を線と文字にする。lib は pdf.js（省略時はブラウザ用を読み込む。テストでは Node 用を渡す） */
 /**
@@ -96,7 +117,7 @@ type PdfPageLike = { cleanup?(): unknown; getViewport(o: { scale: number }): { w
  */
 export async function readVectorPages(data: ArrayBuffer, lib?: unknown, maxPages = Infinity, keep?: (texts: PText[]) => boolean, info?: { total?: number }): Promise<VectorPage[]> {
   const pdfjs = (lib ?? (await import('./pdf')).pdfjsLib) as PdfJs;
-  const task = pdfjs.getDocument({ data: new Uint8Array(data.slice(0)) });
+  const task = pdfjs.getDocument({ data: new Uint8Array(data.slice(0)), ...pdfDataOptions() });
   try {
     const doc = await task.promise;
     if (info) info.total = doc.numPages;
@@ -104,12 +125,16 @@ export async function readVectorPages(data: ArrayBuffer, lib?: unknown, maxPages
     let withLines = 0;
     for (let n = 1; n <= doc.numPages && (keep ? n <= MAX_TEXT_PAGES : n <= maxPages); n++) {
       const page = await doc.getPage(n);
-      const vp = page.getViewport({ scale: 1 });
-      const texts = textItemsToTexts((await page.getTextContent()).items as TextItemLike[], vp.transform);
+      const vp0 = page.getViewport({ scale: 1 });
+      const items = (await page.getTextContent()).items as TextItemLike[];
+      // 横に寝かせて置いた図面は、文字が正立する向きに回して読む（下敷きも同じ向きに回す: pdf.ts の render）
+      const turn = uprightTurn(items, vp0.transform);
+      const vp = turn ? page.getViewport({ scale: 1, rotation: ((page.rotate ?? 0) + turn) % 360 }) : vp0;
+      const texts = textItemsToTexts(items, vp.transform);
       const want = (!keep || keep(texts)) && withLines < maxPages;
       if (want) withLines++;
       const segs = want ? opsToSegments(await page.getOperatorList(), pdfjs.OPS as OpCodes, vp.transform) : [];
-      pages.push({ widthPt: vp.width, heightPt: vp.height, segs, texts, ...(segs.length >= MAX_PAGE_SEGS ? { truncated: true } : {}), ...(want ? {} : { skipped: true }) });
+      pages.push({ widthPt: vp.width, heightPt: vp.height, segs, texts, ...(turn ? { turn } : {}), ...(segs.length >= MAX_PAGE_SEGS ? { truncated: true } : {}), ...(want ? {} : { skipped: true }) });
       page.cleanup?.(); // 描画命令の控えを手放す（枚数が多いとメモリを圧迫する）
     }
     return pages;

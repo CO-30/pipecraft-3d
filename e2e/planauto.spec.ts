@@ -315,3 +315,11 @@ test.describe('図面から自動で3Dにする', () => {
     await expect(page.getByTestId('ir-found')).toContainText('GL+550mm');
   });
 });
+
+test('日本語の図面 PDF を読むための文字の対応表（CMap）・標準フォントがアプリと一緒に配られている（2026-12-23 大底邸: 無いと文字がほぼ読めない）', async ({ page }) => {
+  for (const f of ['pdfjs/cmaps/UniJIS-UCS2-H.bcmap', 'pdfjs/cmaps/90ms-RKSJ-H.bcmap', 'pdfjs/standard_fonts/FoxitSans.pfb']) {
+    const r = await page.request.get(f);
+    expect(r.status(), f).toBe(200);
+    expect((await r.body()).length, f).toBeGreaterThan(100);
+  }
+});
