@@ -107,7 +107,7 @@ export function drawIsometric(sheet: Sheet, iso: IsoModel, profile: Municipality
   for (const { p, x, y, c } of points) {
     if (water && p.valve) continue; // バルブは記号と凡例で示す（1 個ごとに文字を書かない）
     // 器具英字（糸満市・八重瀬町）は名前の上の行に太字で（水理計算書の器具の記号と同じ）
-    const label: LabelLine[] = p.isManhole ? [{ s: p.label, size: 2.2, color: c }] : [...(p.letter ? [{ s: p.letter, size: 2.6, color: INK, bold: true }] : []), { s: p.label, size: 2.2, color: INK }, ...(p.sub ? [{ s: p.sub, size: 2.2, color: INK }] : []), ...(p.height !== undefined ? [{ s: p.height, size: 2, color: GRAY }] : [])];
+    const label: LabelLine[] = p.isManhole ? [{ s: p.label, size: 2.2, color: profile.paper.acceptedStyle && iso.kind === 'drain' ? INK : c }] : [...(p.letter ? [{ s: p.letter, size: 2.6, color: INK, bold: true }] : []), { s: p.label, size: 2.2, color: INK }, ...(p.sub ? [{ s: p.sub, size: 2.2, color: INK }] : []), ...(p.height !== undefined && !(profile.paper.acceptedStyle && iso.kind === 'drain') ? [{ s: p.height, size: 2, color: GRAY }] : [])];
     placer.place(around(x, y, label, { gap: 2, prefer: p.isManhole ? [45, 0, -45] : [0, -45, 45], leaderColor: GRAY }));
   }
   // 管種口径×長さ: 長い線から順に、線に沿って書く。文字より短い線は横に出して引出線
@@ -148,7 +148,7 @@ export function drawIsometric(sheet: Sheet, iso: IsoModel, profile: Municipality
     // まとめた管は長さの合計を書く。0.05m に満たない（「×0.0」になる）管には書かない
     const sum = water && q.l.spec ? runLen.get(q.l.segId) : undefined;
     if (sum !== undefined && sum < 50) continue;
-    const label: LabelLine = { s: sum !== undefined ? `${q.l.spec}×${(sum / 1000).toFixed(1)}` : q.l.label, size: 2.2, color: q.c };
+    const label: LabelLine = { s: sum !== undefined ? `${q.l.spec}×${(sum / 1000).toFixed(1)}` : q.l.label, size: 2.2, color: profile.paper.acceptedStyle && iso.kind === 'drain' ? INK : q.c };
     const mx = (q.x1 + q.x2) / 2, my = (q.y1 + q.y2) / 2;
     placer.place([
       ...alongLine(q.x1, q.y1, q.x2, q.y2, label),

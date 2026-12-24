@@ -250,7 +250,7 @@ export function buildProfile(doc: Doc, route: string[], profile: MunicipalityPro
     const fx = n.fixtureId ? doc.fixtures[n.fixtureId] : undefined;
     const fl = fx ? floorById(doc.building, fx.floorId) : undefined;
     const manhole: ProfileNode['manhole'] = fx && fl && isManhole(fx.type)
-      ? { type: fx.type, label: FIXTURE_CATALOG[fx.type].label, diameter: fx.params?.diameter ?? 300, depth: manholeDepth(fx, doc.building, doc.site), symbol: profile.symbols[fx.type] ?? 'circle', isPublic: fx.type.startsWith('public'), name: FIXTURE_CATALOG[fx.type].label }
+      ? { type: fx.type, label: FIXTURE_CATALOG[fx.type].label, diameter: fx.params?.diameter ?? (fx.type.startsWith('public') ? undefined : profile.drainDesign?.manholeDiameter) ?? 300, depth: manholeDepth(fx, doc.building, doc.site), symbol: profile.symbols[fx.type] ?? 'circle', isPublic: fx.type.startsWith('public'), name: FIXTURE_CATALOG[fx.type].label }
       : undefined;
     // ます内の小さな段差（自動の 2cm など）は落差ますとして描かない（管底は流出側。勾配の計算には入れる）
     const drop = i > 0 && manhole && n.dropIn && n.dropIn > SMALL_DROP ? n.dropIn : 0;

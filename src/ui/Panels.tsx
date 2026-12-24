@@ -446,7 +446,7 @@ function DropPipes() {
         <label className="field inline">床から下へ
           <span className="unit-input"><input type="number" inputMode="numeric" data-testid="drop-depth" value={text} min={DROP_MIN} max={DROP_MAX} onChange={(e) => setText(e.target.value)} /><span>mm</span></span>
         </label>
-        <button className="primary" data-testid="drop-run" disabled={!ok} title="トイレ・洗面・キッチン・浴槽・洗濯機・水栓の接続口から、床下まで立て管を作ります（屋外の水栓は地中へ）" onClick={() => useStore.getState().dropFixturePipes(v)}>🔽 器具の真下に配管を落とす</button>
+        <button className="primary" data-testid="drop-run" disabled={!ok} title="トイレ・洗面・キッチン・浴槽・洗濯機・水栓の接続口から、床下まで立て管を作ります（屋外の水栓は地中へ）" onClick={() => { const st = useStore.getState(); st.dropFixturePipes(v, resolveProfile(st.doc.site?.municipalityProfileId, useProfiles.getState().user).drainDesign?.minBranch); }}>🔽 器具の真下に配管を落とす</button>
       </div>
       {!ok && <div className="err small">{DROP_MIN}〜{DROP_MAX}mm で入力してください</div>}
       <div className="muted small">すべての階の器具が対象です。配管がつながっている接続口には足しません。</div>

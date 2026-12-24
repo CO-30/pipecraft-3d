@@ -79,7 +79,7 @@ export type DropResult = { doc: Doc; pipes: number; fixtures: number; upper?: Ma
  * 「まとめてつなぐ」用。床下の本管・ヘッダーにつなぐため。2026-11-29 実物: 2 階のトイレがその階の床下＝1 階の天井裏で止まり、つながらなかった）。
  * 前にその階の床下まで落とした短い立て管（先が空いている）は引き直す
  */
-export function dropFixturePipes(doc: Doc, depthIn = DEFAULT_DROP_DEPTH, fixtureIds?: string[], opts: { toLowest?: boolean } = {}): DropResult {
+export function dropFixturePipes(doc: Doc, depthIn = DEFAULT_DROP_DEPTH, fixtureIds?: string[], opts: { toLowest?: boolean; /** 排水の管の最小口径（器具の口より小さければこの口径で落とす） */ minDrain?: number } = {}): DropResult {
   const depth = Math.max(DROP_MIN, Math.min(DROP_MAX, Number.isFinite(depthIn) ? depthIn : DEFAULT_DROP_DEPTH));
   let net = doc.network;
   let pipes = 0;
@@ -93,6 +93,7 @@ export function dropFixturePipes(doc: Doc, depthIn = DEFAULT_DROP_DEPTH, fixture
     const p = net.nodes[s.a].pos, q = net.nodes[s.b].pos;
     if (Math.hypot(p.x - q.x, p.y - q.y) < 1 && Math.min(p.z, q.z) < lowest.elevation + 1 && Math.max(p.z, q.z) > lowest.elevation + 1) taken.push({ x: p.x, y: p.y });
   }
+  const sizeOf = (port: { system: string; diameter: number }) => (opts.minDrain && (port.system === 'drain' || port.system === 'sewage') ? Math.max(port.diameter, opts.minDrain) : port.diameter);
   for (const f of Object.values(doc.fixtures)) {
     if (fixtureIds && !fixtureIds.includes(f.id)) continue;
     if (!DROP_TYPES.has(f.type)) continue;
@@ -113,14 +114,15 @@ export function dropFixturePipes(doc: Doc, depthIn = DEFAULT_DROP_DEPTH, fixture
         // 排水は横の管を下りに（その階の床下で勾配 UPPER_SLOPE）
         const drain = port.system === 'drain' || port.system === 'sewage';
         const path = upperRiserPath({ ...doc, network: net }, f.floorId, net.nodes[n.id].pos, depth, taken, drain ? { slope: UPPER_SLOPE } : {});
-        let attrs: SegmentAttrs = { system: port.system, diameter: port.diameter };
+        let attrs: SegmentAttrs = { system: port.system, diameter: sizeOf(port) };
         if (segs.length === 1) {
           // 前にその階の床下まで落とした短い立て管（先が空いている）だけ引き直す。ほかの管がつながっていれば触らない。管種などの指定は引き継ぐ
           const o = net.nodes[segs[0].a === n.id ? segs[0].b : segs[0].a];
           const stub = !o.fixtureId && segmentsAt(net, o.id).length === 1 && Math.hypot(o.pos.x - n.pos.x, o.pos.y - n.pos.y) < 1 && o.pos.z < n.pos.z && o.pos.z > lowest.elevation;
           if (!stub) continue;
           const { id: _id, a: _a, b: _b, ...keep } = segs[0];
-          attrs = { ...keep, system: port.system };
+          // 引き継ぐのは管種などの指定。口径は自治体の最小口径より小さければ上げる
+          attrs = { ...keep, system: port.system, diameter: Math.max(keep.diameter, sizeOf(port)) };
           net = deleteSegment(net, segs[0].id);
         }
         const r = addPolyline(net, path, attrs, { startNodeId: n.id });
@@ -135,7 +137,7 @@ export function dropFixturePipes(doc: Doc, depthIn = DEFAULT_DROP_DEPTH, fixture
         continue;
       }
       if (segmentsAt(net, n.id).length > 0 || n.pos.z - z < 10) continue;
-      const r = addRiser(net, n.id, z, { system: port.system, diameter: port.diameter });
+      const r = addRiser(net, n.id, z, { system: port.system, diameter: sizeOf(port) });
       if (!r) continue;
       net = r.net;
       pipes++;
