@@ -120,3 +120,17 @@ describe('器具の真下に落とすボタンも最小口径を守る', () => {
     expect(drains(dropFixturePipes(doc, undefined, undefined, { minDrain: 50 }).doc)).toEqual([50]);
   });
 });
+
+describe('排水平面図の 1 階と 2 階の並び（給水平面図と同じ設定）', () => {
+  const floorY = (sheet: Sheet, name: string) => textOps(sheet).find((o) => o.s === name)!;
+  test('上下（column）は 2 階が 1 階の下、左右（row）は 2 階が 1 階の左。壁は 2 本線', () => {
+    const { doc, m } = model();
+    const labels = isoManholeLabels([m], { accepted: true });
+    const col = renderDrainPlanSheet(doc, H, { siteName: 'x', date, manholeLabels: labels, floors: 'column' })!;
+    expect(floorY(col, '2階').y).toBeGreaterThan(floorY(col, '1階').y + 10);
+    const row = renderDrainPlanSheet(doc, H, { siteName: 'x', date, manholeLabels: labels, floors: 'row' })!;
+    expect(floorY(row, '2階').x).toBeLessThan(floorY(row, '1階').x);
+    expect(Math.abs(floorY(row, '2階').y - floorY(row, '1階').y)).toBeLessThan(40);
+    for (const s of [col, row]) expect(findTextOverlaps(s)).toEqual([]);
+  });
+});
