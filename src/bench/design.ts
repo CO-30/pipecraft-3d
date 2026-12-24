@@ -33,7 +33,7 @@ export function designFromReading(res: PlanSetResult, address?: string): { doc: 
   // 画面のボタン（Panels.tsx の auto-connect）と同じ決まり: 自治体（住所から。無ければ標準）の土かぶり・勾配、給水の埋設深さ
   const p = resolveProfile(undefined, []);
   const supply = resolveSupplyRules({ address });
-  const r = autoConnect(doc, { drainRules: { cover: p.profileTable.minCover, slopeFor: (d) => minSlopeFor(p, d) }, burial: supply.burial.v });
+  const r = autoConnect(doc, { drainRules: { cover: p.profileTable.minCover, slopeFor: (d) => minSlopeFor(p, d), minBranch: p.drainDesign?.minBranch }, burial: supply.burial.v });
   const added = Object.keys(r.doc.network.segments).filter((id) => !doc.network.segments[id]);
   const net = assignAutoMaterials(r.doc.network, r.doc.building, added.filter((id) => !r.doc.network.segments[id].material));
   const out: Doc = { ...r.doc, network: tagNodeFloors(net, r.doc.building.floors, f1) };

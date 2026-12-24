@@ -17,7 +17,7 @@ import { dateJa } from './report';
 import { SCALES } from './drawingPdf';
 import { around, LabelPlacer, textWidth, type LabelLine } from './labelLayout';
 import { drawGroundMarks, drawNorthArrow, drawSiteLines, NORTH_REACH, sitePoints } from './planSite';
-import { drawFrame, drawTitleBlock, GRAY, PAPER_MM, titleWidth, WARN, type Sheet } from './sheet';
+import { drawFrame, drawTitleBlock, GRAY, INK, PAPER_MM, titleWidth, WARN, type Sheet } from './sheet';
 import { drawLegendBox, type SheetMeta } from './profileSheet';
 
 export type DrainPlanMeta = SheetMeta & {
@@ -29,6 +29,9 @@ const WALL = '#6b7280';
 /** 排水の口がある器具だけ描く（メーター・タンク・電気などは排水の平面図に要らない） */
 const hasDrainPort = (t: Fixture['type']) => !isManhole(t) && FIXTURE_CATALOG[t].ports.some((p) => isDrain(p.system));
 const FIX = '#9ca3af';
+/** 受理図の平面図の器具の呼び方（手で付けた名前が先） */
+const SHEET_NAME: Partial<Record<Fixture['type'], string>> = { kitchen: '流し台', bathtub: 'UB', washbasin: '洗面台' };
+export const drainSheetName = (f: Fixture) => f.params?.label?.trim() || SHEET_NAME[f.type] || FIXTURE_CATALOG[f.type].label;
 /** z がこの階か（最下階より下＝床下・地中は最下階に含める） */
 const onFloor = (b: Doc['building'], f: Floor, z: number) => {
   if (!b.floors.length) return true; // 階が無い工事は全部を 1 枚に
@@ -78,10 +81,16 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   let cursor = area.x + Math.max(0, (area.w - used) / 2);
   sheet.content = { x: cursor - 8, y: area.y + (area.h - maxH / scale) / 2 - 10, w: used + 16, h: maxH / scale + 20 };
 
-  sheet.ops.push({ t: 'text', x: 25, y: 22, s: '平面図', size: 6, bold: true });
-  sheet.ops.push({ t: 'text', x: 25 + textWidth('平面図', 6) + 4, y: 22, s: `S=1/${scale}`, size: 3, color: GRAY });
+  // 受理図（夢設備）の平面図は図名・縮尺を書かない（表題欄と凡例だけ）。文字は黒で、線だけ色分け
+  const accepted = !!profile.paper.acceptedStyle;
+  if (!accepted) {
+    sheet.ops.push({ t: 'text', x: 25, y: 22, s: '平面図', size: 6, bold: true });
+    sheet.ops.push({ t: 'text', x: 25 + textWidth('平面図', 6) + 4, y: 22, s: `S=1/${scale}`, size: 3, color: GRAY });
+  }
+  const ink = (c: string) => (accepted ? INK : c);
 
-  const placer = new LabelPlacer(sheet, { x1: 11, y1: 26, x2: W - 11, y2: H - 11 });
+  // 受理図の書き方: 文字を管の線に載せない（給水平面図と同じ重み）
+  const placer = new LabelPlacer(sheet, { x1: 11, y1: 26, x2: W - 11, y2: H - 11 }, profile.paper.acceptedStyle ? { textOnSeg: 150, leaderCross: 12, softCap: 900, hardCost: 5000 } : undefined);
   // 方位記号（敷地で北の向きを入れたときだけ）: 右上の余白
   drawNorthArrow(sheet, placer, doc.site?.north, W - 16 - NORTH_REACH, 21);
   const later: (() => void)[] = [];
@@ -107,7 +116,7 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
       const cs = fixtureCorners(x).map((c) => [X(c.x), Y(c.y)] as [number, number]);
       sheet.ops.push({ t: 'poly', pts: [...cs, cs[0]], w: 0.15, color: FIX });
       const cx = cs.reduce((t, c) => t + c[0], 0) / cs.length, cy = cs.reduce((t, c) => t + c[1], 0) / cs.length;
-      later.push(() => placer.place(around(cx, cy, [{ s: FIXTURE_CATALOG[x.type].label, size: 2, color: GRAY }], { gap: 0.5, maxDist: 10 })));
+      later.push(() => placer.place(around(cx, cy, [accepted ? { s: drainSheetName(x), size: 2.4 } : { s: FIXTURE_CATALOG[x.type].label, size: 2, color: GRAY }], { gap: 0.5, maxDist: 10 })));
     }
     // 排水の管
     for (const s of p.segs) {
@@ -131,13 +140,15 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
       if (isManhole(fx.type)) {
         if (p.f.id !== floors[0].id) continue;
         const c = fx.params?.existing ? colors.existing : colors.newWork;
-        const r = Math.max(1.4, (fx.params?.diameter ?? 300) / scale / 2 + 0.6);
+        const r = Math.max(1.4, (fx.params?.diameter ?? (fx.type.startsWith('public') ? undefined : profile.drainDesign?.manholeDiameter) ?? 300) / scale / 2 + 0.6);
         sheet.ops.push({ t: 'circle', cx: x, cy: y, r, stroke: c, fill: '#ffffff', lw: 0.35 });
         // 落差桝: ○ に短い縦棒（実物の記号）
         if ((n.dropIn ?? 0) > 50) sheet.ops.push({ t: 'line', x1: x, y1: y - r - 0.9, x2: x, y2: y + r + 0.9, w: 0.3, color: c });
         placer.block({ x1: x - r - 0.3, y1: y - r - 1, x2: x + r + 0.3, y2: y + r + 1 });
         const label = meta.manholeLabels?.[n.id] ?? `${FIXTURE_CATALOG[fx.type].label}`;
-        later.unshift(() => placer.place(around(x, y, [{ s: label, size: 2.6, color: c }], { gap: r + 0.6, prefer: [-90, -45, -135, 45, 135, 90], leaderAlways: false, leaderColor: GRAY })));
+        // 受理図: 番号と深さは 2 段（「①」の下に「H＝410」、公共は「既設公共汚水桝」の下に「H＝1.100」）
+        const parts = accepted ? label.split(' ') : [label];
+        later.unshift(() => placer.place(around(x, y, parts.map((t) => ({ s: t, size: 2.6, color: ink(c) })), { gap: r + 0.6, prefer: [-90, -45, -135, 45, 135, 90], leaderAlways: false, leaderColor: GRAY })));
       } else {
         sheet.ops.push({ t: 'circle', cx: x, cy: y, r: 0.8, stroke: colors.newWork, fill: '#ffffff', lw: 0.25 });
         placer.block({ x1: x - 1, y1: y - 1, x2: x + 1, y2: y + 1 });
@@ -159,7 +170,7 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     for (const s of mains) {
       const c = s.existing ? colors.existing : colors.newWork;
       const m = mid(s);
-      const l: LabelLine = { s: `${spec(s)}×${(planLength(net, s) / 1000).toFixed(1)}`, size: 2.6, color: c };
+      const l: LabelLine = { s: `${spec(s)}×${(planLength(net, s) / 1000).toFixed(1)}`, size: 2.6, color: ink(c) };
       later.push(() => placer.place([...around(m.x, m.y, [l], { gap: 1.2, prefer: [-90, 90] }), ...around(m.x, m.y, [l], { gap: 3, prefer: [-90, 90, -45, 45], leaderAlways: true, leaderColor: GRAY }).map((cd) => ({ ...cd, penalty: cd.penalty + 50 }))], { ignoreSeg: s.id }));
     }
     for (const r of runs) {

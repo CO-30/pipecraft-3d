@@ -10,7 +10,7 @@ import { dateJa } from './report';
 import { SCALES } from './drawingPdf';
 import { around, at, later, LabelPlacer, spread1D, textWidth, type Cand, type LabelLine } from './labelLayout';
 import { wrap } from '../road/draw';
-import { drawFrame, drawHeaderBlock, drawSymbol, drawTitleBlock, fitText, GRAY, INK, paperSize, sheetToSvg, titleWidth, WARN, type Sheet } from './sheet';
+import { chainLine, drawFrame, drawHeaderBlock, drawSymbol, drawTitleBlock, fitText, GRAY, INK, paperSize, sheetToSvg, titleWidth, WARN, type Sheet } from './sheet';
 
 /** titleValues: 表題欄の値（申請地・申請者・指定工事店 など。項目名 → 値）。無い項目は空欄 */
 export type SheetMeta = { siteName: string; date: Date; titleValues?: Record<string, string> };
@@ -75,7 +75,8 @@ export function renderProfileSheet(model: ProfileModel, meta: SheetMeta, iso?: I
   const titleSize = Math.max(4, Math.min(6, titleRoom / Math.max(1, textWidth(title, 1))));
   sheet.ops.push({ t: 'text', x: 10 + M, y: 10 + M + 2, s: fitText(title, titleSize, titleRoom), size: titleSize, bold: true });
   // 自治体名は見出しの下（右上の受付欄と重ねない）
-  sheet.ops.push({ t: 'text', x: 10 + M, y: 10 + M + 6.5, s: `（${profile.name}）`, size: 3, color: GRAY });
+  // 受理図（夢設備）の書き方では書かない
+  if (!profile.paper.acceptedStyle) sheet.ops.push({ t: 'text', x: 10 + M, y: 10 + M + 6.5, s: `（${profile.name}）`, size: 3, color: GRAY });
 
   const total = model.nodes.length ? model.nodes[model.nodes.length - 1].cumDistance : 0;
   const areaW = right - left - 10;
@@ -128,6 +129,15 @@ export function renderProfileSheet(model: ProfileModel, meta: SheetMeta, iso?: I
   const warnNode = new Set(model.warnings.filter((w) => w.nodeId).map((w) => w.nodeId));
   // 色分け（申請書の指示）: 新設・増設＝赤、既設＝青、公共＝黒。警告は橙
   const colors = profile.colors;
+  // 受理図（夢設備）の書き方: 文字は黒（線だけ色分け）、桝の縦線は一点鎖線
+  const accepted = !!profile.paper.acceptedStyle;
+  const ink = (c: string) => (accepted ? INK : c);
+  /** 桝の縦線（受理図は黒の一点鎖線）。文字がかからないように後で placer に渡す */
+  const guides: [number, number, number, number][] = [];
+  const guide = (x1: number, y1: number, x2: number, y2: number) => {
+    if (accepted) { chainLine(sheet, x1, y1, x2, y2, { w: 0.18, color: INK, dash: 3 }); guides.push([x1, y1, x2, y2]); }
+    else sheet.ops.push({ t: 'line', x1, y1, x2, y2, color: GRAY, w: 0.15, dash: true });
+  };
   const segColor = (s: { segId: string; existing?: boolean }) => (warnSeg.has(s.segId) ? WARN : s.existing ? colors.existing : colors.newWork);
   // 器具の無い点（曲がり・分岐）は、つながる区間がすべて既設なら既設
   const nodeExisting = (i: number) => {
@@ -175,21 +185,21 @@ export function renderProfileSheet(model: ProfileModel, meta: SheetMeta, iso?: I
       if (slanted) {
         // 南風原町: 管種口径／勾配／長さ を 3 行で管の下に。区間が短ければ横へ出して斜めの引出線
         const bot = Math.max(Y(a.invertLevel), Y(zb)) + 3;
-        const block: LabelLine[] = [s.pipeSpec, s.slopeText, fmtLen(s.distance, unit, pt.lengthDecimals)].map((t) => ({ s: t, size: 2.6, color: c }));
+        const block: LabelLine[] = [s.pipeSpec, s.slopeText, fmtLen(s.distance, unit, pt.lengthDecimals)].map((t) => ({ s: t, size: 2.6, color: ink(c) }));
         floats.push([
-          { texts: block.map((l, k) => ({ t: 'text' as const, x: mx, y: bot + 6 + 3.5 * k, s: l.s, size: 2.6, anchor: 'middle' as const, color: c })), penalty: 0 },
+          { texts: block.map((l, k) => ({ t: 'text' as const, x: mx, y: bot + 6 + 3.5 * k, s: l.s, size: 2.6, anchor: 'middle' as const, color: ink(c) })), penalty: 0 },
           ...around(mx, my, block, { gap: 6, prefer: [90, 60, 120, 30, 150], leaderAlways: true, leaderColor: GRAY }).map(later(10)),
         ]);
       } else if (above) {
         // 管種口径／勾配／長さ を 3 行（表に重ならないよう線の上）。桝名とぶつかるときは管の下へ出して引出線
         const top = Math.min(Y(a.groundLevel), Y(b.groundLevel)) - 1.5;
-        const block: LabelLine[] = [s.pipeSpec, s.slopeText, fmtLen(s.distance, unit, pt.lengthDecimals)].map((t) => ({ s: t, size: 2.6, color: c }));
+        const block: LabelLine[] = [s.pipeSpec, s.slopeText, fmtLen(s.distance, unit, pt.lengthDecimals)].map((t) => ({ s: t, size: 2.6, color: ink(c) }));
         floats.push([
-          { texts: block.map((l, k) => ({ t: 'text' as const, x: mx, y: top - 7 + 3.5 * k, s: l.s, size: 2.6, anchor: 'middle' as const, color: c })), penalty: 0 },
+          { texts: block.map((l, k) => ({ t: 'text' as const, x: mx, y: top - 7 + 3.5 * k, s: l.s, size: 2.6, anchor: 'middle' as const, color: ink(c) })), penalty: 0 },
           ...around(mx, top + 1, block, { gap: 3, prefer: [-90, -60, -120, -30, -150, 0, 180], leaderAlways: true }).map(later(10)),
         ]);
       } else {
-        const l: LabelLine = { s: `${s.pipeSpec} ${s.slopeText}`, size: 2.6, color: c };
+        const l: LabelLine = { s: `${s.pipeSpec} ${s.slopeText}`, size: 2.6, color: ink(c) };
         floats.push([at(mx, my - 2, l, 'middle'), at(mx, my + 3.8, l, 'middle', 1), ...around(mx, my, [l], { gap: 2, prefer: [-90, 90, -60, -120], leaderAlways: true }).map(later(10))]);
       }
     }
@@ -204,11 +214,12 @@ export function renderProfileSheet(model: ProfileModel, meta: SheetMeta, iso?: I
     model.nodes.forEach((n, i) => {
       const x = X(n.cumDistance);
       const cx = colX[i];
-      if (Math.abs(cx - x) < 0.05) sheet.ops.push({ t: 'line', x1: x, y1: Y(n.groundLevel), x2: x, y2: tableTop, color: GRAY, w: 0.15, dash: true });
+      if (Math.abs(cx - x) < 0.05) guide(x, Y(n.groundLevel), x, tableTop);
       else {
         // 表の列をずらした点: 図の下で折れて列へつなぐ
-        sheet.ops.push({ t: 'line', x1: x, y1: Y(n.groundLevel), x2: x, y2: tableTop - 7.5, color: GRAY, w: 0.15, dash: true });
-        sheet.ops.push({ t: 'line', x1: x, y1: tableTop - 7.5, x2: cx, y2: tableTop - 6, color: GRAY, w: 0.15 }, { t: 'line', x1: cx, y1: tableTop - 6, x2: cx, y2: tableTop, color: GRAY, w: 0.15, dash: true });
+        guide(x, Y(n.groundLevel), x, tableTop - 7.5);
+        sheet.ops.push({ t: 'line', x1: x, y1: tableTop - 7.5, x2: cx, y2: tableTop - 6, color: accepted ? INK : GRAY, w: 0.15 });
+        guide(cx, tableTop - 6, cx, tableTop);
       }
       if (n.manhole) {
         // マス: GL から管底までの箱と記号
@@ -234,7 +245,7 @@ export function renderProfileSheet(model: ProfileModel, meta: SheetMeta, iso?: I
           const s1 = fitText(label, 2.4, room);
           const len = textWidth(s1, 2.4) + 1.5;
           sheet.ops.push({ t: 'line', x1: nx, y1: slantY, x2: nx + len * ca, y2: slantY - len * sa, ...lead });
-          sheet.ops.push({ t: 'text', x: nx + 0.8 * ca - 0.7 * sa, y: slantY - 0.8 * sa - 0.7 * ca, s: s1, size: 2.4, anchor: 'start', rotate: -30, color: c });
+          sheet.ops.push({ t: 'text', x: nx + 0.8 * ca - 0.7 * sa, y: slantY - 0.8 * sa - 0.7 * ca, s: s1, size: 2.4, anchor: 'start', rotate: -30, color: ink(c) });
         } else if (above) {
           // 「NO.1小口径桝 φ150 H410」を縦書きで図の上に、GL の差を (−600) のように
           const diff = n.glDiff !== undefined && !steps ? ` (${fmtDiff(n.glDiff)})` : '';
@@ -276,6 +287,8 @@ export function renderProfileSheet(model: ProfileModel, meta: SheetMeta, iso?: I
     if (above) {
       const ax = right - 12, ay = graphBottom;
       sheet.ops.push({ t: 'line', x1: ax, y1: ay, x2: ax - 14, y2: ay, color: INK }, { t: 'line', x1: ax, y1: ay, x2: ax, y2: ay - 14, color: INK });
+      // 受理図は矢印 2 本（先に矢じり）
+      if (accepted) sheet.ops.push({ t: 'poly', pts: [[ax - 12.6, ay - 0.6], [ax - 14, ay], [ax - 12.6, ay + 0.6]], w: 0.2, color: INK }, { t: 'poly', pts: [[ax - 0.6, ay - 12.6], [ax, ay - 14], [ax + 0.6, ay - 12.6]], w: 0.2, color: INK });
       sheet.ops.push({ t: 'text', x: ax - 7, y: ay + 3.5, s: `S=1/${hScale}`, size: 2.4, anchor: 'middle' });
       sheet.ops.push({ t: 'text', x: ax + 1.2, y: ay - 7, s: `S=1/${vS}`, size: 2.4, anchor: 'middle', rotate: -90 });
     }
@@ -306,6 +319,7 @@ export function renderProfileSheet(model: ProfileModel, meta: SheetMeta, iso?: I
     }
     // 斜めの引出線（桝名）にかからないように
     if (slanted) for (const o of sheet.ops) if (o.t === 'line' && o.color === GRAY && o.w === 0.15) placer.blockSeg(o.x1, o.y1, o.x2, o.y2);
+    if (slanted) for (const g of guides) placer.blockSeg(...g);
     // 区間の文字は、点の間の広い区間から置く（狭い区間の文字が広い区間の場所を取らないように）
     const nSeg = model.segments.length;
     const segW = (i: number) => Math.abs(X(model.nodes[i + 1].cumDistance) - X(model.nodes[i].cumDistance));
@@ -381,7 +395,7 @@ export function renderProfileSheet(model: ProfileModel, meta: SheetMeta, iso?: I
   for (const w of model.warnings) notes.push({ s: `※ ${w.message}`, color: w.kind === 'tentativeGL' ? GRAY : WARN });
   if (profile.unverified.length) notes.push({ s: `要確認: ${profile.unverified.join('、')}（自治体の手引きで確認してください）`, color: GRAY });
   if (crowded) notes.unshift({ s: '※ 点が近く文字が混み合っています。経路を分けるか、用紙・縮尺の設定を見直してください', color: WARN });
-  if (model.datumLabel) notes.unshift({ s: profile.paper.legend === 'box' ? `※ ${model.datumLabel}` : `※ ${model.datumLabel}。単位は ${pt.unit}、管長は m`, color: GRAY });
+  if (model.datumLabel && !profile.paper.acceptedStyle) notes.unshift({ s: profile.paper.legend === 'box' ? `※ ${model.datumLabel}` : `※ ${model.datumLabel}。単位は ${pt.unit}、管長は m`, color: GRAY });
   const noteX = 10 + M;
   const legendX = sheet.width - 10 - titleWidth(sheet.width) - 50;
   const noteW = profile.paper.legend === 'box' ? legendX - 3 - noteX : sheet.width - 10 - titleWidth(sheet.width) - 10 - noteX - 5;

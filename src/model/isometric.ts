@@ -73,16 +73,22 @@ const circledNo = (n: number) => (n >= 1 && n <= 20 ? String.fromCharCode(0x2460
  * 南風原町の配管立図の桝の書き方: 「① H=410」（縦断図の NO.n と同じ番号）、落差は「H=600-1280」、公共は「既設公共汚水桝 H=1100」。
  * 縦断図のモデル（本線・枝）から 点の ID → 文字 を作る
  */
-export function isoManholeLabels(models: ProfileModel[]): Record<string, string> {
+export function isoManholeLabels(models: ProfileModel[], opts: { accepted?: boolean } = {}): Record<string, string> {
   const out: Record<string, string> = {};
+  // 受理図（夢設備）の書き方: 「① H＝410」と全角の＝、公共は深さを m で「既設公共汚水桝 H＝1.100」
+  const eq = opts.accepted ? '＝' : '=';
   for (const m of models) for (const n of m.nodes) {
     if (!n.manhole || out[n.nodeId]) continue;
-    const h = n.manhole.depthIn !== undefined ? `${Math.round(n.manhole.depthIn)}-${Math.round(n.manhole.depth)}` : `${Math.round(n.manhole.depth)}`;
+    const h = n.manhole.isPublic && opts.accepted ? (n.manhole.depth / 1000).toFixed(3)
+      : n.manhole.depthIn !== undefined ? `${Math.round(n.manhole.depthIn)}-${Math.round(n.manhole.depth)}` : `${Math.round(n.manhole.depth)}`;
     const no = /^NO\.(\d+)/.exec(n.manhole.name ?? '');
-    out[n.nodeId] = n.manhole.isPublic ? `${n.existing ? '既設' : '新設'}${n.manhole.label.replace('マス', '桝')} H=${h}` : no ? `${circledNo(Number(no[1]))} H=${h}` : `${n.manhole.label} H=${h}`;
+    out[n.nodeId] = n.manhole.isPublic ? `${n.existing ? '既設' : '新設'}${n.manhole.label.replace('マス', '桝')} H${eq}${h}` : no ? `${circledNo(Number(no[1]))} H${eq}${h}` : `${n.manhole.label} H${eq}${h}`;
   }
   return out;
 }
+
+/** 受理された配管立図の器具の呼び方（南風原町の実物: 流し台・洗面器・UB） */
+const ACCEPTED_DRAIN_NAME: Partial<Record<FixtureType, string>> = { kitchen: '流し台', washbasin: '洗面器', bathtub: 'UB' };
 
 /** manholeLabels: 桝の点の ID → 図に書く文字（isoManholeLabels）。無ければ桝の種類名 */
 export function buildIsometric(doc: Doc, kind: IsoKind, profile: MunicipalityProfile, opts: { lengthOf?: (segId: string) => number; manholeLabels?: Record<string, string>; /** 給水の図で、混んだ所を広げ長い直線を縮める（既定 true。長さの数字は実寸のまま）。false で実寸の比のまま */ spread?: boolean } = {}): IsoModel {
@@ -155,7 +161,7 @@ export function buildIsometric(doc: Doc, kind: IsoKind, profile: MunicipalityPro
     // ヘッダーは配管をつないだ出口の数を付ける（給水ヘッダー6P）
     const label = isHeader(fx.type)
       ? `${FIXTURE_CATALOG[fx.type].label}${Object.values(doc.network.nodes).filter((m) => m.fixtureId === fx.id && m.portId?.startsWith('out') && Object.values(doc.network.segments).some((s) => s.a === m.id || s.b === m.id)).length}P`
-      : (mh && opts.manholeLabels?.[id]) || FIXTURE_CATALOG[fx.type].label;
+      : (mh && opts.manholeLabels?.[id]) || (kind === 'drain' && profile.paper.acceptedStyle && !mh ? fx.params?.label?.trim() || ACCEPTED_DRAIN_NAME[fx.type] : undefined) || FIXTURE_CATALOG[fx.type].label;
     points.push({
       nodeId: id, x: p.x, y: p.y, label, type: fx.type,
       ...(mh ? { isManhole: true, isPublic: fx.type.startsWith('public') } : { height: ((n.pos.z - (fl?.elevation ?? 0)) / 1000).toFixed(1) }),
