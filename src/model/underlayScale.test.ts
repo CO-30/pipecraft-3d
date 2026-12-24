@@ -8,13 +8,17 @@ describe('下敷きの縮尺の表示（paperScaleLabel）', () => {
     expect(paperScaleLabel(u(100))).toBe('1/100');
     expect(paperScaleLabel(u(50))).toBe('1/50');
   });
-  it('縮小・拡大して印刷した図面を直した縮尺は、元の縮尺と印刷の倍率で', () => {
+  it('半端な縮尺は「約」を付け、近い縮尺を何 % にした大きさかを添える（印刷・2 点のどちらかは決めつけない）', () => {
     // 1/50 の図面を 97% で印刷 → 紙の 1mm が 50/0.97 = 51.55mm
-    expect(paperScaleLabel(u(50 / 0.97))).toBe('1/50（97% で印刷された図面に合わせて直した縮尺）');
-    expect(paperScaleLabel(u(100 / 1.05))).toBe('1/100（105% で印刷された図面に合わせて直した縮尺）');
+    expect(paperScaleLabel(u(50 / 0.97))).toBe('約1/51.5（1/50 を 97% にした大きさ）');
+    expect(paperScaleLabel(u(100 / 1.05))).toBe('約1/95.2（1/100 を 105% にした大きさ）');
+    expect(paperScaleLabel(u(55))).toBe('約1/55（1/60 を 109% にした大きさ）');
+    expect(paperScaleLabel(u(66.7))).toBe('約1/66.7（1/60 を 90% にした大きさ）');
   });
-  it('どの縮尺にも近くなければ、2 点で合わせた縮尺として値を出す', () => {
-    expect(paperScaleLabel(u(123.4))).toBe('1/123.4（2点で合わせた縮尺）');
+  it('ほぼちょうど（倍率 100%）・どの縮尺にも近くないときは値だけ', () => {
+    expect(paperScaleLabel(u(100.4))).toBe('約1/100.4');
+    expect(paperScaleLabel(u(123.4))).toBe('約1/123.4');
+    expect(paperScaleLabel(u(800))).toBe('約1/800');
   });
   it('紙の大きさが分からない下敷きは出さない', () => {
     expect(paperScaleLabel({ mmPerPx: 5 })).toBeUndefined();

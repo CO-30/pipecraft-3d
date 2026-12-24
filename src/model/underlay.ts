@@ -91,8 +91,8 @@ export function paperScaleOf(u: Pick<Underlay, 'mmPerPx' | 'paperMmPerPx'>): num
 }
 
 /**
- * 下敷きの縮尺を人に見せる文。決まった縮尺ならそのまま（1/100）。
- * 縮小・拡大して印刷した図面を直した縮尺（倍率 85〜115%）は元の縮尺と倍率で、それ以外は 2 点で合わせた値として出す。
+ * 下敷きの縮尺を人に見せる文。決まった縮尺ならそのまま（1/100）。半端な縮尺は値に「約」を付け、
+ * 近い縮尺の 85〜115% なら「1/50 を 97% にした大きさ」と事実だけ添える（印刷の倍率を直したのか 2 点で合わせたのかは決めつけない）。
  * 紙の大きさが分からない下敷き（写真など）は undefined
  */
 export function paperScaleLabel(u: Pick<Underlay, 'mmPerPx' | 'paperMmPerPx'>): string | undefined {
@@ -102,9 +102,8 @@ export function paperScaleLabel(u: Pick<Underlay, 'mmPerPx' | 'paperMmPerPx'>): 
   const r = u.mmPerPx / u.paperMmPerPx;
   const near = [...PAPER_SCALES].sort((a, b) => Math.abs(r / a - 1) - Math.abs(r / b - 1))[0];
   const pct = Math.round((near / r) * 100);
-  if (pct === 100) return `1/${near}`;
-  if (pct >= 85 && pct <= 115) return `1/${near}（${pct}% で印刷された図面に合わせて直した縮尺）`;
-  return `1/${Math.round(r * 10) / 10}（2点で合わせた縮尺）`;
+  const approx = `約1/${Math.round(r * 10) / 10}`;
+  return pct !== 100 && pct >= 85 && pct <= 115 ? `${approx}（1/${near} を ${pct}% にした大きさ）` : approx;
 }
 
 /**
