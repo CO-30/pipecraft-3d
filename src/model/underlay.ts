@@ -100,7 +100,7 @@ export function paperScaleLabel(u: Pick<Underlay, 'mmPerPx' | 'paperMmPerPx'>): 
   const exact = paperScaleOf(u);
   if (exact !== undefined) return `1/${exact}`;
   const r = u.mmPerPx / u.paperMmPerPx;
-  const near = [...PAPER_SCALES].sort((a, b) => Math.abs(r / a - 1) - Math.abs(r / b - 1))[0];
+  const near = [...PAPER_SCALES].sort((a, b) => Math.abs(Math.log(r / a)) - Math.abs(Math.log(r / b)))[0]; // 倍率で近い順（拡大・縮小を同じに数える）
   const pct = Math.round((near / r) * 100);
   const approx = `約1/${Math.round(r * 10) / 10}`;
   return pct !== 100 && pct >= 85 && pct <= 115 ? `${approx}（1/${near} を ${pct}% にした大きさ）` : approx;
