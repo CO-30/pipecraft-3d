@@ -15,6 +15,7 @@ import type { Sheet } from './sheet';
 import { autoConnect } from '../model/autoConnect';
 import { placeFixture } from '../model/fixtures';
 import { testSite } from '../model/drainSolve/testSite';
+import { withArt } from './testWaterHouse';
 
 const H = BUILTIN_PROFILES.find((p) => p.id === 'haebaru')!;
 const yaese = BUILTIN_PROFILES.find((p) => p.id === 'yaese')!;
@@ -132,5 +133,28 @@ describe('排水平面図の 1 階と 2 階の並び（給水平面図と同じ�
     expect(floorY(row, '2階').x).toBeLessThan(floorY(row, '1階').x);
     expect(Math.abs(floorY(row, '2階').y - floorY(row, '1階').y)).toBeLessThan(40);
     for (const s of [col, row]) expect(findTextOverlaps(s)).toEqual([]);
+  });
+});
+
+describe('排水平面図の建物の中（給水平面図と同じ下図の設定）', () => {
+  const strokes = (s: Sheet) => s.ops.filter((o) => o.t === 'strokes').length;
+  test('取り込んだ図面の線があれば下図に描き、図面にある壁は 2 本線を重ねない。walls・blank は下図を描かない', () => {
+    const { doc, m } = model();
+    const labels = isoManholeLabels([m], { accepted: true });
+    const art = withArt(doc);
+    const lines = (s: Sheet) => s.ops.filter((o) => o.t === 'line').length;
+    const drawing = renderDrainPlanSheet(art, H, { siteName: 'x', date, manholeLabels: labels })!;
+    const walls = renderDrainPlanSheet(art, H, { siteName: 'x', date, manholeLabels: labels, inside: 'walls' })!;
+    const blank = renderDrainPlanSheet(art, H, { siteName: 'x', date, manholeLabels: labels, inside: 'blank' })!;
+    expect(strokes(drawing)).toBeGreaterThan(0);
+    expect(strokes(walls)).toBe(0);
+    expect(strokes(blank)).toBe(0);
+    expect(lines(drawing)).toBeLessThan(lines(walls));
+    expect(lines(blank)).toBeLessThan(lines(walls));
+    for (const s of [drawing, walls, blank]) expect(findTextOverlaps(s)).toEqual([]);
+  });
+  test('標準の書き方は今までどおり（下図を描かない）', () => {
+    const { doc } = model();
+    expect(strokes(renderDrainPlanSheet(withArt(doc), STANDARD_PROFILE, { siteName: 'x', date })!)).toBe(0);
   });
 });

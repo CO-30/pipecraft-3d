@@ -342,7 +342,7 @@ export function ShinseiScreen({ onClose, initialDocs = false }: {
             </div>
           </div>
         )}
-        {kind === 'wplan' && (() => {
+        {(kind === 'wplan' || (kind === 'plan' && profile.paper.acceptedStyle)) && (() => {
           const hasArt = Object.values(doc.underlays ?? {}).some((u) => u.art), now = doc.site?.waterPlanInside ?? 'drawing', v = now === 'drawing' && !hasArt ? 'walls' : now;
           return (
             <label className="field inline small">建物の中
