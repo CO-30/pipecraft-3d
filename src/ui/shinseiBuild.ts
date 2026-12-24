@@ -89,7 +89,7 @@ export function buildShinsei(kind: Kind, c: ShinseiCtx): ShinseiBuild {
     let labels: Record<string, string> | undefined;
     if (outletId) {
       const r = extractRoute(doc.network, outletId, pick, manholeNodes(doc));
-      if (!('error' in r)) labels = isoManholeLabels(buildRouteProfiles(doc, r, profile, PROFILE_TITLE, () => PROFILE_TITLE));
+      if (!('error' in r)) labels = isoManholeLabels(buildRouteProfiles(doc, r, profile, PROFILE_TITLE, () => PROFILE_TITLE), { accepted: profile.paper.acceptedStyle });
     }
     const sheet = renderDrainPlanSheet(doc, profile, { siteName, date, manholeLabels: labels, titleValues });
     if (!sheet) return { sheets: [], svg: '', warnings: [], error: '排水の配管がありません。図面でマスを置き、排水の配管をつないでください', kind };
@@ -179,7 +179,7 @@ export function buildShinsei(kind: Kind, c: ShinseiCtx): ShinseiBuild {
     // 枝は本線の基準（公共桝の管底）と桝番号の続きを使う（合流のマスは本線の名前のまま）
     const models: ProfileModel[] = buildRouteProfiles(doc, r, profile, T, (i, at) => `${T}（枝${i + 1}: ${nodeLabelOf(doc, at)} から）`, notes);
     // 沖縄市の様式: 縦断図の上に排水のアイソメ図（立面図・展開図）
-    const iso = profile.profileTable.drainageIsometric ? buildIsometric(doc, 'drain', profile, { ...(ab ? { lengthOf: measuredLengthOf(doc) } : {}), ...(profile.profileTable.manholeText === 'naikeiFuka' ? { manholeLabels: isoManholeLabels(models) } : {}) }) : undefined;
+    const iso = profile.profileTable.drainageIsometric ? buildIsometric(doc, 'drain', profile, { ...(ab ? { lengthOf: measuredLengthOf(doc) } : {}), ...(profile.profileTable.manholeText === 'naikeiFuka' ? { manholeLabels: isoManholeLabels(models, { accepted: profile.paper.acceptedStyle }) } : {}) }) : undefined;
     // 竣工図: 延長を実測にする（図面の長さは一覧に出す）
     const modelLen: Record<string, number> = {};
     for (const m of models) for (const sg of m.segments) if (sg.distance >= 1) modelLen[sg.segId] = sg.distance;

@@ -78,7 +78,12 @@ export const municipalityProfileSchema = z.object({
     legend: z.enum(['line', 'box']).optional(),
     /** 箱の凡例の公共下水道の名前（南風原町は「町下水道管」） */
     publicPipeLabel: z.string().optional(),
+    /** 受理された申請図面（指定工事店「夢設備」作、うるま市・糸満市・南風原町・八重瀬町）の書き方: 文字は黒（線だけ色分け）、平面図に図名・縮尺を書かない、
+     * 桝は「① H＝410」（全角の＝。公共は「既設公共汚水桝 H＝1.100」と m）、縦断図の桝の縦線は一点鎖線で表まで、縮尺は矢印 2 本。省略＝従来の書き方 */
+    acceptedStyle: z.boolean().optional(),
   }),
+  /** 排水の作り方（受理図の決まりごと）。minBranch: 器具からの排水管の最小口径（実物 4 邸はすべて VU50 以上）。manholeDiameter: 自動で置く汚水桝の内径（実物は小口径桝 φ150） */
+  drainDesign: z.object({ minBranch: z.number().positive().optional(), manholeDiameter: z.number().positive().optional() }).optional(),
   /** 排水の決まり（勾配・土かぶり・ます）。値ごとに状態と出典。省略時は国の基準＋一般値（未確認） */
   drainage: drainageSchema.optional(),
   /** 給水の取出しの文言（2026-12-07 の実物 3 邸から）。省略時は 市配水管・注記枠なし */
@@ -179,6 +184,15 @@ const NANBU_WATER: { paper: Partial<MunicipalityProfile['paper']>; riser: Munici
  * 南部の自治体はいずれも「日本下水道協会の責任技術者講習用テキストどおり」「新設＝赤・既設＝青・公共＝黒」で、
  * 表の行や最小勾配などの細部は公開されていない。未確認の項目は unverified に入れて図面に「要確認」と出す。
  */
+/** 受理された排水の図面（うるま市・糸満市・南風原町の 3 邸）: 器具からの枝は VU50 以上、汚水桝は小口径桝 φ150 */
+const ACCEPTED_DRAIN = { minBranch: 50, manholeDiameter: 150 };
+/** 南風原町で受理された縦断面図の書き方（八重瀬町も同じ指定工事店の様式に合わせる） */
+const HAEBARU_TABLE: Partial<MunicipalityProfile['profileTable']> = {
+  rows: [{ key: 'groundLevel', label: '地盤高' }, { key: 'cover', label: '土かぶり' }, { key: 'invertLevel', label: '管底高' }],
+  minSlopeByDiameter: { 75: 100 / 3, 100: 50, 125: 100 / 1.7, 150: 100 / 1.5 },
+  slopeFormat: 'per100', hScale: 300, vScale: 300, datum: 'publicInvert', pipeSpecFormat: 'diameterFirst', lengthDecimals: 2, manholeLabel: 'above', downstreamSide: 'left', drainageIsometric: true,
+  manholeText: 'naikeiFuka', manholeLeader: 'slanted', glMarks: 'steps', title: '立面図・縦断面図（展開図）',
+};
 
 export const MUNICIPAL_PROFILES: MunicipalityProfile[] = [
   municipal({
@@ -222,7 +236,8 @@ export const MUNICIPAL_PROFILES: MunicipalityProfile[] = [
       slopeFormat: 'per100', hScale: 300, vScale: 300, datum: 'publicInvert', pipeSpecFormat: 'diameterFirst', lengthDecimals: 2, manholeLabel: 'above', downstreamSide: 'left', drainageIsometric: true,
       manholeLeader: 'slanted', glMarks: 'steps', title: '立面図・縦断面図（展開図）',
     },
-    paper: { ...NANBU_WATER.paper, legend: 'box', publicPipeLabel: '市下水管' },
+    paper: { ...NANBU_WATER.paper, legend: 'box', publicPipeLabel: '市下水管', acceptedStyle: true },
+    drainDesign: ACCEPTED_DRAIN,
     water: { publicPipeLabel: '市配水管', meterNote: ['G型伸縮止水栓{d}mm', '量水器{d}mm(壁埋込型)', '逆止弁付ｼﾓｸ{d}mm', 'ｸﾞﾛｰﾌﾞﾊﾞﾙﾌﾞ{d}mm'], tapLocate: 'offset' },
   }),
   municipal({
@@ -236,14 +251,10 @@ export const MUNICIPAL_PROFILES: MunicipalityProfile[] = [
     },
     unverified: ['最小勾配は日下協テキストの標準値（φ75 3/100・φ100 2/100・φ125 1.7/100・φ150 1.5/100。実例の 2.1〜2.3/100 と整合）。町の手引きでの確認は未', '最小土被り'],
     ...NANBU_WATER,
-    paper: { ...NANBU_WATER.paper, legend: 'box', publicPipeLabel: '町下水道管' },
+    paper: { ...NANBU_WATER.paper, legend: 'box', publicPipeLabel: '町下水道管', acceptedStyle: true },
+    drainDesign: ACCEPTED_DRAIN,
     water: { publicPipeLabel: '町配水管', meterNote: NANBU_METER_NOTE, intakeStyle: 'nanbu' },
-    profileTable: {
-      rows: [{ key: 'groundLevel', label: '地盤高' }, { key: 'cover', label: '土かぶり' }, { key: 'invertLevel', label: '管底高' }],
-      minSlopeByDiameter: { 75: 100 / 3, 100: 50, 125: 100 / 1.7, 150: 100 / 1.5 },
-      slopeFormat: 'per100', hScale: 300, vScale: 300, datum: 'publicInvert', pipeSpecFormat: 'diameterFirst', lengthDecimals: 2, manholeLabel: 'above', downstreamSide: 'left', drainageIsometric: true,
-      manholeText: 'naikeiFuka', manholeLeader: 'slanted', glMarks: 'steps', title: '立面図・縦断面図（展開図）',
-    },
+    profileTable: HAEBARU_TABLE,
   }),
   municipal({
     id: 'naha', name: '那覇市',
@@ -273,8 +284,11 @@ export const MUNICIPAL_PROFILES: MunicipalityProfile[] = [
   municipal({
     id: 'yaese', name: '八重瀬町',
     source: { title: '八重瀬町。下水道の図面の様式は公開されていない。' + NANBU_WATER_SOURCE, url: 'https://www.town.yaese.lg.jp/', checkedAt: '2026-11-16' },
-    unverified: ['下水道（町）の図面の体裁（用紙・表題欄・右上の欄）は未確認。給水（南部水道企業団）の実例に合わせている', '表の行（項目・順番）', '縮尺', '色分け', '器具英字の振り方（受理された実物 1 件から）', '配水管の径 φ75・引込 PE（受理された実物 1 件から。現場の本管で確かめる）', ...COMMON_UNVERIFIED.filter((u) => u !== '表題欄の項目')],
+    unverified: ['下水道（町）の図面の体裁は未確認。排水の平面図・縦断面図は南風原町で受理された同じ指定工事店の図面の書き方に合わせている', '器具英字の振り方（受理された実物 1 件から）', '配水管の径 φ75・引込 PE（受理された実物 1 件から。現場の本管で確かめる）', ...COMMON_UNVERIFIED.filter((u) => u !== '表題欄の項目' && u !== '勾配の書き方（1/100・‰・%）')],
     ...NANBU_WATER,
+    paper: { ...NANBU_WATER.paper, legend: 'box', publicPipeLabel: '町下水道管', acceptedStyle: true },
+    drainDesign: ACCEPTED_DRAIN,
+    profileTable: HAEBARU_TABLE,
     // 器具英字は大底邸（八重瀬町）の受理された給水立面図にある。南風原町は実物で未確認なので付けない
     // 取出しの標準（配水管 HIVPφ75・引込 PE20）も受理された給水平面図から（2026-12-24 ユーザー「これが正解」）。現場ごとに直せる
     water: { publicPipeLabel: '町配水管', meterNote: NANBU_METER_NOTE, fixtureLetters: true, intakeStyle: 'nanbu', intakeDefault: { main: { material: 'HIVP', diameter: 75 }, service: 'PE' } },

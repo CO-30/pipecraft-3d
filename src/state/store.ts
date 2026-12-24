@@ -265,7 +265,8 @@ type State = {
   /** 図面の器具の候補を置く。置いた器具の id を候補の順に返す（置けなかったものは null） */
   placeFixtureCandidates(list: { floorId: string; type: FixtureType; x: number; y: number; rotation: Rotation; label?: string }[]): (string | null)[];
   /** 器具の真下に配管を落とす（床から depth mm 下。屋外の器具は地中）。作った本数を返す */
-  dropFixturePipes(depth?: number): number;
+  /** minDrain: 排水の管の最小口径（自治体の受理図の決まり。省略＝器具の口のまま） */
+  dropFixturePipes(depth?: number, minDrain?: number): number;
   /** 床下へ落とした排水を、外壁の外に置いた汚水マスまでつなぐ（案）。つないだ本数を返す */
   /** rules: 外の排水管の土かぶり・勾配（自治体のプロファイルから。省略時は標準） */
   routeDrainsOut(rules?: DrainRules): number;
@@ -944,9 +945,9 @@ export const useStore = create<State>((set, get) => {
       if (n) commit(doc, { selection: null, notice: `器具を ${n} 個置きました。位置は目安です。下の図面の絵に合わせてドラッグで動かしてください` });
       return ids;
     },
-    dropFixturePipes: (depth) => {
+    dropFixturePipes: (depth, minDrain) => {
       const d = Math.max(DROP_MIN, Math.min(DROP_MAX, Math.round(depth ?? DEFAULT_DROP_DEPTH)));
-      const r = dropPipes(get().doc, d);
+      const r = dropPipes(get().doc, d, undefined, minDrain ? { minDrain } : {});
       // withNet: 新しい点にどの階の配管かを付ける（他の配管の操作と同じ）
       if (r.pipes) commit(withNet(autoMat(r.doc.network, get().doc.network)), { selection: null, notice: `${r.fixtures} 個の器具から ${r.pipes} 本の配管を真下（床から ${d}mm 下）へ落としました。3D では表示（スマホは 👁）を「配管だけ」「設備だけ」にすると床下が見えます` });
       else set({ notice: '落とせる配管がありません（器具が無いか、すでに配管がつながっています）' });
