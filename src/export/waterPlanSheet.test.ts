@@ -46,18 +46,32 @@ describe('給水平面図（実物の書き方: 南部水道企業団で受理�
     const doc = headerHouse();
     const sheet = renderWaterPlanSheet(doc, STANDARD_PROFILE, meta)!;
     const red = STANDARD_PROFILE.colors.newWork;
-    const lines = sheet.ops.filter((o) => o.t === 'line' && o.color === red) as { x1: number; y1: number; x2: number; y2: number }[];
-    // 一点鎖線は 0.3mm の点を並べる
-    expect(lines.filter((l) => Math.abs(Math.hypot(l.x2 - l.x1, l.y2 - l.y1) - 0.3) < 0.01).length).toBeGreaterThan(5);
+    const lens = sheet.ops.filter((o): o is Extract<Op, { t: 'poly' }> => o.t === 'poly' && o.color === red && !o.close).map((o) => o.pts.slice(1).reduce((n, q, i) => n + Math.hypot(q[0] - o.pts[i][0], q[1] - o.pts[i][1]), 0));
+    // 一点鎖線は長い線（3mm）と短い線（0.8mm）を交互に
+    expect(lens.filter((l) => Math.abs(l - 3) < 0.05).length).toBeGreaterThan(5);
+    expect(lens.filter((l) => Math.abs(l - 0.8) < 0.05).length).toBeGreaterThan(5);
     const ts = sheet.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
     expect(ts).toEqual(expect.arrayContaining(['凡例', '給水', '給湯']));
     expect(ts.some((s) => s.includes('管長はm'))).toBe(true);
   });
 
-  it('敷地境界・道路・GL を排水平面図と同じ書き方で描く', () => {
+  it('標準・南部: 敷地境界と道路は細い黒の実線と角の点。線の片側に「道路境界線」、反対側に長さ。幅の寸法線に「道路幅員」と幅', () => {
     const doc = headerHouse();
     const d: Doc = { ...doc, site: { ...doc.site, boundary: lot, roads: [{ edge: 0, width: 5000, name: '町道292号' }] } };
-    const ts = textsOf(d);
+    const sheet = renderWaterPlanSheet(d, STANDARD_PROFILE, meta)!;
+    const ts = sheet.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
+    for (const s of ['道路境界線', '隣地境界線', '15.000', '11.000', '道路幅員', '5,000', '町道292号', '道路中心線', 'GL±0', 'GL−900']) expect(ts).toContain(s);
+    expect(sheet.ops.filter((o) => o.t === 'circle' && o.fill === '#1f2328' && o.r === 0.4)).toHaveLength(5); // 境界の角 4 つと、幅の寸法線の先
+    const scale = Number(ts.find((s) => s.startsWith('S=1/'))!.slice(4));
+    // 道路に面する辺・向こう側・中心線が、切れ目の無い 1 本の線
+    const solid = sheet.ops.filter((o): o is Extract<Op, { t: 'line' }> => o.t === 'line' && o.y1 === o.y2 && Math.abs(Math.abs(o.x2 - o.x1) - 15000 / scale) < 0.01);
+    expect(solid.length).toBe(4);
+  });
+
+  it('ほかの自治体: 敷地境界・道路・GL を排水平面図と同じ書き方で描く', () => {
+    const doc = headerHouse(), itoman = BUILTIN_PROFILES.find((p) => p.id === 'itoman')!;
+    const d: Doc = { ...doc, site: { ...doc.site, boundary: lot, roads: [{ edge: 0, width: 5000, name: '町道292号' }] } };
+    const ts = textsOf(d, itoman);
     expect(ts).toContain('道路境界線 15.000');
     expect(ts).toContain('道路幅員 5,000');
     expect(ts).toContain('町道292号');
@@ -105,10 +119,12 @@ describe('給水平面図（実物の書き方: 南部水道企業団で受理�
 describe('給水の取出し（配水管・サドル分水栓・引込・メーター注記枠）: 実物3邸の書き方', () => {
   const uruma = BUILTIN_PROFILES.find((p) => p.id === 'uruma')!;
   const yaese = BUILTIN_PROFILES.find((p) => p.id === 'yaese')!;
+  /** 書き方を決めていない自治体 */
+  const plain = { ...STANDARD_PROFILE, water: undefined };
   const withRoad = (doc = headerHouse()): Doc => ({ ...doc, site: { ...doc.site, boundary: lot, roads: [{ edge: 0, width: 5000 }] } });
 
   it('配水管の線（黒）と「市配水管」「HIVPφ50」、サドル分水栓、引込「HI20×3.3」を描く', () => {
-    const sheet = renderWaterPlanSheet(withRoad(), STANDARD_PROFILE, meta)!;
+    const sheet = renderWaterPlanSheet(withRoad(), plain, meta)!;
     const ts = sheet.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
     expect(ts).toContain('市配水管');
     expect(ts).toContain('HIVPφ50');
@@ -120,7 +136,7 @@ describe('給水の取出し（配水管・サドル分水栓・引込・メー�
   it('引込の長さは m 小数2桁・末尾0は1桁（3.25）。管種の手直し（DIP75・SUS）が文字に出る', () => {
     const doc = withRoad();
     const d: Doc = { ...doc, site: { ...doc.site, waterIntake: { main: { material: 'DIP', diameter: 75 }, service: { material: 'SUS' } } } };
-    const ts = renderWaterPlanSheet(d, STANDARD_PROFILE, meta)!.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
+    const ts = renderWaterPlanSheet(d, plain, meta)!.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
     expect(ts).toContain('DIPφ75');
     expect(ts).toContain('DIP75×20');
     expect(ts).toContain('SUS20×3.25');
@@ -248,14 +264,17 @@ describe('他の階への立て管の旗記号（実物: 赤い三角＋「2階�
     const pts = [{ x: 0, y: 0, z: -300 }, { x: 2000, y: 0, z: -300 }, { x: 2000, y: 0, z: z2 }, { x: 4000, y: 0, z: z2 }];
     return { building: b, network: addPolyline(emptyNetwork(), pts, { system: 'water', diameter: 13, material: 'PB' }).net, fixtures: {}, site: { designGL: 0 } };
   };
-  /** 赤い塗りの三角（旗） */
-  const flags = (sheet: Sheet) => sheet.ops.filter((o): o is Extract<Op, { t: 'poly' }> => o.t === 'poly' && !!o.fill && o.fill !== '#ffffff' && o.pts.length === 3 && !!o.close);
-  it('下の階に「2階」、上の階に「1階」と管種口径を書き、旗を両方の平面に描く。凡例に旗の行', () => {
+  /** 赤い旗: 竿（長さ 2.9）と三角を 1 本でつないだ折れ線。pts[1] が竿の先 */
+  const flags = (sheet: Sheet) => sheet.ops.filter((o): o is Extract<Op, { t: 'poly' }> => o.t === 'poly' && !o.close && o.pts.length === 4 && o.color === STANDARD_PROFILE.colors.newWork && Math.abs(Math.hypot(o.pts[1][0] - o.pts[0][0], o.pts[1][1] - o.pts[0][1]) - 2.9) < 0.01);
+  /** 立て管の黒い ○ */
+  const rings = (sheet: Sheet) => sheet.ops.filter((o): o is Extract<Op, { t: 'circle' }> => o.t === 'circle' && o.stroke === '#1f2328' && !o.fill);
+  it('どちらの階の平面にも、黒い ○ から引出線を出して旗と「2階」「PB13」（行き先の階）を書く。凡例に旗の行', () => {
     const sheet = renderWaterPlanSheet(twoStory(), STANDARD_PROFILE, meta)!;
     const ts = sheet.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
-    // 平面の下の階の名前（各 1）に加えて、旗の文字（各 1）
-    expect(ts.filter((s) => s === '2階')).toHaveLength(2);
-    expect(ts.filter((s) => s === '1階')).toHaveLength(2);
+    // 平面の下の階の名前（各 1）と、旗の文字（両方の平面に「2階」）
+    expect(ts.filter((s) => s === '2階')).toHaveLength(3);
+    expect(ts.filter((s) => s === '1階')).toHaveLength(1);
+    expect(rings(sheet)).toHaveLength(2);
     expect(ts).toContain('他の階への立て管');
     // 平面 2 つ＋凡例の見本 1 つ
     expect(flags(sheet)).toHaveLength(3);
@@ -272,15 +291,14 @@ describe('他の階への立て管の旗記号（実物: 赤い三角＋「2階�
     const sheet = renderWaterPlanSheet(doc, STANDARD_PROFILE, { ...meta, inside: 'walls' })!;
     const fs = flags(sheet).slice(0, -1); // 最後は凡例の見本
     expect(fs).toHaveLength(3); // 1・2・3 階
-    // 旗は自分の平面の範囲の中。平面は 1 階を上に縦に並び（受理図: 2 階は 1 階のすぐ下・間 12mm）、範囲は管・旗のまわり 1200mm。
-    // 各階の左右はそろえるので旗は同じ横位置、縦は 1200/縮尺×2＋12mm 以上離れる
+    // 平面は 1 階を上に縦に並ぶ（受理図: 2 階は 1 階のすぐ下）。各階の左右はそろえるので、立て管の ○ は同じ横位置
     const scale = Number(sheet.ops.find((o): o is Extract<Op, { t: 'text' }> => o.t === 'text' && o.s.startsWith('S=1/'))!.s.slice(4));
-    const [p1, p2, p3] = fs.map((f) => f.pts[0]);
-    const m = 1200 / scale;
+    const [p1, p2, p3] = rings(sheet).map((c) => [c.cx, c.cy]);
     expect(Math.abs(p1[0] - p2[0])).toBeLessThan(0.01);
     expect(Math.abs(p2[0] - p3[0])).toBeLessThan(0.01);
-    expect(p2[1]).toBeGreaterThanOrEqual(p1[1] + m + 12 + m - 0.01);
-    expect(p3[1]).toBeGreaterThanOrEqual(p2[1] + m + 12 + m - 0.01);
+    // 平面どうしは、上下 500 ずつの余白と 6mm の間をあけて縦に並ぶ
+    expect(p2[1]).toBeGreaterThanOrEqual(p1[1] + 1000 / scale + 6 - 0.01);
+    expect(p3[1]).toBeGreaterThanOrEqual(p2[1] + 1000 / scale + 6 - 0.01);
     expect(findTextOverlaps(sheet)).toEqual([]);
   });
   /** 2 階の床下（1 階の天井裏）を横に引き、PS から 1 階の床下へ下ろす 2 本（まとめてつなぐの形。点の所属階は 2 階） */
@@ -299,15 +317,15 @@ describe('他の階への立て管の旗記号（実物: 赤い三角＋「2階�
     const fs = flags(sheet).slice(0, -1);
     // PS の 2 本はひとまとまりなので、旗は各階に 1 つ
     expect(fs).toHaveLength(2);
-    const [f1, f2] = fs.map((f) => f.pts[0]);
-    // 2 階の平面（下）で、PS の旗から右へ 3m の線がある
+    const [f1, f2] = rings(sheet).map((c) => [c.cx, c.cy]);
+    // 2 階の平面（下）で、PS の ○ から右へ 3m の線がある
     const scale = Number(sheet.ops.find((o): o is Extract<Op, { t: 'text' }> => o.t === 'text' && o.s.startsWith('S=1/'))!.s.slice(4));
-    const run = sheet.ops.filter((o): o is Extract<Op, { t: 'line' }> => o.t === 'line' && Math.abs(Math.abs(o.x2 - o.x1) - 3000 / scale) < 0.01 && Math.abs(o.y1 - o.y2) < 0.01);
+    const run = sheet.ops.filter((o): o is Extract<Op, { t: 'poly' }> => o.t === 'poly' && o.pts.length === 2).map(({ pts: [p, q] }) => ({ x1: p[0], y1: p[1], x2: q[0], y2: q[1] })).filter((o) => Math.abs(Math.abs(o.x2 - o.x1) - 3000 / scale) < 0.01 && Math.abs(o.y1 - o.y2) < 0.01);
     expect(run.filter((o) => Math.abs(o.y1 - f2[1]) < 5)).toHaveLength(2);
     // 1 階の平面の 3m の線は床下の 2 本だけ（左へ）
     expect(run.filter((o) => Math.abs(o.y1 - f1[1]) < 5).every((o) => Math.max(o.x1, o.x2) <= f1[0] + 0.01)).toBe(true);
     const ts = sheet.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
-    expect(ts.filter((s) => s === '2階')).toHaveLength(2);
+    expect(ts.filter((s) => s === '2階')).toHaveLength(3);
     expect(findTextOverlaps(sheet)).toEqual([]);
   });
   it('建物の中を空白（選べる）: 2 階は 1 階のすぐ下。外壁だけ描き、間仕切り・器具の外形は描かない（器具の名前は書く）', () => {
@@ -326,20 +344,20 @@ describe('他の階への立て管の旗記号（実物: 赤い三角＋「2階�
     const blank = renderWaterPlanSheet(doc, STANDARD_PROFILE, { ...meta, inside: 'blank' })!;
     const walls = renderWaterPlanSheet(doc, STANDARD_PROFILE, meta)!; // 既定は壁・器具も描く（受理図どおり）
     const names = (sh: Sheet) => sh.ops.filter((o): o is Extract<Op, { t: 'text' }> => o.t === 'text' && /^[12]階$/.test(o.s));
-    const wallLines = (sh: Sheet) => sh.ops.filter((o) => o.t === 'line' && (o as { color?: string }).color === '#6b7280');
+    const wallLines = (sh: Sheet) => sh.ops.filter((o) => o.t === 'line' && o.w === 0.18);
     // 階の名前（図の下）: 空白は 2 階が 1 階より下（旗の「2階」も 1 階の図の中なので、いちばん下の「2階」で比べる）
     const y = (sh: Sheet, s: string) => names(sh).filter((t) => t.s === s).map((t) => t.y);
     expect(Math.max(...y(blank, '2階'))).toBeGreaterThan(Math.max(...y(blank, '1階')) + 20);
     // 縦に並べたとき、1 階から 2 階への立て管の旗は 1 階・2 階で同じ横位置（各階の左右の範囲をそろえる）
-    const fl = flags(blank).slice(0, -1).map((f) => f.pts[0][0]);
+    const fl = rings(blank).map((c) => c.cx);
     expect(fl).toHaveLength(2);
     expect(Math.abs(fl[0] - fl[1])).toBeLessThan(0.01);
     // 外壁だけ（間仕切りは描かない）。壁ありは間仕切りも
-    const ext = Object.values(doc.building.walls).filter((w) => w.kind === 'exterior').length;
-    expect(wallLines(blank)).toHaveLength(ext);
-    expect(wallLines(walls)).toHaveLength(Object.keys(doc.building.walls).length);
+    // 壁は厚みの 2 本線。四角い外壁は外側 4 本＋内側 4 本で、各階 8 本以上（つなぎ目で分かれることがある）
+    expect(wallLines(blank).length).toBeGreaterThanOrEqual(16);
+    expect(wallLines(walls).length).toBeGreaterThanOrEqual(wallLines(blank).length + 4);
     // 器具の外形（灰の線の多角形）は描かないが、名前は書く
-    const fixPolys = (sh: Sheet) => sh.ops.filter((o) => o.t === 'poly' && (o as { color?: string }).color === '#9ca3af');
+    const fixPolys = (sh: Sheet) => sh.ops.filter((o) => o.t === 'poly' && (o as { color?: string }).color === '#6b7280');
     expect(fixPolys(blank)).toHaveLength(0);
     expect(fixPolys(walls).length).toBeGreaterThan(0);
     expect(blank.ops.some((o) => o.t === 'text' && o.s === '洗面器')).toBe(true); // 図面の呼び方（受理図: 洗面器）
@@ -427,5 +445,35 @@ describe('南部水道企業団の取出しの書き方（受理された給水�
         expect(findTextOutside(sh).filter((s) => !s.startsWith('本図は'))).toEqual([]);
       }
     }
+  });
+});
+
+describe('バルブとヘッダーの口', () => {
+  const RED = STANDARD_PROFILE.colors.newWork;
+  type Poly = Extract<Op, { t: 'poly' }>;
+  const gates = (sh: Sheet) => sh.ops.filter((o): o is Poly => o.t === 'poly' && !!o.close && o.pts.length === 4 && o.fill === '#ffffff' && o.color === RED);
+  const names = (sh: Sheet) => sh.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
+  /** 水栓から 3m の管。口から at mm の所にバルブ */
+  const line = (at: number): Doc => {
+    const b = addFloor(emptyBuilding(), { height: 3000 }).b;
+    let doc: Doc = { building: b, network: emptyNetwork(), fixtures: {}, site: { designGL: 0 } };
+    const r = placeFixture(doc, b.floors[0].id, 'faucet', { x: 0, y: 0 });
+    doc = r.doc;
+    const port = Object.values(doc.network.nodes).find((n) => n.fixtureId === r.fixtureId)!, p = port.pos;
+    const net = addPolyline(doc.network, [p, { ...p, x: p.x + at }, { ...p, x: p.x + 5000 }], { system: 'water', diameter: 20, material: 'HI' }, { startNodeId: port.id });
+    const mid = net.nodeIds[1];
+    return { ...doc, network: { ...net.net, nodes: { ...net.net.nodes, [mid]: { ...net.net.nodes[mid], kind: 'valve', fixedKind: true } } } };
+  };
+  it('器具の口のすぐ先の止水栓は描かず、管の途中のバルブは ⋈ と「GV」で描く', () => {
+    const near = renderWaterPlanSheet(line(300), STANDARD_PROFILE, meta)!, far = renderWaterPlanSheet(line(3000), STANDARD_PROFILE, meta)!;
+    expect(names(near)).not.toContain('GV');
+    expect(gates(far)).toHaveLength(2); // 図と凡例
+    expect(names(far)).toContain('GV');
+    expect(names(far)).toContain('バルブ（GV）');
+  });
+  it('ヘッダーの棒に、つないだ口と同じ数の山（給水 3・給湯 1）', () => {
+    const sh = renderWaterPlanSheet(headerHouse(), STANDARD_PROFILE, meta)!;
+    expect(names(sh)).toEqual(expect.arrayContaining(['給水ヘッダー3P', '給湯ヘッダー1P']));
+    expect(sh.ops.filter((o) => o.t === 'poly' && o.pts.length === 3 && o.w === 0.1 && o.fill === RED)).toHaveLength(4);
   });
 });

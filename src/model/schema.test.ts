@@ -90,5 +90,8 @@ describe('敷地の北の向き（2026-12-06 追加）', () => {
     // 壊れた waterIntake は捨てて、工事の読み込みは止めない
     expect(siteSchema.parse({ waterIntake: { main: { material: 'HIVP', diameter: 'x' } }, designGL: 0 })).toEqual({ designGL: 0 });
     expect(siteSchema.parse({ waterIntake: { service: { material: 'PB' } } }).waterIntake).toBeUndefined();
+    // 階の並び（上下・左右）も同じ
+    expect(siteSchema.parse({ planFloors: 'row' }).planFloors).toBe('row');
+    expect(siteSchema.parse({ planFloors: 'x' }).planFloors).toBeUndefined();
   });
 });

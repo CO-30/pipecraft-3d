@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { emptyDoc, useStore } from '../state/store';
 import { ShinseiScreen } from './ShinseiScreen';
@@ -34,6 +34,21 @@ function sampleDoc() {
 describe('申請図面の画面', () => {
   beforeEach(() => { sampleDoc(); });
   afterEach(() => cleanup());
+
+  it('給水平面図の階の並びを「自動・上下・左右」で切り替えられる。平屋では出さない', async () => {
+    render(<ShinseiScreen onClose={() => {}} />);
+    fireEvent.click(await screen.findByTestId('shinsei-kind-wplan'));
+    expect(screen.queryByTestId('plan-floors-auto')).toBeNull();
+    act(() => { s().addFloor(true); });
+    expect(screen.getByTestId('plan-floors-auto').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByTestId('plan-floors-row'));
+    expect(s().doc.site?.planFloors).toBe('row');
+    expect(screen.getByTestId('plan-floors-row').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByTestId('plan-floors-column'));
+    expect(s().doc.site?.planFloors).toBe('column');
+    fireEvent.click(screen.getByTestId('plan-floors-auto'));
+    expect(s().doc.site?.planFloors).toBeUndefined();
+  });
 
   it('下流端の候補は公共マスが先頭、プレビューに縦断図の SVG が出る', async () => {
     render(<ShinseiScreen onClose={() => {}} />);

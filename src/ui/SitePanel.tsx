@@ -135,7 +135,7 @@ function IntakeSection() {
           {([['HI', 'HI'], ['SUS', 'SUS（ステンレス）'], ['PE', 'PE（ポリエチレン）']] as const).map(([v, l]) => <option key={v} value={v}>{l}{v === std.service ? '（標準）' : ''}</option>)}
         </select>
       </label>
-      {profile.water?.intakeDefault && (!w?.main || !w?.service) && <p className="small warn" data-testid="intake-default-note">初めの値（配水管 {std.main.material}φ{std.main.diameter}・引込 {std.service}）は、{profile.name}で受理された図面 1 件に合わせた標準です。現場の本管と合っているか確かめてください。</p>}
+      {profile.water?.intakeDefault && (!w?.main || !w?.service) && <p className="small warn" data-testid="intake-default-note">初めの値（配水管 {std.main.material}φ{std.main.diameter}・引込 {std.service}）は、{profile.id === 'standard' ? '南部水道企業団' : profile.name}で受理された図面 1 件に合わせた標準です。現場の本管と合っているか確かめてください。</p>}
       <p className="muted small">給水平面図に 配水管・サドル分水栓・引込・メーター部材の枠（自治体の文言）を描きます。</p>
     </div>
   );

@@ -331,6 +331,17 @@ export function ShinseiScreen({ onClose, initialDocs = false }: {
             </select>
           </label>
         )}
+        {kind === 'wplan' && doc.building.floors.length > 1 && (
+          <div className="field inline small">階の並び
+            <div className="seg-btns small" role="group" aria-label="階の並び">
+              {([[undefined, '自動'], ['column', '上下'], ['row', '左右']] as const).map(([v, label]) => (
+                <button key={label} type="button" data-testid={`plan-floors-${v ?? 'auto'}`} className={doc.site?.planFloors === v ? 'on' : ''} aria-pressed={doc.site?.planFloors === v}
+                  title={v === 'column' ? '2階を1階の下に並べます' : v === 'row' ? '1階と2階を左右に並べます' : '上下に並べ、図が小さくなりすぎるときだけ左右にします'}
+                  onClick={() => useStore.getState().updateSite({ planFloors: v })}>{label}</button>
+              ))}
+            </div>
+          </div>
+        )}
         {kind === 'wplan' && (
           <label className="field inline small" title="建物の中は外壁の線と器具の名前だけにします（間仕切り・器具の形を描きません）">
             <input type="checkbox" data-testid="wplan-blank" checked={doc.site?.waterPlanInside === 'blank'}

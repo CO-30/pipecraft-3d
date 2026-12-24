@@ -42,8 +42,12 @@ function closed(ext: W[]): boolean {
 }
 
 const cross = (p: Vec2, q: Vec2, r: Vec2) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-/** PS（印 c）の中の、空いている所。印に近い順に RISER_STEP の升目を見て、壁に当たらず・壁の向こうでない所。無ければ null */
-function shaftSpot(c: Vec2, walls: W[], clear: (p: Vec2) => boolean): Vec2 | null {
+/**
+ * PS（印 c）の中の、空いている所。RISER_STEP の升目を見て、壁に当たらず・壁の向こうでない所。無ければ null。
+ * 先の立て管（taken）と縦にも横にも並ばない所（斜めに並べる）を先に、その中で印に近い順。
+ * 並んでいると、奥の立て管へ床下をまっすぐ引く管が手前の立て管にぶつかり、よけるために曲がる（2026-12-24 ユーザー「基本的に線をまっすぐに」）
+ */
+function shaftSpot(c: Vec2, walls: W[], clear: (p: Vec2) => boolean, taken: Vec2[]): Vec2 | null {
   const n = Math.floor(SHAFT_R / RISER_STEP);
   const spots: Vec2[] = [];
   for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) spots.push({ x: c.x + i * RISER_STEP, y: c.y + j * RISER_STEP });
@@ -54,7 +58,9 @@ function shaftSpot(c: Vec2, walls: W[], clear: (p: Vec2) => boolean): Vec2 | nul
     if (Math.hypot(p.x - (w.a.x + (w.b.x - w.a.x) * t), p.y - (w.a.y + (w.b.y - w.a.y) * t)) < w.t / 2 + SHAFT_WALL) return false;
     return !(cross(c, p, w.a) * cross(c, p, w.b) < 0 && cross(w.a, w.b, c) * cross(w.a, w.b, p) < 0);
   });
-  return spots.filter((p) => d(p) < SHAFT_R && clear(p) && free(p)).sort((p, q) => d(p) - d(q))[0] ?? null;
+  const near = taken.filter((q) => d(q) < 2 * SHAFT_R);
+  const inLine = (p: Vec2) => near.filter((q) => Math.abs(q.x - p.x) < RISER_CLEAR || Math.abs(q.y - p.y) < RISER_CLEAR).length;
+  return spots.filter((p) => d(p) < SHAFT_R && clear(p) && free(p)).sort((p, q) => inLine(p) - inLine(q) || d(p) - d(q))[0] ?? null;
 }
 
 /** 壁を探す数（いちばん近い壁の場所が埋まっていれば、次に近い壁へ） */
@@ -85,7 +91,7 @@ export function upperRiserPath(doc: Doc, floorId: string, port: Vec3, depth: num
   // 1 階のパイプスペースが近くにあればそこへ（近い順）
   const away = (p: Vec2) => Math.hypot(p.x - port.x, p.y - port.y);
   for (const s of (opts.slope ? [] : shaftsOn(doc, base.id)).filter((p) => away(p) <= SHAFT_REACH).sort((p, q) => away(p) - away(q))) {
-    const p = shaftSpot(s, walls, clear);
+    const p = shaftSpot(s, walls, clear, taken);
     if (p) return away(p) < 5 ? straight : via(p);
   }
 

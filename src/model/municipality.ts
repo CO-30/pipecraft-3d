@@ -108,6 +108,9 @@ export type SlopeFormat = MunicipalityProfile['profileTable']['slopeFormat'];
 
 export const DEFAULT_COLORS: MunicipalityProfile['colors'] = { newWork: '#d91e18', existing: '#1d4ed8', public: '#1f2328' };
 
+/** 南部水道企業団（南風原町・八重瀬町）のメーター部材の注記枠（受理された実物。㎜ は実物どおり全角） */
+const NANBU_METER_NOTE = ['逆止弁付シモク{d}', '量水器{d}㎜', '伸縮止水栓{d}㎜', '壁埋込'];
+
 export const STANDARD_PROFILE: MunicipalityProfile = {
   id: 'standard',
   name: '標準（下水道協会方式を参考）',
@@ -148,11 +151,14 @@ export const STANDARD_PROFILE: MunicipalityProfile = {
   riser: { lineStyle: 'single', diameterLabelPos: 'above', showFloorLines: true, heightLabel: 'FL+' },
   paper: { size: 'A3', orientation: 'landscape', titleBlockFields: ['工事名', '申請者', '施工者', '図面名', '縮尺', '作成日'], headerFields: [] },
   colors: { ...DEFAULT_COLORS },
+  // 給水の取出しは、南部水道企業団で受理された実物の書き方と標準の値（2026-12-24 ユーザー「正解に忠実に合わせる」）
+  water: { publicPipeLabel: '配水管', meterNote: NANBU_METER_NOTE, intakeStyle: 'nanbu', intakeDefault: { main: { material: 'HIVP', diameter: 75 }, service: 'PE' } },
 };
 
 /** standard を基に、自治体の公開資料で確認できた項目だけを上書きする */
 function municipal(over: Partial<Omit<MunicipalityProfile, 'paper' | 'profileTable' | 'colors'>> & { paper?: Partial<MunicipalityProfile['paper']>; profileTable?: Partial<MunicipalityProfile['profileTable']>; colors?: Partial<MunicipalityProfile['colors']> } & Pick<MunicipalityProfile, 'id' | 'name' | 'source' | 'unverified'>): MunicipalityProfile {
-  const base = structuredClone(STANDARD_PROFILE);
+  // 給水の取出しの書き方は自治体ごとに決める（標準のものを引き継がない）
+  const { water: _water, ...base } = structuredClone(STANDARD_PROFILE);
   // 配列・オブジェクトを standard や他のプロファイルと共有しない（どこかで破壊的に変えても波及しないように）
   return structuredClone({ ...base, ...over, paper: { ...base.paper, ...(over.paper ?? {}) }, profileTable: { ...base.profileTable, ...(over.profileTable ?? {}) }, colors: { ...base.colors, ...(over.colors ?? {}) } });
 }
@@ -173,8 +179,6 @@ const NANBU_WATER: { paper: Partial<MunicipalityProfile['paper']>; riser: Munici
  * 南部の自治体はいずれも「日本下水道協会の責任技術者講習用テキストどおり」「新設＝赤・既設＝青・公共＝黒」で、
  * 表の行や最小勾配などの細部は公開されていない。未確認の項目は unverified に入れて図面に「要確認」と出す。
  */
-/** 南部水道企業団（南風原町・八重瀬町）のメーター部材の注記枠（大底邸の実物。㎜ は実物どおり全角） */
-const NANBU_METER_NOTE = ['逆止弁付シモク{d}', '量水器{d}㎜', '伸縮止水栓{d}㎜', '壁埋込'];
 
 export const MUNICIPAL_PROFILES: MunicipalityProfile[] = [
   municipal({

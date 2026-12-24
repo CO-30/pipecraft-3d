@@ -7,7 +7,7 @@
  */
 import type { Doc } from '../model/doc';
 import { edgeLength, roadLines } from '../model/site';
-import { around, LabelPlacer, textWidth, type LabelLine } from './labelLayout';
+import { alongLine, around, LabelPlacer, textWidth, type LabelLine } from './labelLayout';
 import { chainLine, GRAY, type Sheet } from './sheet';
 
 /** 敷地境界・道路の線と文字（白黒でも濃く見える灰） */
@@ -29,10 +29,66 @@ export function sitePoints(doc: Doc): { x: number; y: number }[] {
   return pts;
 }
 
+/** 敷地境界と道路の線（折れ線。実寸 mm） */
+export function siteShapes(doc: Doc): { x: number; y: number }[][] {
+  const bnd = boundaryOf(doc);
+  if (!bnd) return [];
+  return [[...bnd, bnd[0]], ...(doc.site?.roads ?? []).flatMap((r) => { const g = roadLines(bnd, r); return g?.far ? [g.far, g.center!, [g.edge[0], g.far[0]], [g.edge[1], g.far[1]]] : []; })];
+}
+
 /** 道路の名前の行: 「法42条1項1号道路 区8-1号線」（実物の書き方）。種類だけ・名前だけのときはそれだけ */
 export function roadTitle(r: { name?: string; kind?: string }): string | undefined {
   const t = [r.kind ? `${r.kind}道路` : '', r.name ?? ''].filter(Boolean).join(' ');
   return t || undefined;
+}
+
+/**
+ * 敷地境界と道路（南部水道企業団で受理された給水平面図の書き方）: 細い黒の実線と角の点、
+ * 線に沿って片側に「道路境界線」、反対側に長さ。道路は中心線も実線で、幅の寸法線に「道路幅員」と幅、中心線に沿って道路の種類と名前
+ */
+export function drawSiteSolid({ sheet, placer, later, X, Y }: PlanCtx, doc: Doc): void {
+  const bnd = boundaryOf(doc);
+  if (!bnd) return;
+  const roads = doc.site?.roads ?? [], INK = '#1f2328', size = 2.2;
+  type Line = [number, number, number, number];
+  const seg = (a: { x: number; y: number }, b: { x: number; y: number }): Line => [X(a.x), Y(a.y), X(b.x), Y(b.y)];
+  // 自分の線に沿って書く文字は、斜めの線でもその線を避けない（id で見分ける）
+  const id = (l: Line) => `site:${l.join()}`;
+  const line = (l: Line) => { sheet.ops.push({ t: 'line', x1: l[0], y1: l[1], x2: l[2], y2: l[3], w: 0.18, color: INK }); placer.blockSeg(...l, id(l)); };
+  const dot = (x: number, y: number) => sheet.ops.push({ t: 'circle', cx: x, cy: y, r: 0.4, fill: INK, stroke: INK, lw: 0.1 });
+  /** 線に沿って書く。線が短ければ横に出す */
+  const label = (l: Line, s: string) => {
+    const t: LabelLine = { s, size, color: INK };
+    later.push(() => placer.place([...alongLine(...l, t), ...around((l[0] + l[2]) / 2, (l[1] + l[3]) / 2, [t], { gap: 0.8, maxDist: 25 }).map((c) => ({ ...c, penalty: c.penalty + 200 }))], { ignoreSeg: id(l) }));
+  };
+  bnd.forEach((A, i) => {
+    const l = seg(A, bnd[(i + 1) % bnd.length]);
+    line(l);
+    dot(l[0], l[1]);
+    label(l, roads.some((r) => r.edge === i) ? '道路境界線' : '隣地境界線');
+    label(l, (edgeLength(bnd, i) / 1000).toFixed(3));
+  });
+  for (const r of roads) {
+    const g = roadLines(bnd, r);
+    if (!g) continue;
+    if (!g.far) {
+      const nm = roadTitle(r), m = { x: (g.edge[0].x + g.edge[1].x) / 2 + g.out.x * 1500, y: (g.edge[0].y + g.edge[1].y) / 2 + g.out.y * 1500 };
+      if (nm) later.push(() => placer.place(around(X(m.x), Y(m.y), [{ s: nm, size, color: INK }], { gap: 0.6, maxDist: 25 })));
+      continue;
+    }
+    const far = seg(...g.far), center = seg(...g.center!);
+    line(far);
+    line(center);
+    // 幅の寸法線は道路の片方の端に 1 本（読み取った幅は 1 つなので、反対の端には書かない）
+    const width = seg(g.edge[0], g.far[0]);
+    line(width);
+    dot(width[2], width[3]);
+    label(width, '道路幅員');
+    label(width, r.width!.toLocaleString('en-US'));
+    if (r.kind) label(center, `${r.kind}道路`);
+    if (r.name) label(center, r.name);
+    label(center, '道路中心線');
+  }
 }
 
 /** 敷地境界（一点鎖線）と道路 */
@@ -79,6 +135,7 @@ export function drawGroundMarks({ sheet, placer, later, X, Y }: PlanCtx, doc: Do
       if (t) {
         const tw = textWidth(t.s, t.size), x0 = t.anchor === 'middle' ? t.x - tw / 2 : t.anchor === 'end' ? t.x - tw : t.x;
         sheet.ops.push({ t: 'rect', x: x0 - 0.8, y: t.y - t.size * 0.95, w: tw + 1.6, h: t.size * 1.3, lw: 0.2 });
+        placer.block({ x1: x0 - 0.8, y1: t.y - t.size * 0.95, x2: x0 + tw + 0.8, y2: t.y + t.size * 0.35 });
       }
     });
   }

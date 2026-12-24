@@ -28,9 +28,13 @@ describe('resolveIntake: 量水器と道路から取出し（分水栓・引込�
     expect(r.meter.x).toBeCloseTo(-1500, 0);
     expect(r.serviceLenMm).toBeCloseTo(3250, 0);
     expect(r.roadEdge).toBe(0);
-    // 既定: 配水管 HIVP φ50・引込 HI・口径は量水器につながる給水管の最大（headerHouse は 20）
-    expect(r.main).toEqual({ material: 'HIVP', diameter: 50 });
-    expect(r.service).toEqual({ material: 'HI', diameter: 20 });
+    // 標準: 受理された給水平面図の 配水管 HIVP φ75・引込 PE。口径は量水器につながる給水管の最大（headerHouse は 20）
+    expect(r.main).toEqual({ material: 'HIVP', diameter: 75 });
+    expect(r.service).toEqual({ material: 'PE', diameter: 20 });
+    // 標準の値を決めていない自治体は φ50・HI
+    const u = resolveIntake(withSite(5000), BUILTIN_PROFILES.find((p) => p.id === 'uruma')!);
+    if ('reason' in u) throw new Error(u.reason);
+    expect([u.main, u.service]).toEqual([{ material: 'HIVP', diameter: 50 }, { material: 'HI', diameter: 20 }]);
   });
   test('道路が 2 本（角地）なら近い中心線を選ぶ', () => {
     const r = resolveIntake(withSite(5000, true));

@@ -192,6 +192,8 @@ export const siteSchema = z.object({
   }).optional().catch(undefined),
   /** 給水平面図の建物の中の描き方（2026-12-22 追加。省略可） */
   waterPlanInside: z.enum(['blank', 'walls']).optional().catch(undefined),
+  /** 平面図の階の並べ方（2026-12-24 追加。省略＝自動） */
+  planFloors: z.enum(['column', 'row']).optional().catch(undefined),
 });
 
 /** 図面・3D のメモ（v5 の途中で追加したため省略可） */

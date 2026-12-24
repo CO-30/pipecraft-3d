@@ -4,7 +4,7 @@ import { buildSupplyTree, type SupplyTree } from './hydraulics/supplyTree';
 import { calcSupply } from './hydraulics/calc';
 import { resolveSupplyRules } from './hydraulics/supplyRules';
 import { isPB } from './materials';
-import { routeSupplies, UNDERFLOOR_Z } from './supplyRoute';
+import { routeSupplies, supplyBends, UNDERFLOOR_Z } from './supplyRoute';
 import { supplyHouse } from './testSupplyHouse';
 import { dropFixturePipes } from './dropPipes';
 import { placeFixture, moveFixture, portNodes } from './fixtures';
@@ -71,23 +71,48 @@ describe('給水・給湯を床下でつなぐ（案）', () => {
     const out = Object.values(r.doc.network.nodes).find((n) => n.fixtureId === h.ids.heater && n.portId === 'out')!;
     expect([...hotReach(r.doc, out.id)].sort()).toEqual([h.ids.kitchen, h.ids.washbasin].sort());
   });
+  test('給湯器から給湯ヘッダーまでは、3 口までなら PB16（受理図「PB16×9.4」・給湯ヘッダー3P）。器具への枝は 13', () => {
+    const net = r.doc.network;
+    const inPort = Object.values(net.nodes).find((n) => n.portId === 'in' && n.fixtureId && r.doc.fixtures[n.fixtureId].type === 'hotWaterHeader')!;
+    expect(segmentsAt(net, inPort.id).map((s) => s.diameter)).toEqual([16]);
+    expect(Object.values(net.segments).filter((s) => s.system === 'hotWater' && s.diameter === 20).every((s) => s.material === 'ベンリカン')).toBe(true);
+  });
   test('ヘッダーは床下（設置面 −400）に給水・給湯 1 台ずつ', () => {
     const hs = Object.values(r.doc.fixtures).filter((f) => f.type === 'waterHeader' || f.type === 'hotWaterHeader');
     expect(hs.map((f) => f.type).sort()).toEqual(['hotWaterHeader', 'waterHeader']);
     expect(hs.every((f) => f.params?.mountZ === -400)).toBe(true);
     expect(r.headers).toBe(2);
   });
-  test('内部の立上りは人通口を通って貫通しない。外周の貫通は 2（床下への給水・給湯の入口。給湯器の入口は外の HI から）', () => {
-    expect(r.crossings).toBe(0);
+  test('基本的にまっすぐ: ヘッダーから器具への枝は 2 回まで、引込からヘッダーまでは 1 回までしか曲がらない（2026-12-24 ユーザー）', () => {
+    expect(supplyBends(r.doc)).toBeLessThanOrEqual(8); // 前は 15
+    const net = r.doc.network, zU = UNDERFLOOR_Z;
+    for (const f of Object.values(r.doc.fixtures).filter((x) => x.type === 'waterHeader' || x.type === 'hotWaterHeader')) for (const port of portNodes(net, f.id)) {
+      let seg = segmentsAt(net, port.id)[0], at = port.id, bends = 0, dir: { x: number; y: number } | null = null;
+      while (seg) {
+        const o = seg.a === at ? seg.b : seg.a, a = net.nodes[at].pos, b = net.nodes[o].pos, L = Math.hypot(b.x - a.x, b.y - a.y);
+        if (L < 1 || Math.abs(a.z - zU) > 1) break;
+        const d = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+        expect(Math.min(Math.abs(d.x), Math.abs(d.y))).toBeLessThan(0.01); // 斜めの管が無い
+        if (dir && dir.x * d.x + dir.y * d.y < 0.99) bends++;
+        dir = d; at = o;
+        const next = segmentsAt(net, o).filter((x) => x.id !== seg!.id);
+        seg = next.length === 1 ? next[0] : undefined!;
+      }
+      expect(bends).toBeLessThanOrEqual(port.portId === 'in' ? 1 : 2);
+    }
+  });
+  test('外周の貫通は 2（床下への給水・給湯の入口。給湯器の入口は外の HI から）。内部の立上りは、曲がって人通口へ回るよりまっすぐ抜ける（1 本につき 1 か所まで）', () => {
+    expect(r.crossings).toBeLessThanOrEqual(r.connected.water + r.connected.hot);
     expect(r.sleeves).toBe(2);
   });
-  test('床下の給水管は PB、地中の管は HIVP', () => {
+  test('床下の給水管はヘッダーまで HIVP（受理図「HI20×6.8」）、器具への枝は PB。地中の管は HIVP', () => {
     const net = r.doc.network;
     const segs = Object.values(net.segments).filter((s) => s.system === 'water');
     const inHouse = (p: { x: number; y: number }) => p.x > 75 && p.x < 7925 && p.y > 75 && p.y < 5925;
     const under = segs.filter((s) => net.nodes[s.a].pos.z === UNDERFLOOR_Z && net.nodes[s.b].pos.z === UNDERFLOOR_Z && inHouse(net.nodes[s.a].pos) && inHouse(net.nodes[s.b].pos));
     expect(under.length).toBeGreaterThan(0);
-    expect(under.every((s) => isPB(s.material))).toBe(true);
+    expect(under.filter((s) => s.diameter === 13).length).toBeGreaterThan(0);
+    expect(under.every((s) => (s.diameter === 13 ? isPB(s.material) : s.material === 'HIVP'))).toBe(true);
     // 地中で基礎貫通スリーブ（KSS）を通る所は PB のまま、基礎の外で HIVP に替える
     const away = (p: { x: number; y: number }) => p.x < -400 || p.x > 8400 || p.y < -400 || p.y > 6400;
     const buried = segs.filter((s) => net.nodes[s.a].pos.z < -611 && net.nodes[s.b].pos.z < -611 && (away(net.nodes[s.a].pos) || away(net.nodes[s.b].pos)));
