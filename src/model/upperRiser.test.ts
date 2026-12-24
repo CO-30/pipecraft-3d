@@ -100,6 +100,15 @@ describe('1 階のパイプスペース（PS）があれば、立て管をそこ
       taken.push({ x: e.x, y: e.y });
     }
   });
+  it('PS の中の 3 本目までは、縦にも横にも並べない（床下からまっすぐ来た管が、手前の立て管にぶつからない）', () => {
+    const { doc, f2 } = withPs();
+    const taken: { x: number; y: number }[] = [];
+    for (let i = 0; i < 3; i++) {
+      const e = upperRiserPath(doc, f2, { x: 3300, y: 5000, z: 3100 }, 300, taken).at(-1)!;
+      for (const q of taken) { expect(Math.abs(q.x - e.x)).toBeGreaterThanOrEqual(100); expect(Math.abs(q.y - e.y)).toBeGreaterThanOrEqual(100); }
+      taken.push({ x: e.x, y: e.y });
+    }
+  });
   it('PS が遠い（4.5m 超）器具は、これまでどおり近い壁ぎわへ', () => {
     const { doc, f2 } = withPs();
     expect(upperRiserPath(doc, f2, { x: 7000, y: 1000, z: 3100 }, 300, []).at(-1)!.x).not.toBeCloseTo(ps.x, 0);

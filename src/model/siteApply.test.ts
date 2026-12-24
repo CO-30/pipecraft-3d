@@ -33,6 +33,22 @@ describe('配置図の内容を工事に入れる（applySite）', () => {
     const old = { ...emptyDoc(), building: b, site: { siteAreaRead: 999 } };
     expect(applySite(old, b.floors[0].id, { items: [], levels: [], boundary: { ...boundary, areaRead: undefined } }).doc.site?.siteAreaRead).toBeUndefined();
   });
+  it('メーターは入口を道路の側・出口を敷地の中へ向けて置く（引込とメーターがまっすぐ並ぶ）。道路が読めなければこれまでの向き', () => {
+    const b = createBuildingFromDims({ width: 8000, depth: 6000, floors: 1, floorHeight: 2900, wallThickness: 150, slabThickness: 200 });
+    const pts = [{ x: -3000, y: -2000 }, { x: 11000, y: -2000 }, { x: 11000, y: 9000 }, { x: -3000, y: 9000 }];
+    const mid = [{ x: 4000, y: -1500 }, { x: 10500, y: 3000 }, { x: 4000, y: 8500 }, { x: -2500, y: 3000 }];
+    const inward = [{ x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }, { x: 1, y: 0 }];
+    for (const edge of [0, 1, 2, 3]) {
+      const r = applySite({ ...emptyDoc(), building: b }, b.floors[0].id, { items: [{ type: 'waterMeter', ...mid[edge] }], levels: [], boundary: { pts, roads: [{ edge, width: 6000 }], byText: true, labeledEdges: 4 } });
+      const m = Object.values(r.doc.fixtures).find((f) => f.type === 'waterMeter')!;
+      const [i, o] = ['in', 'out'].map((id) => portNodes(r.doc.network, m.id).find((n) => n.portId === id)!.pos);
+      const L = Math.hypot(o.x - i.x, o.y - i.y);
+      expect((o.x - i.x) / L).toBeCloseTo(inward[edge].x, 5);
+      expect((o.y - i.y) / L).toBeCloseTo(inward[edge].y, 5);
+    }
+    const none = applySite({ ...emptyDoc(), building: b }, b.floors[0].id, { items: [{ type: 'waterMeter', x: 4000, y: 8500 }], levels: [] });
+    expect(Object.values(none.doc.fixtures)[0].rotation ?? 0).toBe(0);
+  });
   it('配置図の真北の向きを入れる。手で入れた方位があれば上書きしない', () => {
     const b = createBuildingFromDims({ width: 8000, depth: 6000, floors: 1, floorHeight: 2900, wallThickness: 150, slabThickness: 200 });
     expect(applySite({ ...emptyDoc(), building: b }, b.floors[0].id, { items: [], levels: [], north: 323 }).doc.site?.north).toBe(323);

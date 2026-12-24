@@ -197,7 +197,7 @@ export function buildIsometric(doc: Doc, kind: IsoKind, profile: MunicipalityPro
   // 線の長さは見栄え（NO SCALE。全体の 0.35 倍）、文字の長さだけ実長。向きは実際の方位の投影
   let intake: { serviceDiameter: number } | undefined;
   if (kind === 'water') {
-    const r = resolveIntake(doc);
+    const r = resolveIntake(doc, profile);
     const meterFx = Object.values(doc.fixtures).find((f) => f.type === 'waterMeter');
     const meterPt = meterFx && points.find((q) => net.nodes[q.nodeId]?.fixtureId === meterFx.id);
     if (!('reason' in r) && meterPt) {

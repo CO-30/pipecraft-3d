@@ -25,11 +25,11 @@ function pipesThrough(doc: Doc, type: 'waterHeader' | 'hotWaterHeader', zz = z) 
 }
 
 describe('ヘッダーを先の管の上に置かない', () => {
-  test('今まで: この家では給湯ヘッダーは給湯器の入口の内側（y=825 の列。給水ヘッダー 8 口で幅が広がり x=2950）に置かれる', () => {
+  test('今まで: この家では給湯ヘッダーは給湯器の入口の内側（y=825 の列。2026-12-24 から、給湯器の入口からまっすぐ入り、枝の曲がりと長さが少ない所 x=2150）に置かれる', () => {
     const h = supplyHouse();
     const r = routeSupplies(h.doc, { headers: 'use' });
     const hot = Object.values(r.doc.fixtures).find((f) => f.type === 'hotWaterHeader')!;
-    expect({ x: hot.x, y: hot.y }).toEqual({ x: 2950, y: 825 });
+    expect({ x: hot.x, y: hot.y }).toEqual({ x: 2150, y: 825 });
   });
   test('そこを給水の管が通っていれば、そこを避けて給湯ヘッダーを置き、入口へつなぐ', () => {
     const h = supplyHouse();

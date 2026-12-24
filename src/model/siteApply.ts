@@ -3,9 +3,30 @@
  * 敷地の高さを先に入れるので、ますの深さ（標準の管底）はその場所の地面から決まる
  */
 import type { Doc } from './doc';
-import { placeFixture } from './fixtures';
+import { placeFixture, type Rotation } from './fixtures';
+import type { Vec2 } from './building';
+import { roadLines } from './site';
 import type { SiteResult } from './planRead/assemble';
 import { markDownstream, pickOutletManhole, SEWER_OUT_REACH } from './drainOutlet';
+
+/** メーターの向き: 入口を、いちばん近い道路の側へ向ける（引込 → メーター → 建物がまっすぐ並ぶ）。道路が読めていなければ 0 */
+export function meterRotation(doc: Doc, p: Vec2): Rotation {
+  const pts = doc.site?.boundary;
+  if (!pts?.length) return 0;
+  let best: { d: number; out: Vec2 } | null = null;
+  for (const r of doc.site?.roads ?? []) {
+    const l = roadLines(pts, r);
+    if (!l) continue;
+    const [a, b] = l.edge, L2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / L2));
+    const d = Math.hypot(p.x - (a.x + (b.x - a.x) * t), p.y - (a.y + (b.y - a.y) * t));
+    if (!best || d < best.d) best = { d, out: l.out };
+  }
+  if (!best) return 0;
+  // 回さないとき入口は −x の側。出口（反対側）が敷地の中を向くように、90° ごとに丸める
+  const inward = (Math.round(Math.atan2(-best.out.y, -best.out.x) / (Math.PI / 2)) * 90 + 360) % 360;
+  return inward as Rotation;
+}
 
 export function applySite(doc: Doc, floorId: string, site: SiteResult): { doc: Doc; placed: number } {
   let cur: Doc = { ...doc, site: { ...(doc.site ?? {}), ...(site.levels.length ? { groundPoints: site.levels.map((l) => ({ x: l.x, y: l.y, gl: l.gl })) } : {}) } };
@@ -20,7 +41,7 @@ export function applySite(doc: Doc, floorId: string, site: SiteResult): { doc: D
   let placed = 0;
   const ids: string[] = [];
   for (const it of site.items) {
-    const r = placeFixture(cur, floorId, it.type, { x: it.x, y: it.y });
+    const r = placeFixture(cur, floorId, it.type, { x: it.x, y: it.y }, it.type === 'waterMeter' ? meterRotation(cur, it) : 0);
     if (r.fixtureId) { cur = r.doc; placed++; ids.push(r.fixtureId); }
   }
   // 公共ますの記号が無く「下水引込へ」と書いてあれば、その近くの汚水マスを下流端にする（自動でつなぐ・申請図面の下流端）

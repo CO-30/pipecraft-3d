@@ -2,19 +2,20 @@
  * 給水の取出し（配水管・サドル分水栓・引込）の自動計算（純関数）。
  * 位置は工事データから決める: 量水器（waterMeter の器具）から、幅員の入った道路の中心線へ最短の点＝分水栓。
  * 量水器・敷地境界・道路の幅員が揃わなければ描かない（reason を返す。無いものを作って書かない）。
- * 文言・管種の既定: 配水管 HIVP φ50・引込 HI。口径は量水器につながる給水管の最大（無ければ 20）。
+ * 管種の既定は自治体の様式（water.intakeDefault。無ければ 配水管 HIVP φ50・引込 HI）。口径は量水器につながる給水管の最大（無ければ 20）。
  * 実物（うるま市タニ邸・糸満市上地邸・八重瀬町大底邸、2026-12-07）の書き方は
  * docs/superpowers/specs/2026-12-07-water-intake-design.md
  */
 import type { Doc } from './doc';
 import type { Vec2 } from './building';
+import { intakeDefaultOf, resolveProfile, type MunicipalityProfile } from './municipality';
 import { roadLines } from './site';
 
 export type Intake = {
   tap: Vec2;
   meter: Vec2;
   roadEdge: number;
-  /** 配水管を描く線（境界から幅員の 1/4。道路中心線の一点鎖線と重ならない位置） */
+  /** 配水管を描く線（境界から mainOffset、無ければ幅員の 1/4。道路中心線の一点鎖線と重ならない位置） */
   mainLine: [Vec2, Vec2];
   main: { material: string; diameter: number };
   service: { material: string; diameter: number };
@@ -41,20 +42,21 @@ export function meterDiameter(doc: Doc): number {
   return d || 20;
 }
 
-/** 取出しを自動で決める。決められないときは理由（日本語 1 文） */
-export function resolveIntake(doc: Doc): Intake | { reason: string } {
+/** 取出しを自動で決める。決められないときは理由（日本語 1 文）。profile: 標準の値を取る様式（省略時は工事に選んである同梱の様式） */
+export function resolveIntake(doc: Doc, profile: MunicipalityProfile = resolveProfile(doc.site?.municipalityProfileId, [])): Intake | { reason: string } {
   const meterFx = Object.values(doc.fixtures).find((f) => f.type === 'waterMeter');
   if (!meterFx) return { reason: '量水器を置くと配水管と分水栓を描けます' };
   const meter = { x: meterFx.x, y: meterFx.y };
   const pts = doc.site?.boundary;
+  const w = doc.site?.waterIntake;
   const roads = doc.site?.roads ?? [];
   if (!pts?.length || !roads.length) return { reason: '敷地境界と道路を入れると配水管と分水栓を描けます' };
-  // 幅員の入った道路のうち、量水器にいちばん近いもの。配水管は境界から幅員の 1/4 の位置（中心線と重ねない）
+  // 幅員の入った道路のうち、量水器にいちばん近いもの。配水管は境界から mainOffset（道路の中に収める）、無ければ幅員の 1/4 の位置（中心線と重ねない）
   let best: { edge: number; mainLine: [Vec2, Vec2]; near: { q: Vec2; t: number; d: number } } | undefined;
   for (const r of roads) {
     const lines = roadLines(pts, r);
     if (!lines || !r.width) continue;
-    const q = r.width / 4;
+    const q = Math.min(r.width, w?.mainOffset ?? r.width / 4);
     const mainLine: [Vec2, Vec2] = [
       { x: lines.edge[0].x + lines.out.x * q, y: lines.edge[0].y + lines.out.y * q },
       { x: lines.edge[1].x + lines.out.x * q, y: lines.edge[1].y + lines.out.y * q },
@@ -66,15 +68,15 @@ export function resolveIntake(doc: Doc): Intake | { reason: string } {
   const [a, b] = best.mainLine;
   const L = Math.hypot(b.x - a.x, b.y - a.y);
   // 分水栓: 最短の点から、手直し（辺に沿って mm）。配水管の線の端で止まる
-  const off = doc.site?.waterIntake?.tapOffset ?? 0;
+  const off = w?.tapOffset ?? 0;
   const t = L ? Math.max(0, Math.min(1, best.near.t + off / L)) : 0;
   const tap = { x: Math.round(a.x + (b.x - a.x) * t), y: Math.round(a.y + (b.y - a.y) * t) };
   const d = meterDiameter(doc);
-  const w = doc.site?.waterIntake;
+  const std = intakeDefaultOf(profile);
   return {
     tap, meter, roadEdge: best.edge, mainLine: best.mainLine,
-    main: w?.main ?? { material: 'HIVP', diameter: 50 },
-    service: { material: w?.service?.material ?? 'HI', diameter: d },
+    main: w?.main ?? std.main,
+    service: { material: w?.service?.material ?? std.service, diameter: d },
     serviceLenMm: Math.hypot(tap.x - meter.x, tap.y - meter.y),
   };
 }

@@ -122,8 +122,8 @@ test('敷地と道路を入れると、給水平面図に取出し（配水管�
   await page.getByTestId('shinsei-kind-wplan').click();
   const preview = page.getByTestId('shinsei-preview');
   await expect(preview).toContainText('サドル分水栓');
-  await expect(preview).toContainText('市配水管');
-  await expect(preview).toContainText('HIVPφ50');
+  await expect(preview).toContainText('配水管');
+  await expect(preview).toContainText('HIVPφ75');
   // 見本の家は 2 階に給水があるので、他の階への立て管の旗（凡例の行）
   await expect(preview).toContainText('他の階への立て管');
   await page.screenshot({ path: evidence('site-intake-01-wplan') });
@@ -178,11 +178,22 @@ test('給水平面図は 2 階を 1 階の下に並べ、壁・器具の形も�
   await page.getByTestId('open-shinsei').click();
   await page.getByTestId('shinsei-kind-wplan').click();
   const preview = page.getByTestId('shinsei-preview');
-  await expect(preview).toContainText('法42条1項1号道路 区8-1号線');
+  await expect(preview).toContainText('法42条1項1号道路');
+  await expect(preview).toContainText('区8-1号線');
+  // 階の並び: 自動（2 階は 1 階の下）→ 左右 → 上下
+  const floorName = async (name: string) => (await preview.locator('text', { hasText: new RegExp(`^${name}$`) }).evaluateAll((ts) => ts.map((t) => ({ x: Number(t.getAttribute('x')), y: Number(t.getAttribute('y')), size: Number(t.getAttribute('font-size')) })))).sort((a, b) => b.size - a.size)[0];
+  const layout = async () => { const [a, b] = [await floorName('1階'), await floorName('2階')]; return b.y - a.y > 20 ? '上下' : a.x - b.x > 20 ? '左右' : '?'; };
+  await expect(page.getByTestId('plan-floors-auto')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('plan-floors-row').click();
+  await expect.poll(layout).toBe('左右');
+  await page.screenshot({ path: evidence('site-wplan-row') });
+  await page.getByTestId('plan-floors-column').click();
+  await expect.poll(layout).toBe('上下');
+  await page.screenshot({ path: evidence('site-wplan-column') });
   const blankBox = page.getByTestId('wplan-blank');
   // 既定は受理図どおり建物の中の壁・器具の形も描く。「建物の中を空白にする」で外壁と器具の名前だけ
   await expect(blankBox).not.toBeChecked();
-  const fixtureShapes = () => preview.locator('polyline[stroke="#9ca3af"]').count();
+  const fixtureShapes = () => preview.locator('polyline[stroke="#6b7280"]').count();
   await expect.poll(fixtureShapes).toBeGreaterThan(1);
   const walls = await fixtureShapes();
   await blankBox.check();

@@ -204,9 +204,13 @@ test('南風原町の下水道の図面は受理された実物（2026-11-18）�
 
 describe('給水の取出しの文言（water）: 実物3邸（2026-12-07 入手）どおり', () => {
   const by = (id: string) => BUILTIN_PROFILES.find((p) => p.id === id)!;
+  test('標準は受理された給水平面図の書き方。ほかの自治体は引き継がない', () => {
+    expect(STANDARD_PROFILE.water).toMatchObject({ publicPipeLabel: '配水管', intakeStyle: 'nanbu', intakeDefault: { main: { material: 'HIVP', diameter: 75 }, service: 'PE' } });
+    expect(BUILTIN_PROFILES.filter((p) => p.water?.intakeStyle === 'nanbu').map((p) => p.id).sort()).toEqual(['haebaru', 'standard', 'yaese']);
+  });
   test('schema: water は省略可。waterOf の既定は 市配水管・meterNote 空', () => {
     expect(municipalityProfileSchema.safeParse(STANDARD_PROFILE).success).toBe(true);
-    expect(waterOf(STANDARD_PROFILE)).toEqual({ publicPipeLabel: '市配水管', meterNote: [] });
+    expect(waterOf({ ...STANDARD_PROFILE, water: undefined })).toEqual({ publicPipeLabel: '市配水管', meterNote: [] });
     const r = municipalityProfileSchema.safeParse({ ...STANDARD_PROFILE, water: { publicPipeLabel: '町配水管', meterNote: ['量水器{d}mm'] } });
     expect(r.success && r.data.water?.publicPipeLabel).toBe('町配水管');
   });

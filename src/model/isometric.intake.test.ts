@@ -9,7 +9,7 @@ const withRoad = (doc = headerHouse()): Doc => ({ ...doc, site: { ...doc.site, b
 
 describe('給水立面図（アイソメ）の取出し: 配水管・サドル分水栓・引込', () => {
   test('境界＋幅員つき道路＋量水器 → 配水管(publicMain)・引込(実長の文字)・分水栓(tapping)・注記枠の口径が入る', () => {
-    const iso = buildIsometric(withRoad(), 'water', STANDARD_PROFILE);
+    const iso = buildIsometric(withRoad(), 'water', { ...STANDARD_PROFILE, water: undefined });
     const main = iso.lines.filter((l) => l.publicMain);
     expect(main).toHaveLength(1);
     expect(main[0].label).toBe(''); // 2行の大きな名前は描画側で付ける（×長さ は書かない）

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { headerHouse } from '../export/testWaterHouse';
 import type { Doc } from './doc';
+import { BUILTIN_PROFILES } from './municipality';
 import { resolveIntake } from './waterIntake';
 
 /** headerHouse（量水器 (-1500,-1000)）に敷地境界と南側の道路を足す */
@@ -27,9 +28,13 @@ describe('resolveIntake: 量水器と道路から取出し（分水栓・引込�
     expect(r.meter.x).toBeCloseTo(-1500, 0);
     expect(r.serviceLenMm).toBeCloseTo(3250, 0);
     expect(r.roadEdge).toBe(0);
-    // 既定: 配水管 HIVP φ50・引込 HI・口径は量水器につながる給水管の最大（headerHouse は 20）
-    expect(r.main).toEqual({ material: 'HIVP', diameter: 50 });
-    expect(r.service).toEqual({ material: 'HI', diameter: 20 });
+    // 標準: 受理された給水平面図の 配水管 HIVP φ75・引込 PE。口径は量水器につながる給水管の最大（headerHouse は 20）
+    expect(r.main).toEqual({ material: 'HIVP', diameter: 75 });
+    expect(r.service).toEqual({ material: 'PE', diameter: 20 });
+    // 標準の値を決めていない自治体は φ50・HI
+    const u = resolveIntake(withSite(5000), BUILTIN_PROFILES.find((p) => p.id === 'uruma')!);
+    if ('reason' in u) throw new Error(u.reason);
+    expect([u.main, u.service]).toEqual([{ material: 'HIVP', diameter: 50 }, { material: 'HI', diameter: 20 }]);
   });
   test('道路が 2 本（角地）なら近い中心線を選ぶ', () => {
     const r = resolveIntake(withSite(5000, true));
@@ -94,5 +99,33 @@ describe('独立レビューの指摘（M-3）: 選択と異常データ', () =>
     const r = resolveIntake(out);
     if ('reason' in r) throw new Error(r.reason);
     expect(Number.isFinite(r.tap.x) && Number.isFinite(r.tap.y) && Number.isFinite(r.serviceLenMm)).toBe(true);
+  });
+});
+
+describe('自治体の標準の値（受理された給水平面図から）と、配水管の位置', () => {
+  const at = (id?: string, waterIntake?: NonNullable<Doc['site']>['waterIntake']): Doc => { const d = withSite(6000); return { ...d, site: { ...d.site, ...(id ? { municipalityProfileId: id } : {}), ...(waterIntake ? { waterIntake } : {}) } }; };
+  const ok = (...a: Parameters<typeof resolveIntake>) => { const r = resolveIntake(...a); if ('reason' in r) throw new Error(r.reason); return r; };
+  test('八重瀬町は 配水管 HIVPφ75・引込 PE。ほかの町は今までどおり', () => {
+    const y = ok(at('yaese'));
+    expect(y.main).toEqual({ material: 'HIVP', diameter: 75 });
+    expect(y.service).toEqual({ material: 'PE', diameter: 20 });
+    expect(ok(at('haebaru')).main.diameter).toBe(50);
+    expect(ok(at('haebaru')).service.material).toBe('HI');
+  });
+  test('手で直した値が標準より優先（八重瀬町で HI・φ50 にもできる）', () => {
+    const r = ok(at('yaese', { main: { material: 'HIVP', diameter: 50 }, service: { material: 'HI' } }));
+    expect(r.main.diameter).toBe(50);
+    expect(r.service.material).toBe('HI');
+  });
+  test('様式を渡せばその標準を使う（自分で作った様式）', () => {
+    const own = { ...BUILTIN_PROFILES.find((p) => p.id === 'yaese')!, id: 'own' };
+    expect(ok(at('own'), own).main.diameter).toBe(75);
+  });
+  test('道路境界から配水管までを入れると、その位置に引く。幅員より外には出ない', () => {
+    expect(ok(at()).tap.y).toBe(-4500); // 自動は幅員の 1/4
+    const r = ok(at(undefined, { mainOffset: 1000 }));
+    expect(r.tap.y).toBe(-4000);
+    expect(r.serviceLenMm).toBeCloseTo(3000, 0);
+    expect(ok(at(undefined, { mainOffset: 99999 })).tap.y).toBe(-9000);
   });
 });

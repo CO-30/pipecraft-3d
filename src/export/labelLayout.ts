@@ -70,7 +70,7 @@ export function segsCross(a: { x1: number; y1: number; x2: number; y2: number },
 }
 
 /** 置き場所の候補。texts をまとめて 1 つの札として置く。penalty が小さいほど優先 */
-export type Cand = { texts: TextOp[]; leader?: Seg & { color?: string }; penalty: number };
+export type Cand = { texts: TextOp[]; leader?: Seg & { color?: string }; /** 引出線の先の横線（文字の下線。折れた引出線） */ shelf?: Seg & { color?: string }; /** 文字と一緒に置く記号の範囲（旗など。描くのは呼び出し側） */ marks?: Rect[]; penalty: number };
 
 export class LabelPlacer {
   private hard: Rect[] = [];
@@ -108,18 +108,24 @@ export class LabelPlacer {
       // 自分の線は、線に沿って書く札（引出線なし）のときだけ無視する
       for (const s of this.segs) if ((s.id === undefined || s.id !== ignoreSeg || c.leader) && segHitsRect(s, r)) addSoft(this.textOnSeg);
     }
-    if (c.leader) {
-      for (const h of this.hard) if (segHitsRect(c.leader, h)) cost += 400;
+    for (const r of c.marks ?? []) {
+      if (r.x1 < b.x1 || r.y1 < b.y1 || r.x2 > b.x2 || r.y2 > b.y2) cost += 5 * this.hardCost;
+      for (const h of this.hard) if (hit(r, h)) cost += this.hardCost;
+      for (const s of this.segs) if (segHitsRect(s, r)) addSoft(this.textOnSeg);
+    }
+    for (const l of [c.leader, c.shelf]) {
+      if (!l) continue;
+      for (const h of this.hard) if (segHitsRect(l, h)) cost += 400;
       // 引出線は、自分の線以外の配管・ほかの引出線をなるべくまたがない
-      if (this.leaderCross) for (const s of this.segs) if ((s.id === undefined || s.id !== ignoreSeg) && segsCross(c.leader, s)) addSoft(this.leaderCross);
+      if (this.leaderCross) for (const s of this.segs) if ((s.id === undefined || s.id !== ignoreSeg) && segsCross(l, s)) addSoft(this.leaderCross);
     }
     return cost;
   }
 
   /** 候補から選んで描く。全部ぶつかるときは、いちばんましな場所に置く（collisions に数える） */
-  place(cands: Cand[], opts: { ignoreSeg?: string; /** どの候補も文字・記号にぶつかるときだけ試す追加の候補（anywhere など） */ fallback?: () => Cand[] } = {}): Cand | undefined {
-    let best: Cand | undefined, bestCost = Infinity;
-    const scan = (list: Cand[]) => {
+  place<C extends Cand>(cands: C[], opts: { ignoreSeg?: string; /** どの候補も文字・記号にぶつかるときだけ試す追加の候補（anywhere など） */ fallback?: () => C[] } = {}): C | undefined {
+    let best: C | undefined, bestCost = Infinity;
+    const scan = (list: C[]) => {
       // 優先度の順に試し、残りの候補がこれ以上良くならなくなったら打ち切る
       for (const c of [...list].sort((p, q) => p.penalty - q.penalty)) {
         if (c.penalty >= bestCost) break;
@@ -131,11 +137,13 @@ export class LabelPlacer {
     if (bestCost >= this.hardCost && opts.fallback) scan(opts.fallback());
     if (!best) return undefined;
     if (bestCost >= this.hardCost) this.collisions++;
-    if (best.leader) {
-      this.sheet.ops.push({ t: 'line', x1: best.leader.x1, y1: best.leader.y1, x2: best.leader.x2, y2: best.leader.y2, w: 0.12, color: best.leader.color });
-      this.segs.push(best.leader);
+    for (const l of [best.leader, best.shelf]) {
+      if (!l) continue;
+      this.sheet.ops.push({ t: 'line', x1: l.x1, y1: l.y1, x2: l.x2, y2: l.y2, w: 0.12, color: l.color });
+      this.segs.push(l);
     }
     for (const t of best.texts) { this.sheet.ops.push(t); this.blockText(t); }
+    for (const r of best.marks ?? []) this.block(r);
     return best;
   }
 }
