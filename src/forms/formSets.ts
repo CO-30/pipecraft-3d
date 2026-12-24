@@ -36,7 +36,7 @@ export function drainageSheetsFor(doc: Doc, profile: MunicipalityProfile, siteNa
   const outlet = outletCandidates(doc)[0]?.id;
   const r = outlet ? extractRoute(doc.network, outlet, {}, manholeNodes(doc)) : undefined;
   const model = r && !('error' in r) ? buildProfile(doc, trimToManholes(doc, r.route), profile, '排水設備 縦断図') : undefined;
-  const plan = opts.extra ? renderDrainPlanSheet(doc, profile, { siteName, date, titleValues, ...(model ? { manholeLabels: isoManholeLabels([model], { accepted: profile.paper.acceptedStyle }) } : {}) }) : undefined;
+  const plan = opts.extra ? renderDrainPlanSheet(doc, profile, { siteName, date, titleValues, floors: doc.site?.planFloors, ...(model ? { manholeLabels: isoManholeLabels([model], { accepted: profile.paper.acceptedStyle }) } : {}) }) : undefined;
   if (!model) return plan ? { plan } : {};
   const iso = buildIsometric(doc, 'drain', profile, profile.profileTable.manholeText === 'naikeiFuka' ? { manholeLabels: isoManholeLabels([model], { accepted: profile.paper.acceptedStyle }) } : {});
   const withIso = profile.profileTable.drainageIsometric && iso.lines.length > 0;

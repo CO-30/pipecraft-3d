@@ -16,16 +16,22 @@ import { groupRuns } from '../model/drainRuns';
 import { dateJa } from './report';
 import { SCALES } from './drawingPdf';
 import { around, LabelPlacer, textWidth, type LabelLine } from './labelLayout';
-import { drawGroundMarks, drawNorthArrow, drawSiteLines, NORTH_REACH, sitePoints } from './planSite';
+import { drawGroundMarks, drawNorthArrow, drawSiteLines, NORTH_REACH, sitePoints, siteShapes } from './planSite';
 import { drawFrame, drawTitleBlock, GRAY, INK, PAPER_MM, titleWidth, WARN, type Sheet } from './sheet';
 import { drawLegendBox, type SheetMeta } from './profileSheet';
+import { fitColumn, type FloorArrange } from './planFloors';
+import { fixtureShape, SHAPE_W, WALL_W, wallOutline } from './waterSymbols';
 
 export type DrainPlanMeta = SheetMeta & {
+  /** 1 階と 2 階の並び（doc.site.planFloors。給水平面図と同じ）。受理図の書き方のときだけ使う。省略＝自動（縦に収まれば縦） */
+  floors?: FloorArrange;
   /** 桝の点の ID → 図に書く文字（isoManholeLabels。縦断図と同じ番号）。無ければ桝の種類名と深さ */
   manholeLabels?: Record<string, string>;
 };
 
 const WALL = '#6b7280';
+/** 自動の並びで縦にするのは、この縮尺まで（給水平面図と同じ） */
+const COLUMN_MAX = 150;
 /** 排水の口がある器具だけ描く（メーター・タンク・電気などは排水の平面図に要らない） */
 const hasDrainPort = (t: Fixture['type']) => !isManhole(t) && FIXTURE_CATALOG[t].ports.some((p) => isDrain(p.system));
 const FIX = '#9ca3af';
@@ -53,7 +59,7 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   const floors = b.floors.length ? b.floors : [{ id: '_', name: '1階', elevation: 0, height: 3000 } as Floor];
 
   // 階ごとの範囲（壁・器具・排水）。1 階は外の桝・公共桝・敷地の高さの点を含む
-  type FloorPlan = { f: Floor; box: Box; segs: typeof segs };
+  type FloorPlan = { f: Floor; box: Box; segs: typeof segs; shapes: { x: number; y: number }[][] };
   const plans: FloorPlan[] = [];
   for (const f of floors) {
     const pts: { x: number; y: number }[] = [];
@@ -66,23 +72,46 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     if (f.id === floors[0].id) pts.push(...sitePoints(doc));
     if (!pts.length) continue;
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-    plans.push({ f, box: { minX: Math.min(...xs) - 1200, minY: Math.min(...ys) - 1200, maxX: Math.max(...xs) + 1200, maxY: Math.max(...ys) + 1200 }, segs: fs });
+    plans.push({ f, box: { minX: Math.min(...xs) - 1200, minY: Math.min(...ys) - 1200, maxX: Math.max(...xs) + 1200, maxY: Math.max(...ys) + 1200 }, segs: fs, shapes: [
+      ...Object.values(b.walls).filter((w) => w.floorId === f.id).map((w) => [b.corners[w.a], b.corners[w.b]]),
+      ...fs.map((s) => [net.nodes[s.a].pos, net.nodes[s.b].pos]),
+      ...(f.id === floors[0].id ? siteShapes(doc) : []),
+    ] });
   }
   if (!plans.length) return undefined;
-  // 上の階を左に（実物の並び）
-  plans.reverse();
+  // 受理図（夢設備）の平面図は図名・縮尺を書かない（表題欄と凡例だけ）。文字は黒で、線だけ色分け
+  const accepted = !!profile.paper.acceptedStyle;
   const titleH = 7 * profile.paper.titleBlockFields.length + 6;
   const area = { x: 20, y: 30, w: W - 40, h: H - 30 - 12 - titleH - 4 };
   const GAP = 12;
   const totalW = plans.reduce((t, p) => t + (p.box.maxX - p.box.minX), 0);
   const maxH = Math.max(...plans.map((p) => p.box.maxY - p.box.minY));
-  const scale = SCALES.find((n) => n >= 50 && totalW / n + GAP * (plans.length - 1) <= area.w && maxH / n <= area.h) ?? SCALES[SCALES.length - 1];
-  const used = totalW / scale + GAP * (plans.length - 1);
-  let cursor = area.x + Math.max(0, (area.w - used) / 2);
-  sheet.content = { x: cursor - 8, y: area.y + (area.h - maxH / scale) / 2 - 10, w: used + 16, h: maxH / scale + 20 };
+  const rowScale = SCALES.find((n) => n >= 50 && totalW / n + GAP * (plans.length - 1) <= area.w && maxH / n <= area.h) ?? SCALES[SCALES.length - 1];
+  // 受理図の書き方: 1 階と 2 階の並びを選べる（給水平面図と同じ設定 doc.site.planFloors）。縦は 2 階を 1 階のすぐ下に
+  const legendW = 50, legendH = 26, titleTop = H - 10 - 7 * profile.paper.titleBlockFields.length;
+  const legendCol = { x: W - 14 - legendW, y: titleTop - legendH - 6 };
+  const reserved = [{ x1: legendCol.x - 3, y1: legendCol.y - 3, x2: W, y2: H }, { x1: W - 10 - titleWidth(W) - 3, y1: titleTop - 3, x2: W, y2: H }];
+  const VGAP = 6;
+  const colFit = (n: number) => fitColumn(plans.map((p) => p.box), n, { x1: 12, y1: 12, x2: W - 12, y2: H - 12 }, reserved, VGAP, plans.map((p) => p.shapes));
+  const colScale = accepted && plans.length > 1 && meta.floors !== 'row' ? SCALES.find((n) => n >= 50 && colFit(n)) : undefined;
+  const column = colScale !== undefined && (meta.floors === 'column' || colScale <= Math.max(COLUMN_MAX, rowScale));
+  const scale = column ? colScale : rowScale;
+  const origin: { x: number; y: number }[] = [];
+  if (column) {
+    origin.push(...colFit(scale)!);
+    // fitColumn は各階の左端を実寸の x のまま並べる（同じ x が紙の上でも同じ横位置。1 階からの立て管が 2 階の同じ位置）
+    const x0 = Math.min(...plans.map((p) => p.box.minX)), x1 = Math.max(...plans.map((p) => p.box.maxX));
+    const hs = plans.reduce((t, p) => t + (p.box.maxY - p.box.minY) / scale, 0) + VGAP * (plans.length - 1);
+    sheet.content = { x: Math.min(...origin.map((o) => o.x)) - 8, y: origin[0].y - 10, w: (x1 - x0) / scale + 16, h: hs + 20 };
+  } else {
+    // 上の階を左に（南風原町の実物の並び）
+    plans.reverse();
+    const used = totalW / scale + GAP * (plans.length - 1);
+    let cursor = area.x + Math.max(0, (area.w - used) / 2);
+    sheet.content = { x: cursor - 8, y: area.y + (area.h - maxH / scale) / 2 - 10, w: used + 16, h: maxH / scale + 20 };
+    for (const p of plans) { origin.push({ x: cursor, y: area.y + (area.h - (p.box.maxY - p.box.minY) / scale) / 2 }); cursor += (p.box.maxX - p.box.minX) / scale + GAP; }
+  }
 
-  // 受理図（夢設備）の平面図は図名・縮尺を書かない（表題欄と凡例だけ）。文字は黒で、線だけ色分け
-  const accepted = !!profile.paper.acceptedStyle;
   if (!accepted) {
     sheet.ops.push({ t: 'text', x: 25, y: 22, s: '平面図', size: 6, bold: true });
     sheet.ops.push({ t: 'text', x: 25 + textWidth('平面図', 6) + 4, y: 22, s: `S=1/${scale}`, size: 3, color: GRAY });
@@ -93,19 +122,24 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   const placer = new LabelPlacer(sheet, { x1: 11, y1: 26, x2: W - 11, y2: H - 11 }, profile.paper.acceptedStyle ? { textOnSeg: 150, leaderCross: 12, softCap: 900, hardCost: 5000 } : undefined);
   // 方位記号（敷地で北の向きを入れたときだけ）: 右上の余白
   drawNorthArrow(sheet, placer, doc.site?.north, W - 16 - NORTH_REACH, 21);
+  if (column) for (const r of reserved) placer.block(r);
   const later: (() => void)[] = [];
-  for (const p of plans) {
-    const ox = cursor, oy = area.y + (area.h - (p.box.maxY - p.box.minY) / scale) / 2;
-    cursor += (p.box.maxX - p.box.minX) / scale + GAP;
+  for (const [pi, p] of plans.entries()) {
+    const { x: ox, y: oy } = origin[pi];
     const X = (x: number) => ox + (x - p.box.minX) / scale, Y = (y: number) => oy + (p.box.maxY - y) / scale; // 北（y が大きい方）が紙の上（画面の平面図と同じ向き）
     // 階の名前（図の下）
     later.push(() => placer.place(around((X(p.box.minX) + X(p.box.maxX)) / 2, Y(p.box.minY) - 2, [{ s: p.f.name, size: 3.2 }], { gap: 0, prefer: [90, -90] })));
     // 敷地境界（一点鎖線）と道路（1 階の図だけ。planSite.ts）
     const ctx = { sheet, placer, later, X, Y };
     if (p.f.id === floors[0].id) drawSiteLines(ctx, doc);
+    // 受理図の書き方: 壁は実際の厚みの 2 本線（給水平面図と同じ）
+    if (accepted) for (const [A, B] of wallOutline(Object.values(b.walls).filter((w) => w.floorId === p.f.id).map((w) => ({ a: b.corners[w.a], b: b.corners[w.b], t: w.thickness })))) {
+      sheet.ops.push({ t: 'line', x1: X(A.x), y1: Y(A.y), x2: X(B.x), y2: Y(B.y), w: WALL_W, color: INK });
+      placer.blockSeg(X(A.x), Y(A.y), X(B.x), Y(B.y));
+    }
     // 壁（芯の線を厚さの分だけ太く）
     for (const w of Object.values(b.walls)) {
-      if (w.floorId !== p.f.id) continue;
+      if (accepted || w.floorId !== p.f.id) continue;
       const A = b.corners[w.a], B = b.corners[w.b];
       sheet.ops.push({ t: 'line', x1: X(A.x), y1: Y(A.y), x2: X(B.x), y2: Y(B.y), w: Math.max(0.25, Math.min(0.7, (w.thickness / scale) * 0.5)), color: WALL });
       placer.blockSeg(X(A.x), Y(A.y), X(B.x), Y(B.y));
@@ -114,7 +148,13 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     for (const x of Object.values(doc.fixtures)) {
       if (x.floorId !== p.f.id || !hasDrainPort(x.type)) continue;
       const cs = fixtureCorners(x).map((c) => [X(c.x), Y(c.y)] as [number, number]);
-      sheet.ops.push({ t: 'poly', pts: [...cs, cs[0]], w: 0.15, color: FIX });
+      const shape = accepted ? fixtureShape(x.type) : { outline: true, lines: [] };
+      if (shape.outline) sheet.ops.push({ t: 'poly', pts: [...cs, cs[0]], w: accepted ? SHAPE_W : 0.15, color: FIX });
+      // 受理図の書き方: 器具の形（便器・流し台など。奥行き 0 が壁の側）
+      for (const l of shape.lines) {
+        const [c0, c1, , c3] = fixtureCorners(x);
+        sheet.ops.push({ t: 'poly', pts: l.map(([u, v]) => { const w = 1 - v; return [X(c0.x + (c1.x - c0.x) * u + (c3.x - c0.x) * w), Y(c0.y + (c1.y - c0.y) * u + (c3.y - c0.y) * w)] as [number, number]; }), w: SHAPE_W, color: FIX });
+      }
       const cx = cs.reduce((t, c) => t + c[0], 0) / cs.length, cy = cs.reduce((t, c) => t + c[1], 0) / cs.length;
       later.push(() => placer.place(around(cx, cy, [accepted ? { s: drainSheetName(x), size: 2.4 } : { s: FIXTURE_CATALOG[x.type].label, size: 2, color: GRAY }], { gap: 0.5, maxDist: 10 })));
     }
@@ -186,7 +226,7 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   for (const f of later) f();
 
   // 凡例・表題欄
-  if (profile.paper.legend === 'box') drawLegendBox(sheet, profile, W - 10 - titleWidth(W) - 50, H - 10 - 26);
+  if (profile.paper.legend === 'box') { if (column) drawLegendBox(sheet, profile, legendCol.x, legendCol.y); else drawLegendBox(sheet, profile, W - 10 - titleWidth(W) - 50, H - 10 - 26); }
   else sheet.ops.push({ t: 'text', x: 25, y: H - 10 - titleH, s: '凡例: 赤＝新設・増設　青＝既設　黒＝公共下水道　※単位はmm 管長はm', size: 2.4, color: GRAY });
   if (placer.collisions > 0) sheet.ops.push({ t: 'text', x: 25, y: H - 14, s: '※ 文字が混み合っています。必要なら手で位置を直してください', size: 2.6, color: WARN });
   const values: Record<string, string> = { '工事名': meta.siteName, '図面名': '排水設備 平面図', '縮尺': `1/${scale}`, '作成日': dateJa(meta.date), ...(meta.titleValues ?? {}) };
