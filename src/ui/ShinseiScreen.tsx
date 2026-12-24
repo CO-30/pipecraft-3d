@@ -331,7 +331,7 @@ export function ShinseiScreen({ onClose, initialDocs = false }: {
             </select>
           </label>
         )}
-        {kind === 'wplan' && doc.building.floors.length > 1 && (
+        {(kind === 'wplan' || (kind === 'plan' && profile.paper.acceptedStyle)) && doc.building.floors.length > 1 && (
           <div className="field inline small">階の並び
             <div className="seg-btns small" role="group" aria-label="階の並び">
               {([[undefined, '自動'], ['column', '上下'], ['row', '左右']] as const).map(([v, label]) => (

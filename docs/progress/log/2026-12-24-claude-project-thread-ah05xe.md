@@ -31,3 +31,9 @@
 - E2E: shinsei・nanbu・site を PC・iPhone・Android で 54 合格
 - 独立レビュー（別モデル）: 真下に落とすボタンで最小口径が効かない・上の階の引き直しで口径が戻る・給水の立図の文字まで黒になる → 直してテストを追加
 - 比べた図: `test-evidence/2026-12-24-accepted-drain/`（再現サンプル）。八重瀬町の邸の分は /mnt/project-files/oosoko-check/ のみ
+
+## 続き（PR 200・201 の公開後）: 排水平面図の建物と階の並び
+- 給水側の部品（`planFloors.ts` の fitColumn、`waterSymbols.ts` の wallOutline・fixtureShape）を排水平面図でも使う（受理図の様式のときだけ）
+- 壁は実際の厚みの 2 本線、器具は便器・流し台などの形
+- 1 階と 2 階の並びは給水平面図と同じ設定（doc.site.planFloors。自動・上下・左右）。申請図面の画面の「階の並び」ボタンを排水平面図でも出す
+- 単体 2,220 合格、E2E（shinsei・nanbu・site）3 端末 54 合格

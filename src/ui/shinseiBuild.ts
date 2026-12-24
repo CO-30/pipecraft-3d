@@ -91,7 +91,7 @@ export function buildShinsei(kind: Kind, c: ShinseiCtx): ShinseiBuild {
       const r = extractRoute(doc.network, outletId, pick, manholeNodes(doc));
       if (!('error' in r)) labels = isoManholeLabels(buildRouteProfiles(doc, r, profile, PROFILE_TITLE, () => PROFILE_TITLE), { accepted: profile.paper.acceptedStyle });
     }
-    const sheet = renderDrainPlanSheet(doc, profile, { siteName, date, manholeLabels: labels, titleValues });
+    const sheet = renderDrainPlanSheet(doc, profile, { siteName, date, manholeLabels: labels, titleValues, floors: doc.site?.planFloors });
     if (!sheet) return { sheets: [], svg: '', warnings: [], error: '排水の配管がありません。図面でマスを置き、排水の配管をつないでください', kind };
     const warnings = profileMissing ? [`現場の自治体プロファイル（${profileId}）がこの端末に見つからないため、標準で描いています`] : [];
     if (!labels) warnings.push('下流端（公共マス）が決まっていないため、マスの番号は種類名で書いています');
