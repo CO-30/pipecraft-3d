@@ -6,7 +6,7 @@ import type { Doc } from '../model/doc';
 import { addFloor, addWall, emptyBuilding } from '../model/building';
 import { placeFixture } from '../model/fixtures';
 import { addPolyline, emptyNetwork } from '../model/network';
-import { findTextOutside, findTextOverlaps } from './labelLayout';
+import { findTextOutside, findTextOverlaps, segHitsRect } from './labelLayout';
 import { crowdedWater } from './noOverlap.test';
 import { headerHouse } from './testWaterHouse';
 import type { Op, Sheet } from './sheet';
@@ -126,9 +126,10 @@ describe('給水の取出し（配水管・サドル分水栓・引込・メー�
     expect(ts).toContain('SUS20×3.25');
   });
 
-  it('八重瀬町は「町配水管」。凡例にも配水管の行', () => {
+  it('八重瀬町は線の脇に「配水管」、凡例に「町配水管」', () => {
     const ts = renderWaterPlanSheet(withRoad(), yaese, meta)!.ops.filter((o) => o.t === 'text').map((o) => (o as { s: string }).s);
-    expect(ts.filter((s) => s === '町配水管').length).toBeGreaterThanOrEqual(2); // 線の脇と凡例
+    expect(ts).toContain('配水管');
+    expect(ts.filter((s) => s === '町配水管')).toHaveLength(1);
     expect(ts).not.toContain('市配水管');
   });
 
@@ -354,6 +355,77 @@ describe('他の階への立て管の旗記号（実物: 赤い三角＋「2階�
       const sheet = renderWaterPlanSheet(twoStory(), p, meta)!;
       expect(findTextOverlaps(sheet), p.name).toEqual([]);
       expect(findTextOutside(sheet).filter((s) => !s.startsWith('本図は')), p.name).toEqual([]);
+    }
+  });
+});
+
+describe('南部水道企業団の取出しの書き方（受理された給水平面図で丸の付いた 5 か所）', () => {
+  const yaese = BUILTIN_PROFILES.find((p) => p.id === 'yaese')!;
+  const uruma = BUILTIN_PROFILES.find((p) => p.id === 'uruma')!;
+  const road = (site: Partial<NonNullable<Doc['site']>> = {}, doc = headerHouse()): Doc => ({ ...doc, site: { ...doc.site, municipalityProfileId: 'yaese', boundary: lot, roads: [{ edge: 0, width: 6000 }], ...site } });
+  type T = Extract<Op, { t: 'text' }>;
+  const texts = (sh: Sheet) => sh.ops.filter((o): o is T => o.t === 'text');
+  const find = (sh: Sheet, s: string) => texts(sh).find((t) => t.s === s)!;
+  const polys = (sh: Sheet) => sh.ops.filter((o): o is Extract<Op, { t: 'poly' }> => o.t === 'poly');
+  /** 量水器の箱（細長い白塗りの四角） */
+  const boxes = (sh: Sheet) => polys(sh).filter((o) => o.fill === '#ffffff' && o.close && o.pts.length === 4);
+
+  it('配水管「HIVPφ75」、分水栓「サドル分水栓／75×20」、引込「PE20／3.5」を書く', () => {
+    const sh = renderWaterPlanSheet(road(), yaese, meta)!;
+    const ts = texts(sh).map((t) => t.s);
+    for (const s of ['配水管', 'HIVPφ75', 'サドル分水栓', '75×20', 'PE20', '3.5']) expect(ts).toContain(s);
+    expect(ts).not.toContain('HIVP75×20');
+    // 引込は 2 段（PE20 のすぐ下に長さ）
+    const a = find(sh, 'PE20'), b = find(sh, '3.5');
+    expect(b.y - a.y).toBeGreaterThan(0);
+    expect(b.y - a.y).toBeLessThan(4);
+  });
+
+  it('「サドル分水栓」と「75×20」の間に引出しの横線を引く', () => {
+    const sh = renderWaterPlanSheet(road(), yaese, meta)!;
+    const a = find(sh, 'サドル分水栓'), b = find(sh, '75×20');
+    const under = sh.ops.filter((o): o is Extract<Op, { t: 'line' }> => o.t === 'line' && Math.abs(o.y1 - o.y2) < 1e-6 && o.y1 > a.y && o.y1 < b.y && Math.min(o.x1, o.x2) <= a.x + 0.5 && Math.max(o.x1, o.x2) >= a.x + 5);
+    expect(under.length).toBeGreaterThan(0);
+  });
+
+  it('量水器は「止水栓・量水器・逆止弁」の記号を並べた箱にし、灰色の「量水器」の名前は書かない', () => {
+    const sh = renderWaterPlanSheet(road(), yaese, meta)!;
+    expect(boxes(sh)).toHaveLength(1);
+    expect(texts(sh).map((t) => t.s)).not.toContain('量水器');
+    // 箱は引込に沿って細長い
+    const pts = boxes(sh)[0].pts;
+    const w = Math.max(...pts.map((p) => p[0])) - Math.min(...pts.map((p) => p[0])), h = Math.max(...pts.map((p) => p[1])) - Math.min(...pts.map((p) => p[1]));
+    expect(h).toBeGreaterThan(w * 2);
+    // 引出線が記号の上を通らないよう、箱はどの線よりも後に描く
+    const at = sh.ops.indexOf(boxes(sh)[0]);
+    const xs = boxes(sh)[0].pts.map((p) => p[0]), ys = boxes(sh)[0].pts.map((p) => p[1]);
+    const rect = { x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys) };
+    expect(sh.ops.slice(at).some((o) => o.t === 'line' && segHitsRect(o, rect))).toBe(false);
+    // ほかの自治体は今までどおり名前で書く
+    const u = renderWaterPlanSheet(road(), uruma, meta)!;
+    expect(boxes(u)).toHaveLength(0);
+    expect(texts(u).map((t) => t.s)).toContain('量水器');
+  });
+
+  it('メーター部材の表は 4 行', () => {
+    const ts = texts(renderWaterPlanSheet(road(), yaese, meta)!).map((t) => t.s);
+    for (const s of ['逆止弁付シモク20', '量水器20㎜', '伸縮止水栓20㎜', '壁埋込']) expect(ts).toContain(s);
+  });
+
+  it('量水器が道路に近くて箱が入らないときは、今までどおり名前で書く', () => {
+    const doc = road({ waterIntake: { mainOffset: 100 }, boundary: lot.map((p) => (p.y < 0 ? { ...p, y: -1100 } : p)) });
+    const sh = renderWaterPlanSheet(doc, yaese, meta)!;
+    expect(boxes(sh)).toHaveLength(0);
+    expect(texts(sh).map((t) => t.s)).toContain('量水器');
+  });
+
+  it('分水栓が道路の端にあっても配水管の線は両側に延び、文字は重ならない', () => {
+    for (const waterIntake of [undefined, { tapOffset: -999999 }, { tapOffset: 999999 }, { mainOffset: 1000 }]) {
+      for (const base of [headerHouse(), crowdedWater().doc]) {
+        const sh = renderWaterPlanSheet(road({ waterIntake }, base), yaese, meta)!;
+        expect(findTextOverlaps(sh)).toEqual([]);
+        expect(findTextOutside(sh).filter((s) => !s.startsWith('本図は'))).toEqual([]);
+      }
     }
   });
 });

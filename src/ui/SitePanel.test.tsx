@@ -103,3 +103,41 @@ describe('取出しの欄の入力の弾き方（独立レビュー M-5）', () 
     expect(s().doc.site?.waterIntake?.main).toBeUndefined();
   });
 });
+
+describe('取出しの標準の値（自治体）と配水管の位置', () => {
+  afterEach(() => cleanup());
+  const open = async (id: string) => {
+    const { headerHouse } = await import('../export/testWaterHouse');
+    s().newDoc(headerHouse(), { id: 'p6', name: 'テスト工事', createdAt: 1 });
+    s().setSiteBoundary([{ x: -3000, y: -3000 }, { x: 12000, y: -3000 }, { x: 12000, y: 8000 }, { x: -3000, y: 8000 }]);
+    s().setSiteRoad(0, { width: 6000 });
+    s().updateSite({ municipalityProfileId: id });
+    render(<SitePanel />);
+  };
+  const put = (id: string, value: string) => { const el = screen.getByTestId(id); fireEvent.change(el, { target: { value } }); fireEvent.blur(el); };
+
+  it('八重瀬町は φ75・PE が初めから入り、確かめるよう案内する。φ50・HI に直すと保存される', async () => {
+    await open('yaese');
+    expect((screen.getByTestId('intake-main-diameter') as HTMLInputElement).value).toBe('75');
+    expect((screen.getByTestId('intake-service') as HTMLSelectElement).value).toBe('PE');
+    expect(screen.getByTestId('intake-default-note').textContent).toContain('確かめ');
+    put('intake-main-diameter', '50');
+    expect(s().doc.site?.waterIntake?.main).toEqual({ material: 'HIVP', diameter: 50 });
+    fireEvent.change(screen.getByTestId('intake-service'), { target: { value: 'HI' } });
+    expect(s().doc.site?.waterIntake?.service).toEqual({ material: 'HI' });
+    put('intake-main-diameter', '75');
+    fireEvent.change(screen.getByTestId('intake-service'), { target: { value: 'PE' } });
+    expect(s().doc.site?.waterIntake).toBeUndefined();
+  });
+
+  it('道路境界から配水管までの距離を入れられ、空にすると自動に戻る', async () => {
+    await open('standard');
+    expect(screen.queryByTestId('intake-default-note')).toBeNull();
+    put('intake-main-offset', '1000');
+    expect(s().doc.site?.waterIntake).toEqual({ mainOffset: 1000 });
+    put('intake-main-offset', '0');
+    expect(s().doc.site?.waterIntake).toEqual({ mainOffset: 1000 });
+    put('intake-main-offset', '');
+    expect(s().doc.site?.waterIntake).toBeUndefined();
+  });
+});

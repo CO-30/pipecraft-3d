@@ -4,6 +4,8 @@ import { useStore } from '../state/store';
 import { edgeLength, siteArea } from '../model/site';
 import { resolveIntake, serviceLenText } from '../model/waterIntake';
 import type { WaterIntakeSettings } from '../model/doc';
+import { intakeDefaultOf, resolveProfile } from '../model/municipality';
+import { useProfiles } from './useProfiles';
 
 const m3 = (mm: number) => (mm / 1000).toFixed(3);
 
@@ -90,12 +92,14 @@ function CommitInput({ testId, value, placeholder, numeric, unit, onCommit }: { 
 }
 
 /**
- * 取出し（分水栓）: 位置は量水器と道路から自動。ここでは配水管の管種・径と引込の管種だけ手直しする。
- * 既定値（HIVP・50・HI）のままなら waterIntake に何も保存しない（古い保存と同じ形のまま）
+ * 取出し（分水栓）: 位置は量水器と道路から自動。ここでは配水管の管種・径・位置と引込の管種だけ手直しする。
+ * 自治体の標準（無ければ HIVP・50・HI）のままなら waterIntake に何も保存しない（古い保存と同じ形のまま）
  */
 function IntakeSection() {
   const doc = useStore((s) => s.doc);
-  const r = resolveIntake(doc);
+  const profile = resolveProfile(doc.site?.municipalityProfileId, useProfiles((q) => q.user));
+  const std = intakeDefaultOf(profile);
+  const r = resolveIntake(doc, profile);
   const w = doc.site?.waterIntake;
   const set = (patch: Partial<WaterIntakeSettings>) => {
     const merged: WaterIntakeSettings = { ...w, ...patch };
@@ -110,25 +114,28 @@ function IntakeSection() {
       </div>
     );
   }
-  const setMain = (material: string, diameter: number) => set({ main: material === 'HIVP' && diameter === 50 ? undefined : { material, diameter } });
+  const setMain = (material: string, diameter: number) => set({ main: material === std.main.material && diameter === std.main.diameter ? undefined : { material, diameter } });
   return (
     <div data-testid="intake-section">
       <div className="ptitle">取出し（分水栓）</div>
       <p className="muted small">分水栓は量水器から配水管へいちばん近い点に描きます（引込 {serviceLenText(r.serviceLenMm)}m・{r.service.material}{r.service.diameter}）。</p>
       <label className="field inline">配水管の管種
-        <CommitInput testId="intake-main-material" value={r.main.material} placeholder="HIVP" onCommit={(t) => setMain(t.trim() || 'HIVP', r.main.diameter)} />
+        <CommitInput testId="intake-main-material" value={r.main.material} placeholder={std.main.material} onCommit={(t) => setMain(t.trim() || std.main.material, r.main.diameter)} />
       </label>
       <label className="field inline">配水管の径
-        <CommitInput testId="intake-main-diameter" value={String(r.main.diameter)} placeholder="50" numeric unit="mm"
+        <CommitInput testId="intake-main-diameter" value={String(r.main.diameter)} placeholder={String(std.main.diameter)} numeric unit="mm"
           onCommit={(t) => { const n = Number(t.trim()); if (t.trim() !== '' && Number.isFinite(n) && n > 0 && n <= 1000) setMain(r.main.material, Math.round(n)); }} />
       </label>
+      <label className="field inline">道路境界から配水管まで
+        <CommitInput testId="intake-main-offset" value={w?.mainOffset ? String(w.mainOffset) : ''} placeholder="自動（幅員の1/4）" numeric unit="mm"
+          onCommit={(t) => { const n = Number(t.trim()); if (t.trim() === '') { if (w?.mainOffset) set({ mainOffset: undefined }); } else if (Number.isFinite(n) && n > 0 && n <= 50000) set({ mainOffset: Math.round(n) }); }} />
+      </label>
       <label className="field inline">引込の管種
-        <select data-testid="intake-service" value={r.service.material} onChange={(e) => set({ service: e.target.value === 'HI' ? undefined : { material: e.target.value as 'SUS' | 'PE' } })}>
-          <option value="HI">HI（既定）</option>
-          <option value="SUS">SUS（ステンレス）</option>
-          <option value="PE">PE（ポリエチレン）</option>
+        <select data-testid="intake-service" value={r.service.material} onChange={(e) => set({ service: e.target.value === std.service ? undefined : { material: e.target.value as 'HI' | 'SUS' | 'PE' } })}>
+          {([['HI', 'HI'], ['SUS', 'SUS（ステンレス）'], ['PE', 'PE（ポリエチレン）']] as const).map(([v, l]) => <option key={v} value={v}>{l}{v === std.service ? '（標準）' : ''}</option>)}
         </select>
       </label>
+      {profile.water?.intakeDefault && (!w?.main || !w?.service) && <p className="small warn" data-testid="intake-default-note">初めの値（配水管 {std.main.material}φ{std.main.diameter}・引込 {std.service}）は、{profile.name}で受理された図面 1 件に合わせた標準です。現場の本管と合っているか確かめてください。</p>}
       <p className="muted small">給水平面図に 配水管・サドル分水栓・引込・メーター部材の枠（自治体の文言）を描きます。</p>
     </div>
   );

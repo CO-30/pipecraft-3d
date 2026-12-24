@@ -20,8 +20,8 @@ export type SiteSettings = { designGL?: number; /** designGL は図面から読�
   /** 給水の取出し（配水管・サドル分水栓・引込）。位置は量水器と道路から自動で決め、ここは管種などの手直しだけ持つ */ waterIntake?: WaterIntakeSettings;
   /** 給水平面図の建物の中（walls: 壁と器具の外形も描く〈既定〉、blank: 外壁と器具の名前だけ） */ waterPlanInside?: 'blank' | 'walls' };
 
-/** 給水の取出しの手直し（省略時は 配水管 HIVP φ50・引込 HI） */
-export type WaterIntakeSettings = { main?: { material: string; diameter: number }; service?: { material: 'HI' | 'SUS' | 'PE' }; tapOffset?: number };
+/** 給水の取出しの手直し（省略時は自治体の標準。無ければ 配水管 HIVP φ50・引込 HI。mainOffset: 道路境界から配水管まで mm） */
+export type WaterIntakeSettings = { main?: { material: string; diameter: number }; service?: { material: 'HI' | 'SUS' | 'PE' }; tapOffset?: number; mainOffset?: number };
 
 /** 道路に面する境界の辺。edge: 境界の辺の番号、width: 幅員(mm)、name: 道路名（町道292号 など）、
  * kind: 建築基準法の道路の種類、widthGuess: 図面の線の間隔から測った幅員の目安(mm。確かめるまで図面には書かない） */

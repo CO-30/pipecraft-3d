@@ -187,6 +187,8 @@ export const siteSchema = z.object({
     service: z.object({ material: z.enum(['HI', 'SUS', 'PE']) }).optional(),
     /** 分水栓の位置の手直し（自動の位置から道路の辺に沿って mm） */
     tapOffset: z.number().finite().optional(),
+    /** 道路境界から配水管まで(mm)。省略＝幅員の 1/4（2026-12-24 追加） */
+    mainOffset: z.number().finite().positive().optional(),
   }).optional().catch(undefined),
   /** 給水平面図の建物の中の描き方（2026-12-22 追加。省略可） */
   waterPlanInside: z.enum(['blank', 'walls']).optional().catch(undefined),
