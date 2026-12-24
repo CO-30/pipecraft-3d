@@ -91,6 +91,23 @@ export function paperScaleOf(u: Pick<Underlay, 'mmPerPx' | 'paperMmPerPx'>): num
 }
 
 /**
+ * 下敷きの縮尺を人に見せる文。決まった縮尺ならそのまま（1/100）。
+ * 縮小・拡大して印刷した図面を直した縮尺（倍率 85〜115%）は元の縮尺と倍率で、それ以外は 2 点で合わせた値として出す。
+ * 紙の大きさが分からない下敷き（写真など）は undefined
+ */
+export function paperScaleLabel(u: Pick<Underlay, 'mmPerPx' | 'paperMmPerPx'>): string | undefined {
+  if (!u.paperMmPerPx) return undefined;
+  const exact = paperScaleOf(u);
+  if (exact !== undefined) return `1/${exact}`;
+  const r = u.mmPerPx / u.paperMmPerPx;
+  const near = [...PAPER_SCALES].sort((a, b) => Math.abs(r / a - 1) - Math.abs(r / b - 1))[0];
+  const pct = Math.round((near / r) * 100);
+  if (pct === 100) return `1/${near}`;
+  if (pct >= 85 && pct <= 115) return `1/${near}（${pct}% で印刷された図面に合わせて直した縮尺）`;
+  return `1/${Math.round(r * 10) / 10}（2点で合わせた縮尺）`;
+}
+
+/**
  * 下絵を描くときの濃さ。「配管だけ」「設備だけ」など建物（外壁・内壁・床のどれか）を
  * 薄く（ghost）・非表示（hide）にしているときは、下絵（図面 PDF）も 1/4 に淡くして、
  * 配管・設備を読みやすくする。下絵は消さず、位置の手がかりとして淡く残す。
