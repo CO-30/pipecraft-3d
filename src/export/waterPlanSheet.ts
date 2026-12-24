@@ -8,6 +8,7 @@
  */
 import type { Doc } from '../model/doc';
 import type { Floor } from '../model/building';
+import { floorArtOf } from '../model/floorArt';
 import { FIXTURE_CATALOG, fixtureCorners, isHeader, isManhole, type Fixture } from '../model/fixtures';
 import { meterNoteLines, waterOf, type MunicipalityProfile } from '../model/municipality';
 import { resolveIntake, serviceLenText, type Intake } from '../model/waterIntake';
@@ -21,6 +22,7 @@ import { dateJa } from './report';
 import { SCALES } from './drawingPdf';
 import { alongLine, around, at as at0, LabelPlacer, textWidth, type LabelLine } from './labelLayout';
 import { drawMeterBox, drawSaddle, elbowLabel, meterBoxRect } from './intakeSymbols';
+import { drawFloorArt, fixtureDrawn, wallDrawn } from './floorArtDraw';
 import { fitColumn, type FloorArrange } from './planFloors';
 import { cutAt, drawFloorFlag, drawGate, drawHeaderBar, drawHotLine, drawMixer, drawRise, drawTap, fillet, fixtureShape, flagCands, INK, MARK_W, PIPE_W, SHAPE_W, WALL_W, wallOutline, type P } from './waterSymbols';
 import { drawGroundMarks, drawNorthArrow, drawSiteLines, drawSiteSolid, NORTH_REACH, SITE, sitePoints, siteShapes } from './planSite';
@@ -32,7 +34,7 @@ export type WaterPlanMeta = SheetMeta & {
   lengthOf?: (segId: string) => number;
   title?: string;
   /** 建物の中の描き方。walls（既定）: 壁と器具の外形も描く（受理された実物）。blank: 外壁の線と器具の名前・口だけ */
-  inside?: 'blank' | 'walls';
+  inside?: 'blank' | 'walls' | 'drawing';
   /** 各階の並べ方。column: 2 階を 1 階のすぐ下に（受理された実物）、row: 上の階を左に。
    * 省略＝自動: 縦に並べ、縮尺が COLUMN_MAX より小さくなるときだけ、大きく描ける方にする */
   floors?: FloorArrange;
@@ -151,6 +153,9 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   // 他の階への立て管（旗記号）。通る階の平面の範囲に入れる（端の無い間の階でも旗が平面の外に出ない）
   const risers = groupRisers(waterRisers(doc));
   const plans: FloorPlan[] = [];
+  const inside = meta.inside ?? doc.site?.waterPlanInside ?? 'drawing', blank = inside === 'blank';
+  /** 取り込んだ図面の、建物の中の線 */
+  const artOf = (floorId: string) => (inside === 'drawing' ? floorArtOf(doc.underlays, floorId) : undefined);
   const lower = (s: Segment) => (net.nodes[s.a].pos.z <= net.nodes[s.b].pos.z ? net.nodes[s.a] : net.nodes[s.b]);
   for (const f of floors) {
     const pts: { x: number; y: number }[] = [];
@@ -165,16 +170,24 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     for (const r of risers) if (r.floors.some((g) => g.id === f.id)) pts.push({ x: r.x, y: r.y });
     if (first) { for (const g of doc.site?.groundPoints ?? []) pts.push(g); pts.push(...sitePoints(doc)); }
     if (!pts.length) continue;
+    let drawnBox: P[] | undefined;
+    const art = artOf(f.id), reach = art ? [...art.thin, ...art.bold].flat() : [];
+    if (reach.length) {
+      let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const q of reach) { x1 = Math.min(x1, q.x); y1 = Math.min(y1, q.y); x2 = Math.max(x2, q.x); y2 = Math.max(y2, q.y); }
+      drawnBox = [{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }, { x: x1, y: y1 }];
+      pts.push(...drawnBox);
+    }
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
     plans.push({ f, box: { minX: Math.min(...xs) - 1200, minY: Math.min(...ys) - 500, maxX: Math.max(...xs) + 1200, maxY: Math.max(...ys) + 500 }, segs: fs, own, shapes: [
       ...Object.values(b.walls).filter((w) => w.floorId === f.id).map((w) => [b.corners[w.a], b.corners[w.b]]),
       ...fs.map((s) => [net.nodes[s.a].pos, net.nodes[s.b].pos]),
       ...(first ? siteShapes(doc) : []),
+      ...(drawnBox ? [drawnBox] : []),
     ] });
   }
   if (!plans.length) return undefined;
-  // 2026-12-22 ユーザー: 取り込んだ図面の中身は空にし、2 階は 1 階のすぐ下に（道路から入った給水が各階の器具へつながる様子を見る）
-  const blank = meta.inside === 'blank';
+  // 2026-12-22 ユーザー: 2 階は 1 階のすぐ下に（道路から入った給水が各階の器具へつながる様子を見る）
 
   // 取出し（配水管・サドル分水栓・引込）: 量水器・境界・道路の幅員が揃うときだけ（作り物を書かない）
   const intakeR = resolveIntake(doc, profile);
@@ -378,10 +391,11 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     }
     // 壁（空白にするときは外壁だけ）: 実際の厚みの 2 本線
     const walls = Object.values(b.walls).filter((w) => w.floorId === p.f.id && (!blank || w.kind === 'exterior')).map((w) => ({ a: b.corners[w.a], b: b.corners[w.b], t: w.thickness }));
-    for (const [A, B] of wallOutline(walls)) {
-      sheet.ops.push({ t: 'line', x1: X(A.x), y1: Y(A.y), x2: X(B.x), y2: Y(B.y), w: WALL_W, color: INK });
-      placer.blockSeg(X(A.x), Y(A.y), X(B.x), Y(B.y));
-    }
+    // 取り込んだ図面の線があれば、それを下図にする（2026-12-24 ユーザー: 「消す部分も正解を参考に。中身も同じように」）。図面に無い壁だけ 2 本線で足す
+    const art = artOf(p.f.id);
+    if (art) drawFloorArt(sheet, placer, art, X, Y, scale);
+    for (const [A, B] of wallOutline(walls)) placer.blockSeg(X(A.x), Y(A.y), X(B.x), Y(B.y));
+    for (const [A, B] of wallOutline(art ? walls.filter((w) => !wallDrawn(art, w)) : walls)) sheet.ops.push({ t: 'line', x1: X(A.x), y1: Y(A.y), x2: X(B.x), y2: Y(B.y), w: WALL_W, color: INK });
     const at = (n: PipeNode): P => ({ x: X(n.pos.x), y: Y(n.pos.y) });
     const touching = (n: PipeNode) => p.segs.filter((s) => s.a === n.id || s.b === n.id);
     /** 点 n から、縦の管をたどって最初の横の管 */
@@ -421,10 +435,11 @@ export function renderWaterPlanSheet(doc: Doc, profile: MunicipalityProfile, met
         const shape = fixtureShape(x.type), color = x.type === 'waterHeater' ? INK : FIX;
         // 奥行きの 0 は給水の口のある側（壁の側）。localToPlan は奥行き +d/2 が壁の側
         const Q = (u: number, v: number): [number, number] => { const [c0, c1, , c3] = cs, w = 1 - v; return [X(c0.x + (c1.x - c0.x) * u + (c3.x - c0.x) * w), Y(c0.y + (c1.y - c0.y) * u + (c3.y - c0.y) * w)]; };
-        if (shape.outline) sheet.ops.push({ t: 'poly', pts: [...paper, paper[0]], w: SHAPE_W, color });
+        const drawn = !!art && x.type !== 'waterMeter' && fixtureDrawn(art, cs, x.type);
+        if (shape.outline && !drawn) sheet.ops.push({ t: 'poly', pts: [...paper, paper[0]], w: SHAPE_W, color });
         for (const l of shape.lines) {
           const q = l.map(([u, v]) => Q(u, v)), xs = q.map((c) => c[0]), ys = q.map((c) => c[1]);
-          sheet.ops.push({ t: 'poly', pts: q, w: SHAPE_W, color });
+          if (!drawn) sheet.ops.push({ t: 'poly', pts: q, w: SHAPE_W, color });
           // 管の文字は、なるべく器具の形の上にも載せない
           if (x.type !== 'bathtub') placer.blockSeg(Math.min(...xs), (Math.min(...ys) + Math.max(...ys)) / 2, Math.max(...xs), (Math.min(...ys) + Math.max(...ys)) / 2);
         }

@@ -138,6 +138,12 @@ export const underlaySchema = z.object({
   paperMmPerPx: z.number().finite().positive().optional(),
   /** 建物の中を隠す（2026-12-22 追加。省略可） */
   hideInside: z.boolean().optional().catch(undefined),
+  /** 建物の中の線（2026-12-24 追加。省略可） */
+  art: z.object({
+    thin: z.array(z.array(z.number().int())), bold: z.array(z.array(z.number().int())),
+    marks: z.array(z.object({ x: z.number(), y: z.number(), h: z.number().positive(), s: z.string().max(8) })).optional(),
+    fx: z.array(z.object({ t: z.string().max(40), x: z.number(), y: z.number() })).optional(),
+  }).optional().catch(undefined),
 });
 
 export const elevationSchema = z.object({
@@ -191,7 +197,7 @@ export const siteSchema = z.object({
     mainOffset: z.number().finite().positive().optional(),
   }).optional().catch(undefined),
   /** 給水平面図の建物の中の描き方（2026-12-22 追加。省略可） */
-  waterPlanInside: z.enum(['blank', 'walls']).optional().catch(undefined),
+  waterPlanInside: z.enum(['blank', 'walls', 'drawing']).optional().catch(undefined),
   /** 平面図の階の並べ方（2026-12-24 追加。省略＝自動） */
   planFloors: z.enum(['column', 'row']).optional().catch(undefined),
 });

@@ -292,6 +292,27 @@ test.describe('図面から自動で3Dにする', () => {
     await page.screenshot({ path: evidence('planauto-site-boundary') });
   });
 
+  test('建物の中の線（壁・建具・階段）は残り、文字・通り芯・寸法は消える（画面と給水平面図）', async ({ page }) => {
+    const detailed = await sheet(100, ({ line, wall, text }) => {
+      wall(0, D, W, D); wall(0, 0, 0, D); wall(W, 0, W, D); wall(0, 0, 1820, 0); wall(3640, 0, W, 0); wall(3640, 0, 3640, D);
+      line(1820, 0, 3640, 0, 0.1); line(1820, 30, 3640, 30, 0.1);
+      for (let i = 0; i < 13; i++) { line(4500 + i * 230, 3600, 4500 + i * 230, 4500, 0.1); if (i) text(4385 + i * 230, 3500, String(i), 4); }
+      for (let i = 0; i < 40; i++) line(300 + i * 80, 5000, 300 + i * 80, 5300 - (i % 7) * 23, 0.1); // 家具の線
+      text(4300, 3900, 'UP', 5); text(3000, -2600, 'S:1/100', 12); text(900, 4600, 'WC'); text(5500, 2500, 'LDK');
+    });
+    await createAuto(page, '中の線テスト', [{ name: '1階平面図.pdf', buffer: detailed }]);
+    await expect(page.getByTestId('import-report')).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId('ir-ok').click();
+    const doc = await full(page);
+    const u = Object.values(doc.underlays)[0] as { art?: { thin: number[][]; bold: number[][]; marks?: { s: string }[] } };
+    expect(u.art!.thin.length).toBeGreaterThan(50);
+    expect(u.art!.marks!.map((m) => m.s)).toEqual(expect.arrayContaining(['UP', '3', '4', '9']));
+    expect(u.art!.marks!.some((m) => m.s === 'LDK')).toBe(false);
+    await show(page, '2D');
+    await expect(page.locator('[data-floor-art] path').first()).toBeAttached();
+    await page.screenshot({ path: evidence('planauto-floor-art') });
+  });
+
   test('平面図だけでも作れる。足りない図面は「確かめてほしいこと」に出る', async ({ page }) => {
     await createAuto(page, '平面図だけ', [{ name: '1階平面図.pdf', buffer: await plan() }]);
     await expect(page.getByTestId('import-report')).toBeVisible({ timeout: 30_000 });
