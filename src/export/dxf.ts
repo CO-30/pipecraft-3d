@@ -44,6 +44,7 @@ export function sheetsToDxf(sheets: Sheet[]): { bytes: Uint8Array; notes: string
       switch (o.t) {
         case 'line': head('LINE', o.color, o.dash); g(10, X(o.x1)); g(20, Y(o.y1)); g(30, 0); g(11, X(o.x2)); g(21, Y(o.y2)); g(31, 0); break;
         case 'poly': poly(o.pts, !!o.close, o.color); break;
+        case 'strokes': for (const l of o.lines) { if (l.length === 2) { head('LINE', o.color); g(10, X(l[0][0])); g(20, Y(l[0][1])); g(30, 0); g(11, X(l[1][0])); g(21, Y(l[1][1])); g(31, 0); } else if (l.length > 2) poly(l, false, o.color); } break;
         case 'rect': poly([[o.x, o.y], [o.x + o.w, o.y], [o.x + o.w, o.y + o.h], [o.x, o.y + o.h]], true, o.stroke); break;
         case 'circle': head('CIRCLE', o.stroke); g(10, X(o.cx)); g(20, Y(o.cy)); g(30, 0); g(40, o.r); break;
         case 'text': {

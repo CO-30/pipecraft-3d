@@ -190,13 +190,14 @@ test('給水平面図は 2 階を 1 階の下に並べ、壁・器具の形も�
   await page.getByTestId('plan-floors-column').click();
   await expect.poll(layout).toBe('上下');
   await page.screenshot({ path: evidence('site-wplan-column') });
-  const blankBox = page.getByTestId('wplan-blank');
-  // 既定は受理図どおり建物の中の壁・器具の形も描く。「建物の中を空白にする」で外壁と器具の名前だけ
-  await expect(blankBox).not.toBeChecked();
+  const insideSel = page.getByTestId('wplan-inside');
+  // 既定は受理図どおり建物の中の壁・器具の形も描く。「空白」で外壁と器具の名前だけ（図面の線は、図面を取り込んだ工事だけ選べる）
+  await expect(insideSel).toHaveValue('walls');
+  await expect(insideSel.locator('option')).toHaveText(['壁と器具だけ', '空白']);
   const fixtureShapes = () => preview.locator('polyline[stroke="#6b7280"]').count();
   await expect.poll(fixtureShapes).toBeGreaterThan(1);
   const walls = await fixtureShapes();
-  await blankBox.check();
+  await insideSel.selectOption('blank');
   await expect.poll(fixtureShapes).toBeLessThan(walls);
   await expect.poll(fixtureShapes).toBeLessThanOrEqual(1); // 空白では量水器だけ
   await expect.poll(async () => page.evaluate(() => (window as any).__pc.getState().doc.site?.waterPlanInside)).toBe('blank');

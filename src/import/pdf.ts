@@ -3,7 +3,9 @@ import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { MAX_UNDERLAY_PX, detectDrawingScale, paperMmPerPx } from '../model/underlay';
 import { toRaster, type Raster } from './image';
+import type { PStroke } from '../model/planRead/floorArt';
 import { pdfDataOptions } from './pdfOptions';
+import { opsToStrokes, type OpCodes } from './pdfVector';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 /** worker を設定済みの pdf.js（線を読む pdfVector でも同じものを使う） */
@@ -11,7 +13,7 @@ export const pdfjsLib = pdfjs;
 
 /** paperMmPerPx: 画像 1px が紙の何 mm か。scaleHint: 図面の文字から読めた縮尺（1/n の n） */
 export type PdfRaster = Raster & { paperMmPerPx: number; scaleHint?: number };
-export type PdfDoc = { pages: number; render(page: number, maxPx?: number, turn?: number): Promise<PdfRaster>; destroy(): void };
+export type PdfDoc = { pages: number; render(page: number, maxPx?: number, turn?: number): Promise<PdfRaster>; /** 線を色・太さ・曲線ごと読む（紙の座標） */ strokes(page: number, turn?: number): Promise<PStroke[]>; destroy(): void };
 
 export async function openPdf(data: ArrayBuffer): Promise<PdfDoc> {
   const task = pdfjs.getDocument({ data: new Uint8Array(data), ...pdfDataOptions() });
@@ -41,6 +43,11 @@ export async function openPdf(data: ArrayBuffer): Promise<PdfDoc> {
         scaleHint = detectDrawingScale(text.items.map((i) => ('str' in i ? i.str : '')));
       } catch { /* 文字を読めない PDF（スキャン等）は仮の縮尺で置く */ }
       return { ...r, paperMmPerPx: paper, scaleHint };
+    },
+    async strokes(n, turn = 0) {
+      const page = await doc.getPage(n);
+      const vp = page.getViewport({ scale: 1, rotation: (page.rotate + turn) % 360 });
+      return opsToStrokes(await page.getOperatorList(), pdfjs.OPS as unknown as OpCodes, vp.transform);
     },
     destroy: () => void task.destroy(),
   };

@@ -3,6 +3,7 @@
  * 画像にしないので、線の位置は PDF の精度のまま。曲線は読まない（壁・基礎は直線で拾う）。
  */
 import type { PSeg, PText, VectorPage } from '../model/planRead/sheet';
+import type { PStroke } from '../model/planRead/floorArt';
 import { pdfDataOptions, type PdfDataOptions } from './pdfOptions';
 
 type Mat = [number, number, number, number, number, number];
@@ -63,6 +64,77 @@ export function opsToSegments(ops: OpList, OPS: OpCodes, viewport: number[]): PS
         k += n;
       }
       if (closing.has(paint) && open) line(cx, cy, sx, sy, w);
+    }
+  }
+  return out;
+}
+
+/** 破線の指定で描いた線を、見えるとおりの短い線に分ける（1 本ずつ描いた破線と同じに扱えるように）。細かすぎるものは分けない */
+function dashed(pts: [number, number][], dash: number[]): [number, number][][] {
+  const total = dash.reduce((a, v) => a + v, 0);
+  let len = 0;
+  for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  if (total < 0.2 || (len / total) * dash.length > 2000) return [pts];
+  const out: [number, number][][] = [];
+  let k = 0, left = dash[0], cur: [number, number][] = [pts[0]];
+  const cut = () => { if (k % 2 === 0 && cur.length > 1) out.push(cur); };
+  for (let i = 1; i < pts.length; i++) {
+    let [x, y] = pts[i - 1];
+    const [ex, ey] = pts[i];
+    for (let rest = Math.hypot(ex - x, ey - y); rest > 1e-6;) {
+      const d = Math.min(rest, left);
+      if (d > 0) { x += ((ex - x) * d) / rest; y += ((ey - y) * d) / rest; cur.push([x, y]); rest -= d; left -= d; }
+      if (left <= 1e-9) { cut(); k = (k + 1) % dash.length; left = dash[k]; cur = [[x, y]]; }
+    }
+  }
+  cut();
+  return out;
+}
+
+/**
+ * 描画命令の列 → 折れ線（紙の座標）。線の色と太さを持ち、曲線は細かい折れ線にする。
+ * 建物の中の線を下図に残すためのもの（壁の読み取りは opsToSegments。曲線を入れると壁の見分けが変わるので分けている）
+ */
+export function opsToStrokes(ops: OpList, OPS: OpCodes & { setStrokeRGBColor?: number; setDash?: number }, viewport: number[]): PStroke[] {
+  const strokes = new Set([OPS.stroke, OPS.closeStroke, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
+  const closing = new Set([OPS.closeStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
+  const out: PStroke[] = [];
+  type St = { m: Mat; lw: number; color: string; dash?: number[] };
+  const stack: St[] = [];
+  let st: St = { m: viewport as Mat, lw: 1, color: '#000000' };
+  for (let i = 0; i < ops.fnArray.length && out.length < MAX_PAGE_SEGS; i++) {
+    const fn = ops.fnArray[i], args = ops.argsArray[i] as unknown[] | null;
+    if (fn === OPS.save) stack.push(st);
+    else if (fn === OPS.restore || fn === OPS.paintFormXObjectEnd) st = stack.pop() ?? st;
+    else if (fn === OPS.transform) st = { ...st, m: mul(st.m, args as unknown as Mat) };
+    else if (fn === OPS.paintFormXObjectBegin) { stack.push(st); if (args?.[0]) st = { ...st, m: mul(st.m, args[0] as Mat) }; }
+    else if (fn === OPS.setLineWidth) st = { ...st, lw: Number(args?.[0]) || 0 };
+    else if (fn === OPS.setDash) { const d = Array.from((args?.[0] ?? []) as ArrayLike<number>, Number); st = { ...st, dash: d.length && d.every((v) => v >= 0) && d.some((v) => v > 0) ? (d.length % 2 ? [...d, ...d] : d) : undefined }; }
+    else if (fn === OPS.setStrokeRGBColor) st = { ...st, color: typeof args?.[0] === 'string' ? args[0] : '#000000' };
+    else if (fn === OPS.constructPath) {
+      const paint = args?.[0] as number, data = (args?.[1] as ArrayLike<number>[] | undefined)?.[0];
+      if (!data || !strokes.has(paint)) continue;
+      const { m, color } = st, w = st.lw * scaleOf(m), dash = st.dash?.map((v) => v * scaleOf(m));
+      let cur: [number, number][] = [], x0 = 0, y0 = 0;
+      const flush = () => { if (cur.length > 1) for (const pts of dash ? dashed(cur, dash) : [cur]) out.push({ pts, w, color }); cur = []; };
+      const to = (x: number, y: number) => { const p = apply(m, x, y), q = cur[cur.length - 1]; if (!q || Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) > 1e-3) cur.push(p); x0 = x; y0 = y; };
+      for (let k = 0; k < data.length;) {
+        const op = data[k++], n = ARGC[op];
+        if (n === undefined) break;
+        if (op === MOVE) { flush(); to(data[k], data[k + 1]); }
+        else if (op === LINE) to(data[k], data[k + 1]);
+        else if (op === CLOSE) { if (cur.length > 1) cur.push(cur[0]); }
+        else {
+          // 3 次・2 次のベジエ曲線
+          const [ax, ay] = [x0, y0], c = Array.from({ length: n }, (_, j) => data[k + j]), [ex, ey] = [c[n - 2], c[n - 1]];
+          const [b1x, b1y, b2x, b2y] = n === 6 ? c : [ax + (2 / 3) * (c[0] - ax), ay + (2 / 3) * (c[1] - ay), ex + (2 / 3) * (c[0] - ex), ey + (2 / 3) * (c[1] - ey)];
+          const len = (Math.hypot(b1x - ax, b1y - ay) + Math.hypot(b2x - b1x, b2y - b1y) + Math.hypot(ex - b2x, ey - b2y)) * scaleOf(m), N = Math.max(3, Math.min(24, Math.ceil(Math.sqrt(len) * 2)));
+          for (let j = 1; j <= N; j++) { const t = j / N, u = 1 - t; to(u * u * u * ax + 3 * u * u * t * b1x + 3 * u * t * t * b2x + t * t * t * ex, u * u * u * ay + 3 * u * u * t * b1y + 3 * u * t * t * b2y + t * t * t * ey); }
+        }
+        k += n;
+      }
+      if (closing.has(paint) && cur.length > 1) cur.push(cur[0]);
+      flush();
     }
   }
   return out;

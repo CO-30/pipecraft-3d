@@ -4,8 +4,10 @@
  */
 import type { Building, Vec2 } from '../model/building';
 import { newId } from '../model/id';
+import type { FloorArt } from '../model/floorArt';
 import { MAX_UNDERLAYS_TOTAL, type Underlay } from '../model/underlay';
 import { buildFromSheets, PlanReadError, type ImportReport, type PlacedCandidate, type SheetInput, type SiteResult } from '../model/planRead/assemble';
+import { floorArtFor } from '../model/planRead/floorArt';
 import { classifySheet, toWorldX, toWorldY } from '../model/planRead/sheet';
 import { openPdf } from './pdf';
 import { MAX_TEXT_PAGES, readVectorPages } from './pdfVector';
@@ -73,7 +75,12 @@ export async function importPlanSet(files: File[]): Promise<PlanSetImport> {
         const raster = await doc.render(source[p.index].page, undefined, inputs[p.index].page.turn ?? 0);
         if (total + raster.src.length > MAX_UNDERLAYS_TOTAL) throw new Error('too big');
         total += raster.src.length;
-        const { widthPt, heightPt } = inputs[p.index].page;
+        const { widthPt, heightPt, texts } = inputs[p.index].page;
+        // 建物の中の線（壁・建具・階段・設備）。読めなくても下敷きは敷く
+        let art: FloorArt | undefined;
+        if (r.report.sheets[p.index]?.kind === 'plan' && !p.site) {
+          try { art = floorArtFor(await doc.strokes(source[p.index].page, inputs[p.index].page.turn ?? 0), texts, p, r.building, r.fixtures, raster.widthPx / widthPt); } catch { /* 線が無ければ壁と器具の形を描く */ }
+        }
         const id = newId('u');
         underlays[id] = {
           id, floorId: p.floorId, kind: 'pdf', label: `${inputs[p.index].name}（${p.scaleLabel ?? `1/${p.scale}`}）`,
@@ -81,7 +88,7 @@ export async function importPlanSet(files: File[]): Promise<PlanSetImport> {
           center: { x: toWorldX(p.toWorld, widthPt / 2), y: toWorldY(p.toWorld, heightPt / 2) },
           mmPerPx: (p.toWorld.k * widthPt) / raster.widthPx, rotation: 0, opacity: p.site ? SITE_UNDERLAY_OPACITY : 0.5, scaled: true, paperMmPerPx: raster.paperMmPerPx,
           // 建物の中は隠し、道路・敷地だけ見せる（壁・器具は読み取ったものを描くので、図面の中身は要らない）
-          ...(/基礎/.test(inputs[p.index].name) ? {} : { hideInside: true }), // 基礎伏図は床下で中の立上りを見るので隠さない
+          ...(/基礎/.test(inputs[p.index].name) ? {} : { hideInside: true }), ...(art ? { art } : {}), // 基礎伏図は床下で中の立上りを見るので隠さない
         };
       } finally {
         doc.destroy();

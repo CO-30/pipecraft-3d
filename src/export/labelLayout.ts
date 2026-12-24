@@ -94,6 +94,22 @@ export class LabelPlacer {
   /** 配管などの線。文字はなるべく線をまたがない */
   blockSeg(x1: number, y1: number, x2: number, y2: number, id?: string): void { this.segs.push({ x1, y1, x2, y2, id }); }
 
+  private busy = new Set<number>();
+  /** 下図の細かい線（建築の図面から残した線）。文字は、なるべく線の少ない所へ。0.5mm の升目で数えるので線が何千本あっても軽い */
+  shade(lines: [number, number][][]): void {
+    for (const l of lines) for (let i = 1; i < l.length; i++) {
+      const [ax, ay] = l[i - 1], [bx, by] = l[i], N = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.4));
+      for (let k = 0; k <= N; k++) this.busy.add(LabelPlacer.cell(ax + ((bx - ax) * k) / N, ay + ((by - ay) * k) / N));
+    }
+  }
+  private static cell(x: number, y: number): number { return Math.floor(x * 2) * 4096 + Math.floor(y * 2); }
+  private busyCost(r: Rect): number {
+    if (!this.busy.size) return 0;
+    let n = 0;
+    for (let x = Math.floor(r.x1 * 2); x <= Math.floor(r.x2 * 2); x++) for (let y = Math.floor(r.y1 * 2); y <= Math.floor(r.y2 * 2); y++) if (this.busy.has(x * 4096 + y)) n++;
+    return n * 0.35;
+  }
+
   /** 重ならない場所が見つからず、重なったまま置いた札の数（呼び出し側で注意書きに使う） */
   collisions = 0;
 
@@ -104,6 +120,7 @@ export class LabelPlacer {
     for (const t of c.texts) for (const r of textRects(t, 0.25)) {
       if (r.x1 < b.x1 || r.y1 < b.y1 || r.x2 > b.x2 || r.y2 > b.y2) cost += 5 * this.hardCost;
       for (const h of this.hard) if (hit(r, h)) cost += this.hardCost + area(r, h) * 10;
+      cost += this.busyCost(r);
       if (cost >= limit) return cost; // これより良い候補がすでにある
       // 自分の線は、線に沿って書く札（引出線なし）のときだけ無視する
       for (const s of this.segs) if ((s.id === undefined || s.id !== ignoreSeg || c.leader) && segHitsRect(s, r)) addSoft(this.textOnSeg);

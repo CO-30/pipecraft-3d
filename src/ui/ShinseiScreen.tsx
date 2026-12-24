@@ -342,12 +342,18 @@ export function ShinseiScreen({ onClose, initialDocs = false }: {
             </div>
           </div>
         )}
-        {kind === 'wplan' && (
-          <label className="field inline small" title="建物の中は外壁の線と器具の名前だけにします（間仕切り・器具の形を描きません）">
-            <input type="checkbox" data-testid="wplan-blank" checked={doc.site?.waterPlanInside === 'blank'}
-              onChange={(e) => useStore.getState().updateSite({ waterPlanInside: e.target.checked ? 'blank' : 'walls' })} /> 建物の中を空白にする
-          </label>
-        )}
+        {kind === 'wplan' && (() => {
+          const hasArt = Object.values(doc.underlays ?? {}).some((u) => u.art), now = doc.site?.waterPlanInside ?? 'drawing', v = now === 'drawing' && !hasArt ? 'walls' : now;
+          return (
+            <label className="field inline small">建物の中
+              <select data-testid="wplan-inside" value={v} onChange={(e) => useStore.getState().updateSite({ waterPlanInside: e.target.value as 'drawing' | 'walls' | 'blank' })}>
+                {hasArt && <option value="drawing">元の図面の線（文字や寸法は消す）</option>}
+                <option value="walls">壁と器具だけ</option>
+                <option value="blank">空白</option>
+              </select>
+            </label>
+          );
+        })()}
         {(kind === 'profile' || kind === 'riser' || kind === 'wplan') && (
           <AsBuiltPanel settings={asBuilt} onChange={setAsBuilt} segIds={built.asBuilt?.segIds ?? []} unmeasured={built.asBuilt?.unmeasured ?? 0} modelLength={(id) => built.asBuilt?.modelLen[id] ?? 0} labels={built.asBuilt?.labels ?? {}} noLengths={!!built.asBuilt?.noLengths} />
         )}
