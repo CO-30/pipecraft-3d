@@ -22,7 +22,7 @@ import {
   PT_TO_MM, SHEET_LABEL, alignTransform, baseTransform, classifySheet, gridWorld, planRank, readGrid, scaleText, sheetScale, toWorldX, toWorldY,
   type Grid, type GridWorld, type SheetKind, type ToWorld, type VectorPage,
 } from './sheet';
-import { dropStrayWalls, wallsFromStrips, type WallSpec } from './walls';
+import { dropDimensionWalls, dropStrayWalls, wallsFromStrips, type WallSpec } from './walls';
 
 export type SheetInput = { name: string; page: VectorPage };
 export type SheetReport = { name: string; kind: SheetKind; label: string; used: boolean; note: string };
@@ -112,7 +112,8 @@ function worldSegs(page: VectorPage, t: ToWorld, gw: GridWorld | null): WSeg[] {
 
 /** 壁を読み、家の外の短い独立の帯（窓の記号の枠など）を除く */
 function readWalls(page: VectorPage, t: ToWorld, gw: GridWorld | null, o: StripOptions): WallSpec[] {
-  return dropStrayWalls(readWallsRaw(page, t, gw, o));
+  const texts = page.texts.map((x) => ({ x: toWorldX(t, x.x), y: toWorldY(t, x.y), s: x.s }));
+  return dropStrayWalls(dropDimensionWalls(readWallsRaw(page, t, gw, o), texts, gw));
 }
 
 function readWallsRaw(page: VectorPage, t: ToWorld, gw: GridWorld | null, o: StripOptions, adaptive = o === RC_WALL_STRIP): WallSpec[] {
