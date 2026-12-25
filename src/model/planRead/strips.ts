@@ -55,8 +55,7 @@ const CHAIN_GAP = [20, 400] as const, CHAIN_DOT = 150, CHAIN_DASH = 300;
 /**
  * 一点鎖線（通り芯・中心線）の切れ端を除く。線の太さが全部同じ図面（CAD の画面を「Microsoft Print to PDF」で印刷したもの、2026-12-25 実物）では
  * 壁の両面のあいだを通る通り芯も太い線に数えられ、両面を組にするのを邪魔していた（外壁がほとんど読めなかった）。
- * 同じ位置で、短い点（CHAIN_DOT 未満）と長い線（CHAIN_DASH 以上）がそれぞれ 3 つ以上、短いすき間を挟んで交互に並ぶものを鎖線とみる。
- * 鎖線のうち、両どなりとのすき間がどちらも短い（端は片側）切れ端だけを除く
+ * 同じ位置で短いすき間（CHAIN_GAP）を挟んで続く切れ端のまとまりごとに、長さのそろった点（CHAIN_DOT 未満）と長い線（CHAIN_DASH 以上）がそれぞれ 3 つ以上交互に並ぶものを鎖線とみる。
  */
 export function dropChainLines(lines: Line[]): Line[] {
   const sorted = [...lines].sort((a, b) => a.pos - b.pos || a.lo - b.lo);
@@ -68,10 +67,23 @@ export function dropChainLines(lines: Line[]): Line[] {
     const g = sorted.slice(i, j + 1).sort((a, b) => a.lo - b.lo);
     i = j + 1;
     if (g.length < 6) continue;
-    const short = (k: number) => k > 0 && k < g.length && g[k].lo - g[k - 1].hi >= CHAIN_GAP[0] && g[k].lo - g[k - 1].hi <= CHAIN_GAP[1];
+    // すき間が短い（CHAIN_GAP の範囲）切れ端どうしの続き（ラン）ごとに見る
+    const runs: Line[][] = [[g[0]]];
+    for (let k = 1; k < g.length; k++) {
+      const gap = g[k].lo - g[k - 1].hi;
+      if (gap >= CHAIN_GAP[0] && gap <= CHAIN_GAP[1]) runs[runs.length - 1].push(g[k]); else runs.push([g[k]]);
+    }
     const len = (l: Line) => l.hi - l.lo;
-    const inChain = g.filter((_, k) => (short(k) || k === 0) && (short(k + 1) || k === g.length - 1) && (short(k) || short(k + 1)));
-    if (inChain.filter((l) => len(l) < CHAIN_DOT).length >= 3 && inChain.filter((l) => len(l) >= CHAIN_DASH).length >= 3) for (const l of inChain) drop.add(l);
+    for (const run of runs) {
+      if (run.length < 6) continue;
+      const dots = run.filter((l) => len(l) < CHAIN_DOT), dashes = run.filter((l) => len(l) >= CHAIN_DASH);
+      if (dots.length < 3 || dashes.length < 3) continue;
+      // 長い線と点が交互に並ぶ（隣どうしの 8 割以上が「長い線と点」の組）。点の長さはそろっている
+      let alt = 0;
+      for (let k = 1; k < run.length; k++) if ((len(run[k]) < CHAIN_DOT) !== (len(run[k - 1]) < CHAIN_DOT)) alt++;
+      const dl = dots.map(len), dSpread = Math.max(...dl) - Math.min(...dl);
+      if (alt >= (run.length - 1) * 0.8 && dSpread <= 40) for (const l of run) drop.add(l);
+    }
   }
   return drop.size ? lines.filter((l) => !drop.has(l)) : lines;
 }

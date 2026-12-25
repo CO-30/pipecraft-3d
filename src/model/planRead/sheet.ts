@@ -32,6 +32,8 @@ const TITLE_WORDS: [RegExp, SheetKind][] = [
   [/断面図/, 'section'],
   [/展開図|矩計図|詳細図|伏図|仕上表|建具表|面積表|案内図/, 'detail'],
 ];
+/** 平面図でない図面のファイル名（図面名の無い図面を平面図とみるときに除く） */
+const NOT_PLAN_FILE = /展開|伏|立面|断面|矩計|詳細|配線|設備|電気|配置|案内|求積/;
 /** 平面図の部屋名（図面名の無い平面図を見分ける手がかり） */
 const ROOM_WORD = /^(LDK|DK|WC|UB|PS|SC|WIC|玄関|洗面(所|室)?|脱衣(所|室)?|浴室|便所|トイレ|台所|キッチン|居間|寝室|和室|洋室|子供室|納戸|廊下|ホール|Hall|Ent(rance)?|Sanitary|Bath|Kitchen|Living|Bedroom|MBR)$/i;
 /** 表題欄の図面名がこれなら、平面図などの文字が入っていても読まない（図面リスト・仕様書・法規・日影・斜線・面積・建具・天井伏など） */
@@ -124,11 +126,14 @@ export function classifySheet(texts: PText[], fileName = ''): { kind: SheetKind;
   }
   if (!best) {
     // 図面名も表題欄も無い平面図（CAD の画面を「Microsoft Print to PDF」で印刷したもの。ファイル名は「…1階.pdf」、2026-12-25 実物）:
-    // 通り芯の番号（X1・Y1…）が 4 つ以上あり、ファイル名に階か、部屋名が 2 つ以上あれば平面図とみる
-    const grids = texts.filter((t) => /^[XY]\d{1,2}$/i.test(norm(t.s))).length;
-    const fileFloor = floorsOfTitle(norm(fileName.replace(/\.[^.]+$/, '')));
+    // 通り芯の番号が X・Y とも 2 つ以上（立面図・断面図は片方だけ）、部屋名が 2 つ以上あれば平面図とみる。階はファイル名から。
+    // ファイル名が展開図・伏図・立面・断面・詳細・設備などなら平面図にしない
+    const base = norm(fileName.replace(/\.[^.]+$/, ''));
+    const labels = new Set(texts.map((t) => norm(t.s).toUpperCase()).filter((s) => /^[XY]\d{1,2}$/.test(s)));
+    const nX = [...labels].filter((s) => s[0] === 'X').length, nY = labels.size - nX;
+    const fileFloor = floorsOfTitle(base);
     const rooms = new Set(texts.map((t) => norm(t.s)).filter((s) => ROOM_WORD.test(s))).size;
-    if (grids >= 4 && (fileFloor.floors.length || fileFloor.roof || rooms >= 2)) {
+    if (nX >= 2 && nY >= 2 && rooms >= 2 && !OTHER_TITLE.test(base) && !NOT_PLAN_FILE.test(base)) {
       const floors = fileFloor.floors.length ? fileFloor.floors : fileFloor.roof ? [] : [1];
       return { kind: 'plan', floor: floors[0] ?? 1, floors, roof: fileFloor.roof, title: norm(fileName.replace(/\.[^.]+$/, '')) };
     }

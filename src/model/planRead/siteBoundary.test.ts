@@ -219,6 +219,13 @@ describe('配置図から敷地境界・道路を読む（readBoundary）', () =
     expect(r.roads[0]).toMatchObject({ width: 6800, name: '区7号線', kind: '法42条1項1号' });
   });
 
+  it('道路の反対側（隣地の辺の外）の幅員の文字は、その道路の幅員にしない', () => {
+    const lot = [[-3000, -2000], [HW + 3000, -2000], [HW + 3000, HD + 2000], [-3000, HD + 2000]];
+    const texts: WText[] = [{ x: 6000, y: HD + 2300, s: '道路境界線' }, { x: 6000, y: -3500, s: '通路幅員2,000' }];
+    const r = readBoundary([...houseClutter(), ...ring(lot)], texts, houseWalls)!;
+    expect(r.roads[0].width).toBeUndefined();
+  });
+
   it('「前面道路区8-1号線」は道路名「区8-1号線」', () => {
     const lot = [[-3000, -2000], [HW + 3000, -2000], [HW + 3000, HD + 2000], [-3000, HD + 2000]];
     const r = readBoundary([...houseClutter(), ...ring(lot)], [{ x: 4000, y: HD + 2300, s: '道路境界線' }, { x: 4000, y: HD + 5000, s: '前面道路区8-1号線' }], houseWalls)!;

@@ -30,6 +30,12 @@ describe('dropDimensionWalls（通り芯の外の寸法線の段）', () => {
     const texts = [{ x: 3700, y: 3000, s: '910' }, { x: 3600, y: 5000, s: '1,820' }];
     expect(dropDimensionWalls([...house, balcony, inner], texts, grid)).toEqual([...house, balcony, inner]);
   });
+  it('寸法の数字が並んでいても、端が家の壁につながったバルコニーの壁は残す', () => {
+    const side1 = w(0, 7280, 0, 8480), side2 = w(3640, 7280, 3640, 8480), front = w(0, 8480, 3640, 8480);
+    const texts = [{ x: 900, y: 8800, s: '1,820' }, { x: 2700, y: 8800, s: '1,820' }];
+    const all = [...house, side1, side2, front];
+    expect(dropDimensionWalls(all, texts, grid)).toEqual(all);
+  });
 });
 
 /** 壁の両面の線（芯 c、lo〜hi、厚さ 105） */
@@ -53,6 +59,13 @@ describe('壁の両面のあいだを通る一点鎖線（通り芯）', () => {
   it('窓・柱で切れた壁の面（長い切れ端とすき間）は鎖線にしない', () => {
     const broken: WSeg[] = [0, 1000, 2000, 3000, 4000, 5000, 6000].flatMap((x) => faces(0, x, x + 880));
     expect(detectStrips(broken, WALL_STRIP).filter((x) => x.dir === 'h').length).toBeGreaterThanOrEqual(6);
+  });
+  it('柱の間の短い壁（100mm 前後の切れ端）と長い壁が交互でも、点の長さがそろわなければ鎖線にしない', () => {
+    const pieces: WSeg[] = [];
+    let x = 0;
+    for (const L of [900, 60, 900, 120, 900, 90, 900, 140, 900]) { pieces.push(...faces(0, x, x + L)); x += L + 300; }
+    const st = detectStrips(pieces, WALL_STRIP).filter((s) => s.dir === 'h' && s.hi - s.lo >= 800);
+    expect(st.length).toBe(5);
   });
 });
 

@@ -351,8 +351,13 @@ export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     const near = (t: WText) => distSeg(t, a, b);
     // 幅員・道路名の文字は、敷地の外で いちばん近い辺がこの道路の辺のものだけ（角地で別の道路のものを使わない）
-    // 角の近くの文字は、道路でない辺（隣地）と同じくらい近くても道路の辺のほうに付ける（2026-12-25 実物: 敷地の角の外の「道路幅員 6.800」）
-    const mine = (t: WText) => !pointInRing(t, P) && nearestEdge(t, roadEdges) === k && near(t) <= 20000;
+    // いちばん近い辺がこの道路の辺の文字。角の近くで隣地の辺とほぼ同じ近さ（差 1m 以内）なら道路の辺のほうに付ける（2026-12-25 実物: 敷地の角の外の「道路幅員 6.800」）
+    const mine = (t: WText) => {
+      if (pointInRing(t, P) || near(t) > 20000) return false;
+      if (nearestEdge(t) === k) return true;
+      const any = distSeg(t, ...edge(nearestEdge(t)));
+      return nearestEdge(t, roadEdges) === k && near(t) <= any + 1000;
+    };
     const wt = texts.map((t) => ({ t, w: parseWidth(t.s) })).filter((x) => x.w && mine(x.t)).sort((p, q) => near(p.t) - near(q.t))[0];
     const width = wt?.w;
     let widthGuess: number | undefined;

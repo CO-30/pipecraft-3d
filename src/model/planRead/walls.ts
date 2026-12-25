@@ -297,11 +297,11 @@ const distToSpec = (p: Vec2, w: WallSpec) => {
   const t = L2 ? Math.max(0, Math.min(1, ((p.x - w.a.x) * dx + (p.y - w.a.y) * dy) / L2)) : 0;
   return Math.hypot(p.x - (w.a.x + t * dx), p.y - (w.a.y + t * dy));
 };
-const DIM_OUT = 300, DIM_NEAR = 450, DIM_NUM = /^\d{1,2}[,.]\d{3}(\.\d)?$|^\d{2,4}(\.\d)?$/;
+const DIM_OUT = 300, DIM_NEAR = 450, DIM_TIE = 200, DIM_NUM = /^\d{1,2}[,.]\d{3}(\.\d)?$|^\d{2,4}(\.\d)?$/;
 /**
  * 通り芯の外側の寸法線を壁から除く（2026-12-25 実物: CAD の画面を「Microsoft Print to PDF」で印刷した平面図は線の太さが全部 0.72pt で、
  * 並んだ 2 段の寸法線が壁の両面に見えた。外周の壁が寸法線まで広がり、敷地境界も読めなくなった）。
- * 芯が通り芯の範囲の外へ DIM_OUT 以上出ている帯のうち、寸法の数字（910・3,185・9.100）が 2 つ以上、帯の芯から DIM_NEAR 以内に乗っているもの
+ * 芯が通り芯の範囲の外へ DIM_OUT 以上出ている帯のうち、寸法の数字（910・3,185・9.100）が 2 つ以上、帯の芯から DIM_NEAR 以内に乗っていて、端がほかの壁につながっていないもの
  */
 export function dropDimensionWalls(specs: WallSpec[], texts: { x: number; y: number; s: string }[], grid: { xs: Map<number, number>; ys: Map<number, number> } | null): WallSpec[] {
   if (!grid || grid.xs.size < 2 || grid.ys.size < 2) return specs;
@@ -316,7 +316,12 @@ export function dropDimensionWalls(specs: WallSpec[], texts: { x: number; y: num
     if (!out) return false;
     return nums.filter((t) => { const [tc, ts] = h ? [t.y, t.x] : [t.x, t.y]; return Math.abs(tc - c) <= DIM_NEAR && ts >= lo - 100 && ts <= hi + 100; }).length >= 2;
   };
-  const kept = specs.filter((w) => !isDim(w));
+  const cand = new Set(specs.filter(isDim));
+  if (!cand.size) return specs;
+  // 端が通り芯の内側の壁につながっている帯（バルコニー・手すり壁）は残す。寸法線は家から離れて浮いている
+  const others = specs.filter((w) => !cand.has(w));
+  const tied = (w: WallSpec) => [w.a, w.b].some((p) => others.some((o) => distToSpec(p, o) <= DIM_TIE));
+  const kept = specs.filter((w) => !cand.has(w) || tied(w));
   return kept.length === specs.length ? specs : kept;
 }
 
