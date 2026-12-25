@@ -37,3 +37,8 @@
 - 壁は実際の厚みの 2 本線、器具は便器・流し台などの形
 - 1 階と 2 階の並びは給水平面図と同じ設定（doc.site.planFloors。自動・上下・左右）。申請図面の画面の「階の並び」ボタンを排水平面図でも出す
 - 単体 2,220 合格、E2E（shinsei・nanbu・site）3 端末 54 合格
+
+## 排水平面図の建物の中を給水平面図と同じ下図に（#205 の続き）
+- 受理図の書き方のとき、取り込んだ図面の線（floorArtOf → drawFloorArt）を排水平面図の下図に描く。図面にある壁・器具には 2 本線・形を重ねない（wallDrawn・fixtureDrawn）。
+- 設定は給水平面図と同じ `site.waterPlanInside`（drawing 既定・walls・blank）。申請図面の画面の「建物の中」を排水平面図でも出す。標準の書き方は今までどおり。
+- テスト: acceptedDrainStyle.test.ts に 2 件（drawing / walls / blank、標準は下図なし。重なり 0）。Vitest 2253 passed、tsc OK、E2E shinsei・nanbu・site × 3 端末 各 18 passed。
