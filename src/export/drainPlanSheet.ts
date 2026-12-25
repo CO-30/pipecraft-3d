@@ -21,10 +21,14 @@ import { drawFrame, drawTitleBlock, GRAY, INK, PAPER_MM, titleWidth, WARN, type 
 import { drawLegendBox, type SheetMeta } from './profileSheet';
 import { fitColumn, type FloorArrange } from './planFloors';
 import { fixtureShape, SHAPE_W, WALL_W, wallOutline } from './waterSymbols';
+import { floorArtOf } from '../model/floorArt';
+import { drawFloorArt, fixtureDrawn, wallDrawn } from './floorArtDraw';
 
 export type DrainPlanMeta = SheetMeta & {
   /** 1 階と 2 階の並び（doc.site.planFloors。給水平面図と同じ）。受理図の書き方のときだけ使う。省略＝自動（縦に収まれば縦） */
   floors?: FloorArrange;
+  /** 建物の中（doc.site.waterPlanInside。給水平面図と同じ設定）。受理図の書き方のときだけ使う */
+  inside?: 'drawing' | 'walls' | 'blank';
   /** 桝の点の ID → 図に書く文字（isoManholeLabels。縦断図と同じ番号）。無ければ桝の種類名と深さ */
   manholeLabels?: Record<string, string>;
 };
@@ -61,6 +65,11 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
   // 階ごとの範囲（壁・器具・排水）。1 階は外の桝・公共桝・敷地の高さの点を含む
   type FloorPlan = { f: Floor; box: Box; segs: typeof segs; shapes: { x: number; y: number }[][] };
   const plans: FloorPlan[] = [];
+  // 受理図（夢設備）の平面図は図名・縮尺を書かない（表題欄と凡例だけ）。文字は黒で、線だけ色分け
+  const accepted = !!profile.paper.acceptedStyle;
+  // 受理図の書き方: 建物の中は給水平面図と同じ（取り込んだ図面の線を下図に。図面に無い壁・器具だけ 2 本線と形で補う）
+  const inside = accepted ? meta.inside ?? doc.site?.waterPlanInside ?? 'drawing' : 'walls', blank = inside === 'blank';
+  const artOf = (floorId: string) => (inside === 'drawing' ? floorArtOf(doc.underlays, floorId) : undefined);
   for (const f of floors) {
     const pts: { x: number; y: number }[] = [];
     for (const w of Object.values(b.walls)) if (w.floorId === f.id) pts.push(b.corners[w.a], b.corners[w.b]);
@@ -71,16 +80,22 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     // 敷地境界と道路（道路の向こう側まで）も 1 階の図に入れる
     if (f.id === floors[0].id) pts.push(...sitePoints(doc));
     if (!pts.length) continue;
+    const reach = [...(artOf(f.id)?.thin ?? []), ...(artOf(f.id)?.bold ?? [])].flat();
+    let drawnBox: { x: number; y: number }[] | undefined;
+    if (reach.length) {
+      const rx = reach.map((q) => q.x), ry = reach.map((q) => q.y), [x1, y1, x2, y2] = [Math.min(...rx), Math.min(...ry), Math.max(...rx), Math.max(...ry)];
+      drawnBox = [{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }, { x: x1, y: y1 }];
+      pts.push(...drawnBox);
+    }
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
     plans.push({ f, box: { minX: Math.min(...xs) - 1200, minY: Math.min(...ys) - 1200, maxX: Math.max(...xs) + 1200, maxY: Math.max(...ys) + 1200 }, segs: fs, shapes: [
       ...Object.values(b.walls).filter((w) => w.floorId === f.id).map((w) => [b.corners[w.a], b.corners[w.b]]),
       ...fs.map((s) => [net.nodes[s.a].pos, net.nodes[s.b].pos]),
       ...(f.id === floors[0].id ? siteShapes(doc) : []),
+      ...(drawnBox ? [drawnBox] : []),
     ] });
   }
   if (!plans.length) return undefined;
-  // 受理図（夢設備）の平面図は図名・縮尺を書かない（表題欄と凡例だけ）。文字は黒で、線だけ色分け
-  const accepted = !!profile.paper.acceptedStyle;
   const titleH = 7 * profile.paper.titleBlockFields.length + 6;
   const area = { x: 20, y: 30, w: W - 40, h: H - 30 - 12 - titleH - 4 };
   const GAP = 12;
@@ -133,9 +148,12 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     const ctx = { sheet, placer, later, X, Y };
     if (p.f.id === floors[0].id) drawSiteLines(ctx, doc);
     // 受理図の書き方: 壁は実際の厚みの 2 本線（給水平面図と同じ）
-    if (accepted) for (const [A, B] of wallOutline(Object.values(b.walls).filter((w) => w.floorId === p.f.id).map((w) => ({ a: b.corners[w.a], b: b.corners[w.b], t: w.thickness })))) {
-      sheet.ops.push({ t: 'line', x1: X(A.x), y1: Y(A.y), x2: X(B.x), y2: Y(B.y), w: WALL_W, color: INK });
-      placer.blockSeg(X(A.x), Y(A.y), X(B.x), Y(B.y));
+    const art = accepted ? artOf(p.f.id) : undefined;
+    if (accepted) {
+      const walls = Object.values(b.walls).filter((w) => w.floorId === p.f.id && (!blank || w.kind === 'exterior')).map((w) => ({ a: b.corners[w.a], b: b.corners[w.b], t: w.thickness }));
+      if (art) drawFloorArt(sheet, placer, art, X, Y, scale);
+      for (const [A, B] of wallOutline(walls)) placer.blockSeg(X(A.x), Y(A.y), X(B.x), Y(B.y));
+      for (const [A, B] of wallOutline(art ? walls.filter((w) => !wallDrawn(art, w)) : walls)) sheet.ops.push({ t: 'line', x1: X(A.x), y1: Y(A.y), x2: X(B.x), y2: Y(B.y), w: WALL_W, color: INK });
     }
     // 壁（芯の線を厚さの分だけ太く）
     for (const w of Object.values(b.walls)) {
@@ -148,7 +166,9 @@ export function renderDrainPlanSheet(doc: Doc, profile: MunicipalityProfile, met
     for (const x of Object.values(doc.fixtures)) {
       if (x.floorId !== p.f.id || !hasDrainPort(x.type)) continue;
       const cs = fixtureCorners(x).map((c) => [X(c.x), Y(c.y)] as [number, number]);
-      const shape = accepted ? fixtureShape(x.type) : { outline: true, lines: [] };
+      // 空白のときは器具の形を描かない（名前だけ）。下図に描かれている器具は形を重ねない
+      const drawn = blank || (!!art && fixtureDrawn(art, fixtureCorners(x), x.type));
+      const shape = !accepted ? { outline: true, lines: [] } : drawn ? { outline: false, lines: [] } : fixtureShape(x.type);
       if (shape.outline) sheet.ops.push({ t: 'poly', pts: [...cs, cs[0]], w: accepted ? SHAPE_W : 0.15, color: FIX });
       // 受理図の書き方: 器具の形（便器・流し台など。奥行き 0 が壁の側）
       for (const l of shape.lines) {
