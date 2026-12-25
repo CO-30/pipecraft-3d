@@ -176,6 +176,14 @@ describe('洗面と洗濯が別の部屋の家（2026-12-23 実物 2 階: Sanita
   });
 });
 
+describe('シャワーユニット', () => {
+  it('「ｼｬﾜｰﾕﾆｯﾄ」はシャワー。便器の品名「ﾍﾞｰｼｱｼｬﾜｰ」はシャワーにしない（2026-12-25 実物）', () => {
+    const f = guessFixtures([{ x: 3000, y: 1500, s: 'ｼｬﾜｰﾕﾆｯﾄ' }, { x: 1000, y: 1500, s: 'ﾍﾞｰｼｱｼｬﾜｰ' }], walls);
+    expect(f.map((x) => x.type)).toEqual(['shower']);
+    expect(f[0]).toMatchObject({ x: 3000, y: 1500 });
+  });
+});
+
 describe('UB のシャワー水栓', () => {
   it('浴槽と一緒にシャワー（混合水栓）を、洗い場の側の壁に置く。UB には給水も要る', () => {
     const c = guessFixtures([{ x: 2000, y: 400, s: 'UB' }], walls);

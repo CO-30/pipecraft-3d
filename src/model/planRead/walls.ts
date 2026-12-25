@@ -297,6 +297,34 @@ const distToSpec = (p: Vec2, w: WallSpec) => {
   const t = L2 ? Math.max(0, Math.min(1, ((p.x - w.a.x) * dx + (p.y - w.a.y) * dy) / L2)) : 0;
   return Math.hypot(p.x - (w.a.x + t * dx), p.y - (w.a.y + t * dy));
 };
+const DIM_OUT = 300, DIM_NEAR = 450, DIM_TIE = 200, DIM_NUM = /^\d{1,2}[,.]\d{3}(\.\d)?$|^\d{2,4}(\.\d)?$/;
+/**
+ * 通り芯の外側の寸法線を壁から除く（2026-12-25 実物: CAD の画面を「Microsoft Print to PDF」で印刷した平面図は線の太さが全部 0.72pt で、
+ * 並んだ 2 段の寸法線が壁の両面に見えた。外周の壁が寸法線まで広がり、敷地境界も読めなくなった）。
+ * 芯が通り芯の範囲の外へ DIM_OUT 以上出ている帯のうち、寸法の数字（910・3,185・9.100）が 2 つ以上、帯の芯から DIM_NEAR 以内に乗っていて、端がほかの壁につながっていないもの
+ */
+export function dropDimensionWalls(specs: WallSpec[], texts: { x: number; y: number; s: string }[], grid: { xs: Map<number, number>; ys: Map<number, number> } | null): WallSpec[] {
+  if (!grid || grid.xs.size < 2 || grid.ys.size < 2) return specs;
+  const gx = [...grid.xs.values()], gy = [...grid.ys.values()];
+  const box = { x0: Math.min(...gx), x1: Math.max(...gx), y0: Math.min(...gy), y1: Math.max(...gy) };
+  const nums = texts.filter((t) => DIM_NUM.test(t.s.normalize('NFKC').replace(/\s+/g, '')));
+  const isDim = (w: WallSpec) => {
+    const h = Math.abs(w.a.y - w.b.y) < 1, v = Math.abs(w.a.x - w.b.x) < 1;
+    if (!h && !v) return false;
+    const c = h ? w.a.y : w.a.x, [lo, hi] = h ? [Math.min(w.a.x, w.b.x), Math.max(w.a.x, w.b.x)] : [Math.min(w.a.y, w.b.y), Math.max(w.a.y, w.b.y)];
+    const out = h ? c < box.y0 - DIM_OUT || c > box.y1 + DIM_OUT : c < box.x0 - DIM_OUT || c > box.x1 + DIM_OUT;
+    if (!out) return false;
+    return nums.filter((t) => { const [tc, ts] = h ? [t.y, t.x] : [t.x, t.y]; return Math.abs(tc - c) <= DIM_NEAR && ts >= lo - 100 && ts <= hi + 100; }).length >= 2;
+  };
+  const cand = new Set(specs.filter(isDim));
+  if (!cand.size) return specs;
+  // 端が通り芯の内側の壁につながっている帯（バルコニー・手すり壁）は残す。寸法線は家から離れて浮いている
+  const others = specs.filter((w) => !cand.has(w));
+  const tied = (w: WallSpec) => [w.a, w.b].some((p) => others.some((o) => distToSpec(p, o) <= DIM_TIE));
+  const kept = specs.filter((w) => !cand.has(w) || tied(w));
+  return kept.length === specs.length ? specs : kept;
+}
+
 /**
  * 家の外にある小さな帯の塊（窓・建具の記号の表の枠、室外機など）を壁から除く（2026-11-29 実物: 平面詳細図の「AW/4」の表の行と枠を外壁と取り違えた）。
  * 端どうしがつながる帯を塊にし、長さの合計が STRAY_TOTAL 以下で、塊ごと長い壁（MAIN_LEN 超）の範囲の外へ STRAY_OUT 以上出ているものだけ（家の中の腰壁などは残す）

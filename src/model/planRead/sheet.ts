@@ -32,6 +32,10 @@ const TITLE_WORDS: [RegExp, SheetKind][] = [
   [/断面図/, 'section'],
   [/展開図|矩計図|詳細図|伏図|仕上表|建具表|面積表|案内図/, 'detail'],
 ];
+/** 平面図でない図面のファイル名（図面名の無い図面を平面図とみるときに除く） */
+const NOT_PLAN_FILE = /展開|伏|立面|断面|矩計|詳細|配線|設備|電気|配置|案内|求積/;
+/** 平面図の部屋名（図面名の無い平面図を見分ける手がかり） */
+const ROOM_WORD = /^(LDK|DK|WC|UB|PS|SC|WIC|玄関|洗面(所|室)?|脱衣(所|室)?|浴室|便所|トイレ|台所|キッチン|居間|寝室|和室|洋室|子供室|納戸|廊下|ホール|Hall|Ent(rance)?|Sanitary|Bath|Kitchen|Living|Bedroom|MBR)$/i;
 /** 表題欄の図面名がこれなら、平面図などの文字が入っていても読まない（図面リスト・仕様書・法規・日影・斜線・面積・建具・天井伏など） */
 const OTHER_TITLE = /図面(リスト|目録|一覧)|仕様書|法規|日影|斜線|天空率|平均地盤|求積|面積|建具|KEYPLAN|天井伏|展開図|仕上表|概要書/i;
 
@@ -120,7 +124,21 @@ export function classifySheet(texts: PText[], fileName = ''): { kind: SheetKind;
     const kind = titleKind(norm(fileName.replace(/\.[^.]+$/, '')));
     if (kind) best = { kind, h: 0, title: norm(fileName) };
   }
-  if (!best) return { kind: 'unknown', floor: 1, floors: [], roof: false, title: '' };
+  if (!best) {
+    // 図面名も表題欄も無い平面図（CAD の画面を「Microsoft Print to PDF」で印刷したもの。ファイル名は「…1階.pdf」、2026-12-25 実物）:
+    // 通り芯の番号が X・Y とも 2 つ以上（立面図・断面図は片方だけ）、部屋名が 2 つ以上あれば平面図とみる。階はファイル名から。
+    // ファイル名が展開図・伏図・立面・断面・詳細・設備などなら平面図にしない
+    const base = norm(fileName.replace(/\.[^.]+$/, ''));
+    const labels = new Set(texts.map((t) => norm(t.s).toUpperCase()).filter((s) => /^[XY]\d{1,2}$/.test(s)));
+    const nX = [...labels].filter((s) => s[0] === 'X').length, nY = labels.size - nX;
+    const fileFloor = floorsOfTitle(base);
+    const rooms = new Set(texts.map((t) => norm(t.s)).filter((s) => ROOM_WORD.test(s))).size;
+    if (nX >= 2 && nY >= 2 && rooms >= 2 && !OTHER_TITLE.test(base) && !NOT_PLAN_FILE.test(base)) {
+      const floors = fileFloor.floors.length ? fileFloor.floors : fileFloor.roof ? [] : [1];
+      return { kind: 'plan', floor: floors[0] ?? 1, floors, roof: fileFloor.roof, title: norm(fileName.replace(/\.[^.]+$/, '')) };
+    }
+    return { kind: 'unknown', floor: 1, floors: [], roof: false, title: '' };
+  }
   const all = texts.map((t) => norm(t.s));
   // 「2階平面図」「2~4階平面図」「2F平面図」。図面名に無ければ「2階」「2F」だけの文字（表題欄で分かれている図面）
   const f = floorsOfTitle(best.title);

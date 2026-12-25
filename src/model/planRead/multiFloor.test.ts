@@ -15,6 +15,29 @@ const t = (s: string, x: number, y: number, h = 8): PText => ({ x, y, h, s });
 /** 表題欄（右下）に「図面名称 ○○」 */
 const titled = (name: string, extra: PText[] = []): PText[] => [t('図面名称', 780, 774, 7.6), t(name, 840, 774, 11), ...extra];
 
+describe('図面名も表題欄も無い平面図（画面を PDF に印刷したもの）', () => {
+  const grid = ['X1', 'X2', 'X3', 'Y1', 'Y2', 'Y3'].map((s, i) => t(s, 50 + i * 40, 500));
+  it('通り芯の番号と部屋名があれば平面図。階はファイル名から（2026-12-25 実物「…2階.pdf」）', () => {
+    const c = classifySheet([...grid, t('LDK', 300, 300), t('UB', 300, 340)], 'A邸2階.pdf');
+    expect(c.kind).toBe('plan');
+    expect(c.floors).toEqual([2]);
+  });
+  it('ファイル名に階が無くても、部屋名が 2 つ以上あれば 1 階の平面図', () => {
+    expect(classifySheet([...grid, t('Hall', 300, 300), t('Sanitary', 300, 340)], 'scan.pdf')).toMatchObject({ kind: 'plan', floor: 1 });
+  });
+  it('通り芯の番号だけ・部屋名だけでは平面図にしない', () => {
+    expect(classifySheet([...grid], 'scan.pdf').kind).toBe('unknown');
+    expect(classifySheet([...grid], '1階.pdf').kind).toBe('unknown');
+    expect(classifySheet([t('LDK', 1, 1), t('WC', 2, 2)], '1階.pdf').kind).toBe('unknown');
+  });
+  it('展開図・天井伏・電気配線などのファイル名、X だけの通り芯（立面図・断面図）は平面図にしない', () => {
+    const rooms = [t('LDK', 300, 300), t('洋室', 300, 340)];
+    for (const n of ['1階展開.pdf', '1階天井伏.pdf', '2階電気配線.pdf']) expect(classifySheet([...grid, ...rooms], n).kind).toBe('unknown');
+    const xOnly = ['X1', 'X2', 'X3', 'X4'].map((s, i) => t(s, 50 + i * 40, 500));
+    expect(classifySheet([...xOnly, ...rooms], 'scan.pdf').kind).toBe('unknown');
+  });
+});
+
 describe('表題欄の図面名で種類と階を決める', () => {
   it('図面名称の右の文字を読む', () => {
     expect(titleBlockName(titled('2~4階平面図'))).toBe('2~4階平面図');
