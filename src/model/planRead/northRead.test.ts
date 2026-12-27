@@ -82,6 +82,20 @@ describe('配置図の真北の矢印（readNorth）', () => {
   it.each([262, 45, 0, 135])('星形の方位記号（北の腕だけ長い 4 本の細い三角）から %i° を読む', (deg) => {
     expect(readNorth(star(deg))?.deg).toBe(deg);
   });
+  it('星形の記号でも、文字が東の腕（短い腕）の横にあれば読まない。軸の無い矢じり・敷地の鋭い角の近くの「N」も読まない', () => {
+    const p = star(0);
+    expect(readNorth({ ...p, texts: [{ x: 300 + 32, y: 300, h: 6, s: 'Ｎ（真北）' }] })).toBeUndefined();
+    // 開いた矢じりだけ（軸の無い「＜」）は星形の腕にしない
+    const vee = page([s(160, 300, 150, 297), s(160, 300, 150, 303)].map((g) => ({ ...g, x2: g.x1 - (g.x1 - g.x2) * 3, y2: g.y1 - (g.y1 - g.y2) * 3 })), [{ x: 166, y: 300, h: 5, s: 'N' }]);
+    expect(readNorth(vee)).toBeUndefined();
+    // 敷地の 20° の角
+    const corner = page([s(100, 300, 200, 300), s(100, 300, 194, 266)], [{ x: 94, y: 300, h: 5, s: '北' }]);
+    expect(readNorth(corner)).toBeUndefined();
+  });
+  it('軸を二重に描いた矢印も読む（重ねた同じ線を星形の腕とみない）', () => {
+    const p = arrow(30);
+    expect(readNorth({ ...p, segs: [...p.segs, { ...p.segs[0] }] })?.deg).toBe(30);
+  });
   it('星形の記号でも、文字が無い・遠いときは読まない', () => {
     const p = star(45);
     expect(readNorth({ ...p, texts: [] })).toBeUndefined();

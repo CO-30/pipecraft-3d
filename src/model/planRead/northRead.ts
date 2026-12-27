@@ -28,38 +28,61 @@ export function readNorth(page: VectorPage): { deg: number; tip: Vec2 } | undefi
 
 /**
  * 星形の方位記号（4 方向の細長い三角の腕。北の腕だけ長く、先に「N（真北）」。CAD の部品に多い。2026-12 の実物 4 邸）。
- * 文字のいちばん近くの「腕の先」（2 本以上の線が細い角度で 1 点に集まる所）を北の先とし、2 本の線の間の向きを北とする
+ * 腕の先 = 長い線 2 本が 3〜35° で 1 点に集まる所。その向きは 2 本の線の間の逆向き。
+ * 星形であること（ほかに 90°・180°・270° 向きの腕の先が 2 つ以上あり、軸が 1 点で交わる）と、
+ * 文字のすぐ近くの腕がいちばん長く、文字がその腕の先の外にあることを確かめる（寸法線の矢じり・敷地の鋭い角を読まない）
  */
 function readStar(page: VectorPage): { deg: number; tip: Vec2 } | undefined {
-  type Cand = { deg: number; tip: Vec2; gap: number };
-  const cands: Cand[] = [];
+  const res: { deg: number; tip: Vec2 }[] = [];
   for (const t of page.texts) {
     if (!LABEL.test(norm(t.s))) continue;
     const h = Math.max(t.h, 2);
-    const near = page.segs.filter((g) => len(g) >= 1.5 * h && len(g) <= 40 * h && Math.min(Math.hypot(g.x1 - t.x, g.y1 - t.y), Math.hypot(g.x2 - t.x, g.y2 - t.y)) < 8 * h);
-    // 端ごとに、そこから出る線の向き（単位ベクトル）を集める
-    const ends: { p: Vec2; out: Vec2; L: number }[] = near.flatMap((g) => {
+    const segs = page.segs.filter((g) => len(g) >= 1.5 * h && len(g) <= 40 * h && Math.min(Math.hypot(g.x1 - t.x, g.y1 - t.y), Math.hypot(g.x2 - t.x, g.y2 - t.y)) < 40 * h);
+    const ends = segs.flatMap((g) => {
       const L = len(g), dx = (g.x2 - g.x1) / L, dy = (g.y2 - g.y1) / L;
-      return [{ p: { x: g.x1, y: g.y1 }, out: { x: dx, y: dy }, L }, { p: { x: g.x2, y: g.y2 }, out: { x: -dx, y: -dy }, L }];
+      return [{ p: { x: g.x1, y: g.y1 }, out: { x: dx, y: dy } }, { p: { x: g.x2, y: g.y2 }, out: { x: -dx, y: -dy } }];
     });
+    // 腕の先: 同じ点から出る線のうち、3〜35° で開くいちばん広い組
+    const tips: { p: Vec2; u: Vec2 }[] = [];
     for (const e of ends) {
-      const gap = Math.hypot(e.p.x - t.x, e.p.y - t.y);
-      if (gap > 6 * h) continue;
-      // 同じ点から出る線（長い順に 2 本）。腕の両側の線は 3〜35° 開く
-      const at = ends.filter((o) => Math.hypot(o.p.x - e.p.x, o.p.y - e.p.y) < 0.5).sort((a, b) => b.L - a.L);
-      if (at.length < 2) continue;
-      const [a, b] = at;
-      const cos = a.out.x * b.out.x + a.out.y * b.out.y;
-      if (cos < Math.cos((35 * Math.PI) / 180) || cos > Math.cos((3 * Math.PI) / 180)) continue;
-      // 腕の先から外へ向かう向き（2 本の線の間の逆向き）
-      const ux = -(a.out.x + b.out.x), uy = -(a.out.y + b.out.y);
-      const deg = ((Math.round((Math.atan2(ux, -uy) * 180) / Math.PI) % 360) + 360) % 360;
-      cands.push({ deg, tip: e.p, gap });
+      if (tips.some((q) => Math.hypot(q.p.x - e.p.x, q.p.y - e.p.y) < 0.5)) continue;
+      const at = ends.filter((o) => Math.hypot(o.p.x - e.p.x, o.p.y - e.p.y) < 0.5);
+      let best: { cos: number; u: Vec2 } | null = null;
+      for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++) {
+        const c = at[i].out.x * at[j].out.x + at[i].out.y * at[j].out.y;
+        if (c < Math.cos((35 * Math.PI) / 180) || c > Math.cos((3 * Math.PI) / 180) || (best && c >= best.cos)) continue;
+        const ux = -(at[i].out.x + at[j].out.x), uy = -(at[i].out.y + at[j].out.y), ul = Math.hypot(ux, uy);
+        best = { cos: c, u: { x: ux / ul, y: uy / ul } };
+      }
+      if (best) tips.push({ p: e.p, u: best.u });
+    }
+    for (const n of tips) {
+      if (Math.hypot(n.p.x - t.x, n.p.y - t.y) > 6 * h) continue;
+      // ほかの腕: 北の腕と 90°・180°・270°（±15°）の向き
+      const arms = tips.filter((o) => o !== n && [90, 180, 270].some((k) => {
+        const d = ((Math.atan2(n.u.x * o.u.y - n.u.y * o.u.x, n.u.x * o.u.x + n.u.y * o.u.y) * 180) / Math.PI + 360) % 360;
+        return Math.abs(d - k) < 15;
+      }));
+      if (arms.length < 2) continue;
+      // 星の中心: 北の腕の軸と、横向きの腕の軸の交点
+      const side = arms.find((o) => Math.abs(n.u.x * o.u.x + n.u.y * o.u.y) < 0.5);
+      if (!side) continue;
+      const d = n.u.x * side.u.y - n.u.y * side.u.x;
+      const k = ((side.p.x - n.p.x) * side.u.y - (side.p.y - n.p.y) * side.u.x) / d;
+      const c = { x: n.p.x + n.u.x * k, y: n.p.y + n.u.y * k };
+      const armLen = (q: { p: Vec2 }) => Math.hypot(q.p.x - c.x, q.p.y - c.y);
+      // 軸がほぼ中心を通る腕だけを星の腕とみる
+      const onStar = arms.filter((o) => Math.abs((o.p.x - c.x) * o.u.y - (o.p.y - c.y) * o.u.x) < Math.max(1, armLen(o) * 0.1));
+      if (onStar.length < 2 || k > 0) continue; // k > 0: 中心が先の外側（腕の先ではない）
+      if (onStar.some((o) => armLen(o) >= armLen(n) * 0.95)) continue; // 北の腕がいちばん長い
+      if ((t.x - c.x) * n.u.x + (t.y - c.y) * n.u.y < armLen(n) * 0.8) continue; // 文字は北の腕の先の外
+      res.push({ deg: ((Math.round((Math.atan2(n.u.x, -n.u.y) * 180) / Math.PI) % 360) + 360) % 360, tip: n.p });
     }
   }
-  if (!cands.length) return undefined;
-  cands.sort((a, b) => a.gap - b.gap);
-  return { deg: cands[0].deg, tip: cands[0].tip };
+  if (!res.length) return undefined;
+  const diff = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+  if (res.some((r) => diff(r.deg, res[0].deg) > 5)) return undefined; // 向きの違う星が 2 つ以上
+  return res[0];
 }
 
 function readArrow(page: VectorPage): { deg: number; tip: Vec2 } | undefined {
@@ -85,7 +108,8 @@ function readArrow(page: VectorPage): { deg: number; tip: Vec2 } | undefined {
         const q = near({ x: o.x1, y: o.y1 }, tip, snap) ? { x: o.x2, y: o.y2 } : near({ x: o.x2, y: o.y2 }, tip, snap) ? { x: o.x1, y: o.y1 } : null;
         if (!q) return false;
         const ql = Math.hypot(q.x - tip.x, q.y - tip.y);
-        return -((q.x - tip.x) * ux + (q.y - tip.y) * uy) / ql > Math.cos((35 * Math.PI) / 180);
+        const c = -((q.x - tip.x) * ux + (q.y - tip.y) * uy) / ql;
+        return c > Math.cos((35 * Math.PI) / 180) && c < Math.cos((2 * Math.PI) / 180); // 重ねて描いた同じ線は除く
       });
       if (twin) continue;
       const strokes = page.segs.filter((o) => o !== g && (near({ x: o.x1, y: o.y1 }, tip, snap) || near({ x: o.x2, y: o.y2 }, tip, snap))).flatMap((o) => {
