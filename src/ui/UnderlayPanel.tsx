@@ -3,7 +3,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../state/store';
-import { DEFAULT_PAPER_SCALE, PAPER_SCALES, initialPlacement, paperScaleOf, type Underlay } from '../model/underlay';
+import { DEFAULT_PAPER_SCALE, PAPER_SCALES, initialPlacement, paperScaleLabel, paperScaleOf, type Underlay } from '../model/underlay';
 import { fileToRaster } from '../import/image';
 import type { PdfDoc, PdfRaster } from '../import/pdf';
 import { takePendingUnderlayFile, underlayFileKind } from '../import/pending';
@@ -150,7 +150,7 @@ export function UnderlayPanel() {
             <label className="field inline">図面の縮尺
               {/* 仮の縮尺のうちは「選んでください」を出す（同じ 1/100 を選んでも確定できるように） */}
               <select data-testid="ul-paper-scale" value={active.scaled ? paperScaleOf(active) ?? '' : ''} onChange={(e) => e.target.value && st.setUnderlayPaperScale(active.id, Number(e.target.value))}>
-                {!active.scaled ? <option value="">選んでください（仮 1/{paperScaleOf(active) ?? '?'}）</option> : paperScaleOf(active) === undefined && <option value="">2点で合わせた縮尺</option>}
+                {!active.scaled ? <option value="">選んでください（仮 1/{paperScaleOf(active) ?? '?'}）</option> : paperScaleOf(active) === undefined && <option value="">{paperScaleLabel(active)}</option>}
                 {PAPER_SCALES.map((n) => <option key={n} value={n}>1/{n}</option>)}
               </select>
             </label>
