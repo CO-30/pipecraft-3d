@@ -75,4 +75,45 @@ describe('配置図の真北の矢印（readNorth）', () => {
   it('小文字の「n」には応じない', () => {
     expect(readNorth(arrow(30, 'n'))).toBeUndefined();
   });
+  it('「N（真北）」「真北N」の文字にも応じる', () => {
+    for (const l of ['Ｎ（真北）', 'N(真北)', '真北N', '真北(N)']) expect(readNorth(arrow(30, l))?.deg).toBe(30);
+    expect(readNorth(arrow(30, 'N（真北）方向'))).toBeUndefined();
+  });
+  it.each([262, 45, 0, 135])('星形の方位記号（北の腕だけ長い 4 本の細い三角）から %i° を読む', (deg) => {
+    expect(readNorth(star(deg))?.deg).toBe(deg);
+  });
+  it('星形の記号でも、文字が東の腕（短い腕）の横にあれば読まない。軸の無い矢じり・敷地の鋭い角の近くの「N」も読まない', () => {
+    const p = star(0);
+    expect(readNorth({ ...p, texts: [{ x: 300 + 32, y: 300, h: 6, s: 'Ｎ（真北）' }] })).toBeUndefined();
+    // 開いた矢じりだけ（軸の無い「＜」）は星形の腕にしない
+    const vee = page([s(160, 300, 150, 297), s(160, 300, 150, 303)].map((g) => ({ ...g, x2: g.x1 - (g.x1 - g.x2) * 3, y2: g.y1 - (g.y1 - g.y2) * 3 })), [{ x: 166, y: 300, h: 5, s: 'N' }]);
+    expect(readNorth(vee)).toBeUndefined();
+    // 敷地の 20° の角
+    const corner = page([s(100, 300, 200, 300), s(100, 300, 194, 266)], [{ x: 94, y: 300, h: 5, s: '北' }]);
+    expect(readNorth(corner)).toBeUndefined();
+  });
+  it('軸を二重に描いた矢印も読む（重ねた同じ線を星形の腕とみない）', () => {
+    const p = arrow(30);
+    expect(readNorth({ ...p, segs: [...p.segs, { ...p.segs[0] }] })?.deg).toBe(30);
+  });
+  it('星形の記号でも、文字が無い・遠いときは読まない', () => {
+    const p = star(45);
+    expect(readNorth({ ...p, texts: [] })).toBeUndefined();
+    expect(readNorth({ ...p, texts: p.texts.map((t) => ({ ...t, x: t.x + 300 })) })).toBeUndefined();
+  });
 });
+
+/** 星形の方位記号: 中心 (300, 300)、北の腕 60・ほかの腕 25、腕の幅 6。北の腕の先の少し外に「Ｎ（真北）」 */
+function star(deg: number): VectorPage {
+  const cx = 300, cy = 300;
+  const segs: PSeg[] = [];
+  for (const [k, L] of [[0, 60], [90, 25], [180, 25], [270, 25]] as const) {
+    const a = ((deg + k) * Math.PI) / 180, ux = Math.sin(a), uy = -Math.cos(a), vx = -uy, vy = ux;
+    const tip = [cx + ux * L, cy + uy * L] as const;
+    segs.push(s(...tip, cx + vx * 3, cy + vy * 3), s(...tip, cx - vx * 3, cy - vy * 3));
+    // 片側の塗り（短い斜線）
+    for (let i = 1; i < 6; i++) segs.push(s(cx + ux * L * i / 6, cy + uy * L * i / 6, cx + ux * L * i / 6 + vx * 3 * (1 - i / 6), cy + uy * L * i / 6 + vy * 3 * (1 - i / 6)));
+  }
+  const a = (deg * Math.PI) / 180;
+  return page(segs, [{ x: cx + Math.sin(a) * 70, y: cy - Math.cos(a) * 70, h: 6, s: 'Ｎ（真北）' }]);
+}
