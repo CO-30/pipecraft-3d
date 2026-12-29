@@ -19,7 +19,7 @@ describe('製品一覧表の行は器具とヘッダーから（受理された�
   test('種類ごとに個数。名前と単位は実物どおり。メーター・マスは出さない', () => {
     const rows = fixtureProducts(house(FULL), {}, {});
     expect(rows.map((r) => `${r.name} ${r.qty}`)).toEqual([
-      'PB管継手 ヘッダー6P 1個', '洋風大便器 2台', '洗面化粧台 1台', '流し用混合水栓 1個', '給湯器 1台', 'シャワー水栓 混合水栓 1個', '洗濯用水栓 1個', '散水栓 2個',
+      'PB管継手 ヘッダー8P 1個', '洋風大便器 2台', '洗面化粧台 1台', '流し用混合水栓 1個', '給湯器 1台', 'シャワー水栓 混合水栓 1個', '洗濯用水栓 1個', '散水栓 2個',
     ]);
   });
   test('認証の初期値: 器具は日水協・第三者認証、ヘッダー・水栓類は JIS', () => {
@@ -27,7 +27,7 @@ describe('製品一覧表の行は器具とヘッダーから（受理された�
     const cert = Object.fromEntries(rows.map((r) => [r.name, r.cert]));
     expect(cert['洋風大便器']).toBe('jwwa');
     expect(cert['給湯器']).toBe('jwwa');
-    expect(cert['PB管継手 ヘッダー6P']).toBe('jis');
+    expect(cert['PB管継手 ヘッダー8P']).toBe('jis');
     expect(cert['散水栓']).toBe('jis');
   });
   test('メーカー・認証は 入力 → この端末の覚え → 初期値 の順', () => {
@@ -38,6 +38,12 @@ describe('製品一覧表の行は器具とヘッダーから（受理された�
   test('図に無い製品（食洗機・手洗器など）は「追加の行」から', () => {
     const rows = fixtureProducts(house(['toilet']), { 'product.extra': '食洗機／1個／テスト電機\n手洗器, 1個\n\n' }, {});
     expect(rows.slice(1).map((r) => [r.name, r.qty, r.maker, r.cert])).toEqual([['食洗機', '1個', 'テスト電機', 'jwwa'], ['手洗器', '1個', '', 'jwwa']]);
+  });
+  test('浴槽の横の混合水栓（図面から読んだシャワー）は「シャワー水栓」に数え、離れた混合水栓は「混合水栓」に', () => {
+    const doc = house(['bathtub', 'mixFaucet', 'mixFaucet']);
+    const [tub, near, away] = Object.values(doc.fixtures);
+    const d = { ...doc, fixtures: { [tub.id]: tub, [near.id]: { ...near, x: tub.x + 900, y: tub.y, floorId: tub.floorId }, [away.id]: { ...away, x: tub.x + 6000, y: tub.y } } };
+    expect(fixtureProducts(d, {}, {}).map((r) => [r.name, r.qty])).toEqual([['シャワー水栓 混合水栓', '1個'], ['混合水栓', '1個']]);
   });
   test('浴槽だけ（シャワーを置いていない）でもシャワー水栓 1 個', () => {
     expect(fixtureProducts(house(['bathtub']), {}, {}).map((r) => r.name)).toEqual(['シャワー水栓 混合水栓']);

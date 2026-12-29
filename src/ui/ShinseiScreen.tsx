@@ -35,6 +35,7 @@ export type { ShinseiBuild } from './shinseiBuild';
 import { offsetLatLon, readMapSettings, writeMapSettings, type MapSettings } from '../model/locationMap';
 import { MAP_FRAME, MAP_PX } from '../export/locationSheet';
 import type { LocationBuild } from '../import/locationMap';
+import { glTentative } from '../model/levels';
 
 const ALL = '__all__';
 
@@ -271,8 +272,11 @@ export function ShinseiScreen({ onClose, initialDocs = false }: {
         <button data-testid="shinsei-manage-profiles" aria-label="プロファイルを管理" title="プロファイルを管理" onClick={() => setShowProfiles(true)}>⚙<span className="wide-text"> プロファイルを管理</span></button>
         <span className="field inline">
           <NumField label="設計GL（1階床 FL± mm）" value={gl ?? 0} testId="shinsei-gl" onCommit={(v) => updateSite({ designGL: v })} />
-          {gl === undefined
-            ? <span className="badge warn" data-testid="shinsei-gl-tentative" title="未入力のため仮の地盤高で描きます">仮</span>
+          {glTentative(doc.site)
+            ? <>
+                <span className="badge warn" data-testid="shinsei-gl-tentative" title={gl === undefined ? '未入力のため仮の地盤高で描きます' : '図面から読めなかったため、標準の高さで仮に描いています'}>仮</span>
+                {gl !== undefined && <button className="linkish small" data-testid="shinsei-gl-fix" onClick={() => updateSite({ designGL: gl })}>この高さで決める</button>}
+              </>
             : <button className="linkish small" data-testid="shinsei-gl-clear" onClick={() => updateSite({ designGL: undefined })}>未入力に戻す</button>}
         </span>
         <div className="seg-btns shinsei-kinds" role="group" aria-label="図の種類">
@@ -327,6 +331,29 @@ export function ShinseiScreen({ onClose, initialDocs = false }: {
             </select>
           </label>
         )}
+        {(kind === 'wplan' || (kind === 'plan' && profile.paper.acceptedStyle)) && doc.building.floors.length > 1 && (
+          <div className="field inline small">階の並び
+            <div className="seg-btns small" role="group" aria-label="階の並び">
+              {([[undefined, '自動'], ['column', '上下'], ['row', '左右']] as const).map(([v, label]) => (
+                <button key={label} type="button" data-testid={`plan-floors-${v ?? 'auto'}`} className={doc.site?.planFloors === v ? 'on' : ''} aria-pressed={doc.site?.planFloors === v}
+                  title={v === 'column' ? '2階を1階の下に並べます' : v === 'row' ? '1階と2階を左右に並べます' : '上下に並べ、図が小さくなりすぎるときだけ左右にします'}
+                  onClick={() => useStore.getState().updateSite({ planFloors: v })}>{label}</button>
+              ))}
+            </div>
+          </div>
+        )}
+        {(kind === 'wplan' || (kind === 'plan' && profile.paper.acceptedStyle)) && (() => {
+          const hasArt = Object.values(doc.underlays ?? {}).some((u) => u.art), now = doc.site?.waterPlanInside ?? 'drawing', v = now === 'drawing' && !hasArt ? 'walls' : now;
+          return (
+            <label className="field inline small">建物の中
+              <select data-testid="wplan-inside" value={v} onChange={(e) => useStore.getState().updateSite({ waterPlanInside: e.target.value as 'drawing' | 'walls' | 'blank' })}>
+                {hasArt && <option value="drawing">元の図面の線（文字や寸法は消す）</option>}
+                <option value="walls">壁と器具だけ</option>
+                <option value="blank">空白</option>
+              </select>
+            </label>
+          );
+        })()}
         {(kind === 'profile' || kind === 'riser' || kind === 'wplan') && (
           <AsBuiltPanel settings={asBuilt} onChange={setAsBuilt} segIds={built.asBuilt?.segIds ?? []} unmeasured={built.asBuilt?.unmeasured ?? 0} modelLength={(id) => built.asBuilt?.modelLen[id] ?? 0} labels={built.asBuilt?.labels ?? {}} noLengths={!!built.asBuilt?.noLengths} />
         )}

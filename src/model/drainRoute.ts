@@ -62,7 +62,7 @@ const BAND = 200;
  * 外の排水管の決まり（自治体のプロファイルから）。cover: 宅地内の土かぶり（GL から管頂まで、mm）、slopeFor: 口径ごとの最小勾配（比率）。
  * 省略時は「下水道排水設備指針と解説」（日本下水道協会）の標準: 土かぶり 20cm 以上、屋外の勾配は OUTDOOR_SLOPE
  */
-export type DrainRules = { cover?: number; slopeFor?: (diameter: number) => number | undefined };
+export type DrainRules = { cover?: number; slopeFor?: (diameter: number) => number | undefined; /** 器具からの排水管の最小口径（受理図の様式は VU50。省略＝器具の口のまま） */ minBranch?: number };
 /** 宅地内の排水管の土かぶりの標準(mm) */
 export const DEFAULT_COVER = 200;
 /** 屋外排水管の最小勾配の標準（指針: φ100 2/100、φ125 1.7/100、φ150 1.5/100、φ200 1.2/100。φ75 は 3m 以下の枝管で 3/100） */

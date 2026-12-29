@@ -44,6 +44,8 @@ export function planSymbol(t: FixtureType, w: number, d: number): Prim2D[] {
       const td = tankDepth(d), cy = -td / 2, ry = (d - td) / 2 * 0.98;
       return [R(-w * 0.45, D - td, w * 0.45, D, 'body', 30), E(0, cy, w * 0.45, ry), E(0, cy - ry * 0.08, w * 0.28, ry * 0.62, 'basin')];
     }
+    case 'handWash':
+      return [R(-W, -D, W, D, 'body', 20), E(0, -d * 0.08, w * 0.36, d * 0.34, 'basin'), E(0, D - 25, 12, 12, 'metal')];
     case 'washbasin':
       return [R(-W, -D, W, D, 'body', 20), E(0, -d * 0.05, w * 0.3, d * 0.3, 'basin'), E(0, D - 60, 25, 25, 'metal')];
     case 'kitchen': {
@@ -107,6 +109,11 @@ export function fixtureParts(t: FixtureType, w: number, d: number, h: number): P
         B(0, D - td - 15, h * 0.45, w * 0.5, 36, h * 0.06, 'ceramic'), // 便器とタンクのつなぎ
       ];
     }
+    case 'handWash':
+      return [
+        B(0, 0, h - 60, w, d, 120, 'ceramic'), C(0, -d * 0.08, h + 1, w * 0.36, 2, 'basin', 'z', d * 0.34),
+        C(0, D - 25, h + 60, 10, 120, 'metal'), C(0, D - 25 - 35, h + 115, 8, 70, 'metal', 'y'),
+      ];
     case 'washbasin':
       return [
         B(0, 0, (h - 40) / 2, w, d, h - 40, 'cabinet'), B(0, 0, h - 20, w, d, 40, 'counter'),

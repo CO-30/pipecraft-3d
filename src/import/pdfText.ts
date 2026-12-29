@@ -1,4 +1,5 @@
 /** PDF の文字を行にする（確認申請書などの書類を読むため）。スキャン（画像だけ）の PDF は [] */
+import { pdfDataOptions } from './pdfOptions';
 
 export type TextItem = { str: string; x: number; y: number; w: number; h: number };
 
@@ -21,7 +22,7 @@ export function itemsToLines(items: TextItem[]): string[] {
 /** PDF の全ページの文字を行にする（ページ順） */
 export async function pdfTextLines(data: ArrayBuffer): Promise<string[]> {
   const { pdfjsLib } = await import('./pdf');
-  const task = pdfjsLib.getDocument({ data: new Uint8Array(data) });
+  const task = pdfjsLib.getDocument({ data: new Uint8Array(data), ...pdfDataOptions() });
   const doc = await task.promise;
   try {
     const out: string[] = [];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scaleFromDimLines, sheetScale } from './sheet';
+import { readGrid, scaleFromDimLines, scaleText, sheetScale } from './sheet';
 import { THIN, line, sketch, text } from './testHouse';
 
 /** 寸法線（細い線）とその真ん中の上に寸法の数字。1/n の図面 */
@@ -36,5 +36,36 @@ describe('縮尺: 寸法線と寸法の数字（通り芯も縮尺の文字も�
     line(far, 0, 0, 7280, 0, THIN); line(far, 0, 0, 0, 11830, THIN);
     text(far, 3640, 3000, '7,280'); text(far, 3000, 5915, '11,830');
     expect(scaleFromDimLines(far.texts, far.segs)).toBeUndefined();
+  });
+});
+
+describe('縮小して印刷した図面（2026-12-23 大底邸: 1/50 を A3 に 97% で書き出し、通り芯 910 が紙の上では 880 相当）', () => {
+  const PT = 25.4 / 72;
+  /** 通り芯 X1〜X4（間隔 910・1,820・2,730）と Y1〜Y3（910・1,820）と寸法の数字。f: 印刷の倍率 */
+  const sheet = (f: number) => {
+    const p = (mm: number) => (mm / 50 / PT) * f;
+    const xs = [0, 910, 2730, 5460], ys = [0, 910, 2730];
+    const texts = [
+      ...xs.map((x, i) => ({ x: 100 + p(x), y: 50, h: 3, s: `X${i + 1}` })),
+      ...ys.map((y, i) => ({ x: 50, y: 400 - p(y), h: 3, s: `Y${i + 1}` })),
+      ...['910', '1,820', '2,730', '5,460'].map((s, i) => ({ x: 120 + i * 40, y: 30, h: 2.5, s })),
+      { x: 700, y: 560, h: 4, s: 'S=1/50' },
+    ];
+    return texts;
+  };
+  it('書かれた縮尺 1/50 のまま、通り芯の間隔と寸法の数字から倍率のずれを直す（scale は小数、nominal は 50）', () => {
+    const t = sheet(0.97);
+    const sc = sheetScale(t, readGrid(t))!;
+    expect(sc.nominal).toBe(50);
+    expect(sc.scale).toBeCloseTo(50 / 0.97, 1);
+    expect(scaleText(sc)).toBe('1/50・97% で印刷');
+  });
+  it('原寸で印刷した図面は今までどおり（ずれ 1% 未満は直さない）', () => {
+    for (const f of [1, 1.004]) {
+      const t = sheet(f);
+      const sc = sheetScale(t, readGrid(t))!;
+      expect(sc.nominal).toBeUndefined();
+      expect(sc.scale).toBe(50);
+    }
   });
 });

@@ -104,6 +104,10 @@ test.describe('Phase 5 図面読み込み・実用化', () => {
     await page.getByTestId('ul-paper-scale').selectOption('50');
     u = Object.values((await full(page)).underlays)[0] as any;
     expect(u.mmPerPx * u.widthPx).toBeCloseTo(21000, -2);
+    // 半端な縮尺（97% で印刷された図面を直した下敷きなど）は、値と近い縮尺の何 % かを見せる
+    await page.evaluate(([id, v]) => (window as any).__pc.getState().updateUnderlay(id, { mmPerPx: v }), [u.id, (u.paperMmPerPx * 50) / 0.97] as const);
+    await expect(page.getByTestId('ul-paper-scale')).toHaveValue('');
+    await expect(page.getByTestId('ul-paper-scale').locator('option').first()).toHaveText('約1/51.5（1/50 を 97% にした大きさ）');
   });
 
   test('縮尺が書かれていない PDF は仮に 1/100 で置き、縮尺未確定と知らせる', async ({ page }) => {

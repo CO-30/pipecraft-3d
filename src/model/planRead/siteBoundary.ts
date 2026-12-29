@@ -112,7 +112,82 @@ const parseWidth = (s: string): number | undefined => {
   const mm = raw.includes(',') || m[2] === 'mm' || (v >= 100 && m[2] !== 'm') ? v : v * 1000;
   return mm >= 1000 && mm <= 60000 ? Math.round(mm) : undefined;
 };
-const ROAD_NAME = /(国道|県道|府道|都道|道道|市道|町道|村道|区道|私道)[0-9A-Za-z\-一-龥ぁ-んァ-ン]*?号|(国道|県道|府道|都道|道道|市道|町道|村道|区道|私道)/;
+/** 道路の種類（建築基準法の道路）。「建築基準法42条1項1号」「法第42条第2項」→「法42条1項1号」「法42条2項」 */
+// 「法42条1項1号」「建築基準法第42条第2項」。法の付かない「42条1項1号道路」も（2026-12-25 実物）
+const ROAD_KIND = /(?:(?:建築基準)?法第?|(?<![\d.]))42条第?(\d)項(?:第?(\d+)号)?/;
+export function parseRoadKind(s: string): string | undefined {
+  const m = ROAD_KIND.exec(norm(s));
+  return m ? `法42条${m[1]}項${m[2] ? `${m[2]}号` : ''}` : undefined;
+}
+// 道路名: 「町道292号」「市道1号」、または「区8-1号線」「与那城58号線」（種類の「42条1項1号」は先に除いて読む）
+const ROAD_NAME_RE = /(国道|県道|府道|都道|道道|市道|町道|村道|区道|私道)[0-9A-Za-z\-一-龥ぁ-んァ-ン]*?号線?|[一-龥ぁ-んァ-ン]{0,8}\d+(?:-\d+)?号線|(国道|県道|府道|都道|道道|市道|町道|村道|区道|私道)/;
+const ROAD_NAME = { exec: (s: string) => ROAD_NAME_RE.exec(s.replace(new RegExp(ROAD_KIND.source, 'g'), ' ').replace(/^(?:前面)?道路/, '')) };
+
+/**
+ * 1 文字ずつに分かれた文字（縦書きの「道／路／幅／員」など）を、縦か横に並んだものどうしでつなぐ。
+ * 隣の 1 文字までの距離がいちばん近い 1 文字の間隔の 1.6 倍以内（かつ 800mm 以内）で、並ぶ向きに沿っているものを 1 本にする（数字だけの並びはつながない）。
+ * 縦は上（y の大きい方）から、横は左から読む。つないだ文字は元の 1 文字の代わりに置く
+ */
+/** 1 文字ずつの文字をつなぐ間隔の上限(mm)。1/200 の図面で 3mm の文字なら 600mm */
+const MAX_CHAR_GAP = 800;
+export function joinCharRuns(texts: WText[]): WText[] {
+  const ones = texts.map((t, i) => ({ t, i })).filter((x) => norm(x.t.s).length === 1);
+  if (ones.length < 2) return texts;
+  const nn = ones.map((a) => Math.min(...ones.filter((b) => b !== a).map((b) => Math.hypot(a.t.x - b.t.x, a.t.y - b.t.y))));
+  const used = new Set<number>();
+  const out: WText[] = [];
+  for (const dir of ['v', 'h'] as const) {
+    const link = new Map<number, number>(); // k → 次の文字の番号（縦は下、横は右）
+    ones.forEach((a, k) => {
+      let best = -1, bd = Infinity;
+      ones.forEach((b, j) => {
+        if (j === k) return;
+        const along = dir === 'v' ? a.t.y - b.t.y : b.t.x - a.t.x, side = dir === 'v' ? Math.abs(a.t.x - b.t.x) : Math.abs(a.t.y - b.t.y);
+        if (along <= 0 || side > 0.3 * along || along > 1.6 * Math.min(nn[k], nn[j]) || along > MAX_CHAR_GAP) return;
+        if (along < bd) { bd = along; best = j; }
+      });
+      if (best >= 0) link.set(k, best);
+    });
+    const hasPrev = new Set(link.values());
+    const digitsOnly = (chain: number[]) => chain.every((c) => /^[\d.,]$/.test(norm(ones[c].t.s)));
+    ones.forEach((_, k) => {
+      if (hasPrev.has(k) || !link.has(k) || used.has(k)) return;
+      const chain = [k];
+      while (link.has(chain.at(-1)!) && !chain.includes(link.get(chain.at(-1)!)!) && !used.has(link.get(chain.at(-1)!)!)) chain.push(link.get(chain.at(-1)!)!);
+      // 数字だけの並び（寸法の数字・番号）はつながない（離れた数字を 1 つの数にしない）
+      if (chain.length < 2 || digitsOnly(chain)) return;
+      chain.forEach((c) => used.add(c));
+      const xs = chain.map((c) => ones[c].t);
+      out.push({ x: xs.reduce((t, q) => t + q.x, 0) / xs.length, y: xs.reduce((t, q) => t + q.y, 0) / xs.length, s: xs.map((q) => norm(q.s)).join('') });
+    });
+  }
+  if (!out.length) return texts;
+  const drop = new Set([...used].map((k) => ones[k].i));
+  return [...texts.filter((_, i) => !drop.has(i)), ...out];
+}
+
+/**
+ * 「道路幅員」の文字と数字が別々の文字になっている図面: 文字のいちばん近く（reach mm 以内）の数字を幅員とみて、
+ * 「道路幅員6,000」の 1 つの文字にした写しを足す（元の文字はそのまま）
+ */
+function pairWidthLabels(texts: WText[], reach: number): WText[] {
+  const num = /^[\d,]+(?:\.\d+)?(?:mm|m)?$/;
+  const extra: WText[] = [];
+  for (const t of texts) {
+    if (!/^(?:道路)?幅員[:：]?$/.test(norm(t.s))) continue;
+    // 幅員らしい数字だけ（1〜60m。「17.448」のように小数 3 桁の境界の長さ(m)は除く）
+    // 小数 3 桁の数字は、ほかに幅員らしい数字が無く、「境界線」の文字よりこの「幅員」の文字に近いときだけ（2026-12-25 実物:「道路幅員 6.800」）
+    const bounds = texts.filter((q) => /境界線/.test(norm(q.s)));
+    const near = (q: WText) => Math.hypot(q.x - t.x, q.y - t.y);
+    const three = (q: WText) => /\.\d{3}$/.test(norm(q.s));
+    const ok = (q: WText) => num.test(norm(q.s)) && parseWidth(`幅員${norm(q.s)}`) !== undefined && near(q) <= reach;
+    const byNear = (p: WText, q: WText) => near(p) - near(q);
+    const n = texts.filter((q) => ok(q) && !three(q)).sort(byNear)[0]
+      ?? texts.filter((q) => ok(q) && three(q) && !bounds.some((b) => Math.hypot(q.x - b.x, q.y - b.y) < near(q))).sort(byNear)[0];
+    if (n) extra.push({ x: t.x, y: t.y, s: `道路幅員${norm(n.s)}` });
+  }
+  return [...texts, ...extra];
+}
 
 /** 点から線分までの距離 */
 function distSeg(p: Vec2, a: Vec2, b: Vec2): number {
@@ -123,6 +198,7 @@ function distSeg(p: Vec2, a: Vec2, b: Vec2): number {
 
 export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2; b: Vec2 }[]): BoundaryRead | null {
   if (!houseWalls.length) return null;
+  texts = pairWidthLabels(joinCharRuns(texts), 1500);
   const hx = houseWalls.flatMap((w) => [w.a.x, w.b.x]), hy = houseWalls.flatMap((w) => [w.a.y, w.b.y]);
   const hb = { x0: Math.min(...hx), y0: Math.min(...hy), x1: Math.max(...hx), y1: Math.max(...hy) };
   const c0 = { x: (hb.x0 + hb.x1) / 2, y: (hb.y0 + hb.y1) / 2 };
@@ -133,6 +209,8 @@ export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2
     return true;
   });
   // 境界の文字を、いちばん近い（向きに沿った）線に付ける
+  const lens = texts.filter((t) => /^\d{1,3}\.\d{3}$/.test(norm(t.s)));
+  const roadOn = new Map<Line, number[]>(), sideOn = new Set<Line>();
   for (const t of texts) {
     const s = norm(t.s);
     if (!/境界/.test(s)) continue;
@@ -143,8 +221,16 @@ export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2
       if (along < l.s0 - 500 || along > l.s1 + 500 || off > bd) continue;
       best = l; bd = off;
     }
-    if (best) { best.labeled = true; if (/道路境界/.test(s)) best.road = true; }
+    if (!best) continue;
+    best.labeled = true;
+    if (/道路境界/.test(s)) {
+      // 添えられた辺の長さ（「道路境界線」のすぐ下の「1.000」。m）。無ければ線の長さとみる
+      const n = lens.filter((q) => Math.hypot(q.x - t.x, q.y - t.y) <= 800).sort((p, q) => Math.hypot(p.x - t.x, p.y - t.y) - Math.hypot(q.x - t.x, q.y - t.y))[0];
+      roadOn.set(best, [...(roadOn.get(best) ?? []), n ? Number(norm(n.s)) * 1000 : Infinity]);
+    } else if (/隣地境界/.test(s)) sideOn.add(best);
   }
+  // 「隣地境界線」も付いた長い線に、短い段（1m 程度）の「道路境界線」が寄っただけなら道路にしない（2026-12-25 実物: 角の 1m 程度の段）
+  for (const [l, ls] of roadOn) if (!sideOn.has(l) || ls.some((v) => v >= (l.s1 - l.s0) * 0.3)) l.road = true;
   // 軒・家の外形: 外壁と平行で 1.5m 以内、家の幅程度（家の両端から 1.6m 以内）に収まる線（文字の付いた線は残す）。
   // 外壁は窓・出入口で切れているので、1 本の外壁ではなく家全体の幅と比べる
   const corners = houseWalls.flatMap((w) => [w.a, w.b]);
@@ -164,6 +250,7 @@ export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2
   if (cand.length < 3) return null;
 
   // 家の中心から外へ線を出す
+  const roadTexts = texts.filter((t) => /道路(?!境界)|幅員|号線/.test(norm(t.s)));
   const N = 720, EXT = 300, SIN_MIN = Math.sin((15 * Math.PI) / 180);
   const hits: (number | null)[] = [];
   for (let k = 0; k < N; k++) {
@@ -186,7 +273,16 @@ export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2
     });
     hs.sort((p, q) => p.t - q.t);
     const first = hs[0];
-    const lab = first && !cand[first.i].labeled ? hs.find((h) => cand[h.i].labeled && h.t <= first.t + 1500) : undefined;
+    // 文字の無い線（塀・駐車場の線など）の 6m 先までに境界の文字の付いた線があればそちら（2026-12-23 大底邸: 1.5m では塀の線を拾った）。
+    // ただし 1.5m より先で、間に道路の文字（道路中心線・幅員・道路名）があれば、それは道路の向こう側の線なので採らない
+    const side = (l: Line, p: Vec2) => { const d = u(l.th); return Math.sign(-d.y * p.x + d.x * p.y - l.c); };
+    const across = (near: Line, far: { i: number; t: number }) => {
+      const F = cand[far.i], hit = { x: c0.x + r.x * far.t, y: c0.y + r.y * far.t };
+      // 2 本の線の間にあり、どちらの線にも沿った範囲（線の端から 500 以内）にある道路の文字
+      const within = (l: Line, p: Vec2) => { const d = u(l.th), s = p.x * d.x + p.y * d.y; return s >= l.s0 - 500 && s <= l.s1 + 500; };
+      return roadTexts.some((x) => side(near, x) !== side(near, c0) && side(F, x) === side(F, c0) && within(near, x) && within(F, x) && Math.hypot(x.x - hit.x, x.y - hit.y) < 15000);
+    };
+    const lab = first && !cand[first.i].labeled ? hs.find((h) => cand[h.i].labeled && h.t <= first.t + 6000 && (h.t <= first.t + 1500 || !across(cand[first.i], h))) : undefined;
     hits.push((lab ?? first)?.i ?? null);
   }
   if (hits.filter((h) => h === null).length > N * 0.05) return null;
@@ -200,6 +296,9 @@ export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2
   };
   let runs = runsOf(hits).filter((r) => r.n >= 3 || cand[r.i].labeled);
   runs = runsOf(runs.flatMap((r) => Array(r.n).fill(r.i)));
+  // 境界の文字が付いた線だけでほぼ 1 周する（9 割以上）なら、文字の無い線（塀・駐車場の線など）のまとまりは除く（2026-12-23 大底邸）
+  const labN = runs.filter((r) => cand[r.i].labeled).reduce((t, r) => t + r.n, 0);
+  if (runs.filter((r) => cand[r.i].labeled).length >= 3 && labN >= runs.reduce((t, r) => t + r.n, 0) * 0.9) runs = runsOf(runs.filter((r) => cand[r.i].labeled).flatMap((r) => Array(r.n).fill(r.i)));
   if (runs.length < 3) return null;
   // 角: 隣どうしの線の交点（平行なら近い端どうしをつなぐ）。edgeLine[k]: 辺 k（pts[k] → pts[k+1]）の線
   const pts: Vec2[] = [], edgeLine: Line[] = [];
@@ -246,13 +345,19 @@ export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2
   }
   const ccw = P.reduce((t, a, i) => { const b = P[(i + 1) % P.length]; return t + a.x * b.y - b.x * a.y; }, 0) > 0;
   let fromLines = false;
-  const nearestEdge = (t: Vec2) => { let bk = -1, bd = Infinity; for (let k = 0; k < P.length; k++) { const [a, b] = edge(k); const d = distSeg(t, a, b); if (d < bd) { bd = d; bk = k; } } return bk; };
+  const nearestEdge = (t: Vec2, only?: number[]) => { let bk = -1, bd = Infinity; for (let k = 0; k < P.length; k++) { if (only && !only.includes(k)) continue; const [a, b] = edge(k); const d = distSeg(t, a, b); if (d < bd) { bd = d; bk = k; } } return bk; };
   const roads: SiteRoad[] = roadEdges.map((k) => {
     const [a, b] = edge(k);
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     const near = (t: WText) => distSeg(t, a, b);
     // 幅員・道路名の文字は、敷地の外で いちばん近い辺がこの道路の辺のものだけ（角地で別の道路のものを使わない）
-    const mine = (t: WText) => !pointInRing(t, P) && nearestEdge(t) === k && near(t) <= 20000;
+    // いちばん近い辺がこの道路の辺の文字。角の近くで隣地の辺とほぼ同じ近さ（差 1m 以内）なら道路の辺のほうに付ける（2026-12-25 実物: 敷地の角の外の「道路幅員 6.800」）
+    const mine = (t: WText) => {
+      if (pointInRing(t, P) || near(t) > 20000) return false;
+      if (nearestEdge(t) === k) return true;
+      const any = distSeg(t, ...edge(nearestEdge(t)));
+      return nearestEdge(t, roadEdges) === k && near(t) <= any + 1000;
+    };
     const wt = texts.map((t) => ({ t, w: parseWidth(t.s) })).filter((x) => x.w && mine(x.t)).sort((p, q) => near(p.t) - near(q.t))[0];
     const width = wt?.w;
     let widthGuess: number | undefined;
@@ -279,7 +384,8 @@ export function readBoundary(segs: WSeg[], texts: WText[], houseWalls: { a: Vec2
       }
     }
     const nm = texts.map((t) => ({ t, m: ROAD_NAME.exec(norm(t.s)) })).filter((x) => x.m && mine(x.t)).sort((p, q) => near(p.t) - near(q.t))[0];
-    return { edge: k, ...(width ? { width } : {}), ...(widthGuess ? { widthGuess } : {}), ...(nm ? { name: nm.m![0] } : {}) };
+    const kd = texts.map((t) => ({ t, k: parseRoadKind(t.s) })).filter((x) => x.k && mine(x.t)).sort((p, q) => near(p.t) - near(q.t))[0];
+    return { edge: k, ...(width ? { width } : {}), ...(widthGuess ? { widthGuess } : {}), ...(nm ? { name: nm.m![0].trim() } : {}), ...(kd ? { kind: kd.k } : {}) };
   });
   const am = texts.map((t) => /敷地面積[:：]?([\d,]+(?:\.\d+)?)(?:m2|m²)/.exec(norm(t.s))).find(Boolean);
   const areaRead = am ? Number(am[1].replace(/,/g, '')) : undefined;

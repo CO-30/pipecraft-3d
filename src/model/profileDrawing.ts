@@ -9,6 +9,7 @@ import type { Doc } from './doc';
 import { floorById } from './building';
 import { FIXTURE_CATALOG, groundZ, isManhole, manholeDepth, type FixtureType } from './fixtures';
 import { formatSlope, minSlopeFor, type MunicipalityProfile } from './municipality';
+import { glTentative } from './levels';
 import type { Network, Segment } from './network';
 import { isDrain, planLength } from './slope';
 
@@ -210,9 +211,9 @@ export function trimToManholes(doc: Doc, route: string[]): string[] {
 export function buildProfile(doc: Doc, route: string[], profile: MunicipalityProfile, title: string, notes: Record<string, string> = {}, opts: BuildProfileOpts = {}): ProfileModel {
   const net = doc.network;
   const ids = route.slice().reverse(); // 上流 → 下流
-  const tentativeGL = doc.site?.designGL === undefined;
+  const tentativeGL = glTentative(doc.site);
   const warnings: ProfileWarning[] = [];
-  if (tentativeGL) warnings.push({ kind: 'tentativeGL', message: '設計GL が未入力のため、仮の地盤高（1階の床と同じ高さ）で描いています' });
+  if (tentativeGL) warnings.push({ kind: 'tentativeGL', message: doc.site?.designGL === undefined ? '設計GL が未入力のため、仮の地盤高（1階の床と同じ高さ）で描いています' : `設計GL が図面から読めなかったため、仮の地盤高（1階の床から ${Math.abs(doc.site.designGL)}mm 下）で描いています` });
   const gl0 = groundZ(doc.building, doc.site);
   // 地盤高: 点に入れた値、無ければその場所の地面（配置図の敷地の高さ。無ければ設計 GL）
   const glOf = (nodeId: string) => net.nodes[nodeId].groundLevel ?? gl0 + groundAt(doc.site, net.nodes[nodeId].pos);
@@ -249,7 +250,7 @@ export function buildProfile(doc: Doc, route: string[], profile: MunicipalityPro
     const fx = n.fixtureId ? doc.fixtures[n.fixtureId] : undefined;
     const fl = fx ? floorById(doc.building, fx.floorId) : undefined;
     const manhole: ProfileNode['manhole'] = fx && fl && isManhole(fx.type)
-      ? { type: fx.type, label: FIXTURE_CATALOG[fx.type].label, diameter: fx.params?.diameter ?? 300, depth: manholeDepth(fx, doc.building, doc.site), symbol: profile.symbols[fx.type] ?? 'circle', isPublic: fx.type.startsWith('public'), name: FIXTURE_CATALOG[fx.type].label }
+      ? { type: fx.type, label: FIXTURE_CATALOG[fx.type].label, diameter: fx.params?.diameter ?? (fx.type.startsWith('public') ? undefined : profile.drainDesign?.manholeDiameter) ?? 300, depth: manholeDepth(fx, doc.building, doc.site), symbol: profile.symbols[fx.type] ?? 'circle', isPublic: fx.type.startsWith('public'), name: FIXTURE_CATALOG[fx.type].label }
       : undefined;
     // ます内の小さな段差（自動の 2cm など）は落差ますとして描かない（管底は流出側。勾配の計算には入れる）
     const drop = i > 0 && manhole && n.dropIn && n.dropIn > SMALL_DROP ? n.dropIn : 0;

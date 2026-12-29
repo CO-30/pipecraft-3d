@@ -26,6 +26,51 @@ describe('配置図（siteRead）', () => {
     expect(r.levels.map((l) => l.gl).sort((a, b) => a - b)).toEqual([-950, -500, 0, 300]);
     expect(r.bm).toBe(550);
   });
+  it('BM の書き方の違い（「設計GL±0=BM+950」「設計GL:KBM+150」）も読む', () => {
+    const withBm = (bmText: string) => {
+      const page = siteSheet();
+      page.texts = page.texts.filter((t) => !/BM/.test(t.s));
+      page.texts.push({ x: 50, y: 50, h: 2, s: bmText });
+      return readSite(page).bm;
+    };
+    expect(withBm('設計GL±0=BM+950')).toBe(950);
+    expect(withBm('設計 GL ± 0 ＝ ＢＭ ＋ ９５０')).toBe(950);
+    expect(withBm('設計GL:KBM+150')).toBe(150);
+    expect(withBm('設計GL＝KBM＋150')).toBe(150);
+    expect(withBm('GL=BM-100')).toBe(-100);
+    expect(withBm('BM=汚水桝天端')).toBeUndefined();
+    // 桁区切りのカンマ・m の数・数の無いもの・設計 GL でない GL
+    expect(withBm('設計GL=KBM+1,050')).toBe(1050);
+    expect(withBm('設計GL±0=BM+0.95m')).toBeUndefined();
+    expect(withBm('GL=BM+')).toBeUndefined();
+    expect(withBm('設計GL=BM±0')).toBe(0);
+    expect(withBm('現況GL:BM-200')).toBeUndefined();
+    expect(withBm('平均GL=BM+300')).toBeUndefined();
+  });
+  it('KBM 基準の高さ（「KBM+300」「KBM±0」）を設計 GL からの高さに直して読む。基準が無ければ使わない', () => {
+    const page = siteSheet();
+    page.texts = page.texts.filter((t) => !/BM|GL/.test(t.s));
+    page.texts.push({ x: 50, y: 50, h: 2, s: '設計GL:KBM+150' }, { x: 60, y: 60, h: 2, s: 'KBM+300' }, { x: 70, y: 70, h: 2, s: 'KBM±0' }, { x: 80, y: 80, h: 2, s: 'KBM−200' });
+    const r = readSite(page);
+    expect(r.bm).toBe(150);
+    expect(r.levels.map((l) => l.gl).sort((a, b) => a - b)).toEqual([-350, -150, 150]);
+    expect(r.levels.find((l) => l.gl === 150)!.p).toEqual({ x: 60, y: 60 });
+    const none = siteSheet();
+    none.texts = none.texts.filter((t) => !/BM|GL/.test(t.s));
+    none.texts.push({ x: 60, y: 60, h: 2, s: 'KBM+300' });
+    expect(readSite(none).levels).toEqual([]);
+    expect(readSite(none).kbmUnused).toBe(1);
+    // 2 つの書き方があれば「設計GL」と書いたものを使う（後に書かれていても）
+    const two = siteSheet();
+    two.texts = two.texts.filter((t) => !/BM/.test(t.s));
+    two.texts.push({ x: 1, y: 1, h: 2, s: '設計GL=KBM+150' }, { x: 2, y: 2, h: 2, s: 'BM+550=GL±0' });
+    expect(readSite(two).bm).toBe(150);
+    // 「KBM+1,050」も読む
+    const comma = siteSheet();
+    comma.texts = comma.texts.filter((t) => !/BM|GL/.test(t.s));
+    comma.texts.push({ x: 1, y: 1, h: 2, s: '設計GL:KBM+150' }, { x: 60, y: 60, h: 2, s: 'KBM+1,050' });
+    expect(readSite(comma).levels.map((l) => l.gl)).toEqual([900]);
+  });
   it('「下水引込へ」の文字の位置を読む（公共ますの記号が無いときの下流端の手がかり）。無ければ持たない', () => {
     expect(readSite(siteSheet()).sewerOut).toBeUndefined();
     const page = siteSheet();
@@ -63,6 +108,41 @@ describe('凡例の無い配置図（2026-11-29 実物: 「汚」の丸と「既
   it('「量水器」→ 水道メーター。すぐ横に「W」の記号があればその位置', () => {
     expect(readSite(pg([['量水器', 648, 284], ['(新設)', 649, 291], ['W', 662, 289]])).items).toEqual([{ type: 'waterMeter', p: { x: 662, y: 289 } }]);
     expect(readSite(pg([['量水器(新設)', 500, 400]])).items).toEqual([{ type: 'waterMeter', p: { x: 500, y: 400 } }]);
+  });
+  it('「水道ﾒｰﾀｰ:」（半角カナ・注記が続くコロン）も水道メーター（2026-12-23 大底邸）', () => {
+    expect(readSite(pg([['水道ﾒｰﾀｰ:', 500, 400], ['袖壁埋め込み', 540, 400]])).items).toEqual([{ type: 'waterMeter', p: { x: 500, y: 400 } }]);
+  });
+  describe('引出線の付いた「水道ﾒｰﾀｰ:」は、線の先（指している所）に置く', () => {
+    const meter = (segs: [number, number, number, number][]) =>
+      readSite({ ...pg([['水道ﾒｰﾀｰ:', 500, 400], ['袖壁埋め込み', 505, 407]]), segs: segs.map(([x1, y1, x2, y2]) => ({ x1, y1, x2, y2, w: 0.2 })) }).items;
+    const at = (x: number, y: number) => [{ type: 'waterMeter', p: { x, y } }];
+    /** 注記の下の横線（棚）→ 斜めの線 → (460, 450) */
+    const shelf: [number, number, number, number] = [478, 412, 530, 412];
+    it('下の横線から斜めの線をたどる（線の向きは問わない）', () => {
+      expect(meter([shelf, [460, 450, 478, 412]])).toEqual(at(460, 450));
+      expect(meter([[530, 412, 478, 412], [478, 412, 460, 450]])).toEqual(at(460, 450));
+    });
+    it('線の先の小さな丸の線へは進まない', () => {
+      expect(meter([shelf, [460, 450, 478, 412], [460, 450, 460.7, 450.4], [460.7, 450.4, 460.9, 451]])).toEqual(at(460, 450));
+    });
+    it('斜めの線が 2 本の折れ線でも先まで行く', () => {
+      expect(meter([shelf, [478, 412, 460, 450], [460, 450, 420, 470]])).toEqual(at(420, 470));
+    });
+    it('横線だけ（引出線が無い）・文字から離れた線なら文字の位置のまま', () => {
+      expect(meter([shelf])).toEqual(at(500, 400));
+      expect(meter([[478, 440, 530, 440], [478, 440, 460, 480]])).toEqual(at(500, 400));
+    });
+    it('横線に縦の線（表の枠）がつながっているだけなら引出線とみなさない', () => {
+      expect(meter([shelf, [478, 412, 478, 390], [530, 412, 530, 390]])).toEqual(at(500, 400));
+    });
+  });
+  it('凡例があっても、メーターの記号が無ければ「水道メーター」の文字から置く（凡例の中の文字は使わない）', () => {
+    const sh = siteSheet();
+    // 凡例の外の「WM」の記号を消し、凡例の外に「水道ﾒｰﾀｰ:」だけ書く
+    const texts = sh.texts.filter((t) => !(t.s === 'WM' || t.s === '水道メーター') || t.x > 600).filter((t) => t.s !== 'WM');
+    const r = readSite({ ...sh, texts: [...texts, { x: 300, y: 300, h: 7, s: '水道ﾒｰﾀｰ:' }] });
+    expect(r.legend).not.toBeNull();
+    expect(r.items.filter((x) => x.type === 'waterMeter')).toEqual([{ type: 'waterMeter', p: { x: 300, y: 300 } }]);
   });
   it('「量水器」の横の記号が「WM」でも水道メーターは 1 つ', () => {
     expect(readSite(pg([['量水器', 648, 284], ['WM', 662, 289]])).items).toEqual([{ type: 'waterMeter', p: { x: 662, y: 289 } }]);

@@ -261,8 +261,8 @@ export function autoConnect(doc: Doc, opts: { drainRules?: DrainRules; burial?: 
   const headers = opts.headers ?? 'use';
   const summary: string[] = [];
   // 上の階の器具も 1 階の床下まで立て管で下ろす（床下の本管・ヘッダーからつなぐ）
-  const d1 = dropFixturePipes(doc, opts.dropDepth, undefined, { toLowest: true });
   const rules = opts.drainRules ?? {};
+  const d1 = dropFixturePipes(doc, opts.dropDepth, undefined, { toLowest: true, ...(rules.minBranch ? { minDrain: rules.minBranch } : {}) });
   // 図面のますのうち本管でまとめると空になる上流の端のますへ、すぐ内側の器具を直接（組み合わせを先に決める）
   const plan = opts.directToDrawn === false ? [] : planDirectToDrawn(d1.doc, rules);
   // 床下は φ100 の本管にまとめ、公共マスに近い側から 1 か所で外へ（外のマスはその出口から）。直接つなぐ器具は入れない

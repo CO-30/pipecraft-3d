@@ -50,7 +50,7 @@ export function ImportReportDialog({ report, fixtures, floorNames, learnedCount 
                 <li key={i}>
                   <label className="inline">
                     <input type="checkbox" data-testid={`ir-fx-${i}`} checked={on[i]} onChange={(e) => setOn(on.map((v, k) => (k === i ? e.target.checked : v)))} />
-                    <span><b>{FIXTURE_CATALOG[f.type].label}</b> <span className="muted">— {multiFloor ? `${floorNames[f.floorId] ?? ''} ` : ''}{f.source}{f.near ? '' : f.learned ? `（これまでの直し方 ${f.learned} 件に合わせた位置）` : '（位置は大まか）'}</span></span>
+                    <span><b>{f.label ?? FIXTURE_CATALOG[f.type].label}</b> <span className="muted">— {multiFloor ? `${floorNames[f.floorId] ?? ''} ` : ''}{f.source}{f.near ? '' : f.learned ? `（これまでの直し方 ${f.learned} 件に合わせた位置）` : '（位置は大まか）'}</span></span>
                   </label>
                 </li>
               ))}

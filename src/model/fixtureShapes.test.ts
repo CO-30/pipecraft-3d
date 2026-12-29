@@ -4,7 +4,7 @@ import { fixtureParts, planSymbol, type Part3D, type Prim2D } from './fixtureSha
 
 const TYPES = (Object.keys(FIXTURE_CATALOG) as FixtureType[]).filter((t) => !isManhole(t));
 const EPS = 0.5;
-const ABOVE: Partial<Record<FixtureType, number>> = { washbasin: 300, kitchen: 350, shower: 2100 };
+const ABOVE: Partial<Record<FixtureType, number>> = { washbasin: 300, handWash: 300, kitchen: 350, shower: 2100 };
 
 /** 平面の記号の外接（ローカル mm） */
 function bounds2D(p: Prim2D): [number, number, number, number] {

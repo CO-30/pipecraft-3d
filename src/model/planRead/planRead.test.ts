@@ -7,7 +7,7 @@ import { PlanReadError, buildFromSheets, overlapLength } from './assemble';
 import { readHeights, readSlabOffset } from './heights';
 import { PT_TO_MM, alignTransform, baseTransform, classifySheet, gridWorld, readGrid, sheetScale, toWorldX, toWorldY, type PText } from './sheet';
 import { detectStrips, heavyWidth, subtract, type WSeg } from './strips';
-import { D, HEAVY, PITCH, THIN, W, elevationSheet, foundationSheet, gridLabels, page, planSheet, siteSheet, sketch, text, wall } from './testHouse';
+import { D, HEAVY, PITCH, THIN, W, elevationSheet, foundationSheet, gridLabels, line, page, planSheet, siteSheet, sketch, text, wall } from './testHouse';
 import { buildingStrips, wallsFromStrips } from './walls';
 
 const t = (s: string, h = 8, x = 0, y = 0): PText => ({ x, y, h, s });
@@ -18,10 +18,31 @@ const world = (pg = planSheet()) => {
   return { grid, tr, segs, gw: gridWorld(grid, tr) };
 };
 
+describe('注記の引出線（文字の下線）', () => {
+  /** 北の壁の外 240mm に、太い線の下線が付いた注記（下線の端から斜めの引出線） */
+  const withNote = (slant: boolean) => {
+    const s = sketch(100);
+    gridLabels(s, 9, 7);
+    wall(s, 0, D, W, D); wall(s, 0, 0, W, 0); wall(s, 0, 0, 0, D); wall(s, W, 0, W, D);
+    text(s, 3000, -2600, '1階 平面図 S:1/100', 10);
+    const y = D + 60 + 240;
+    text(s, 2700, y + 200, '一部壁補強', 5);
+    line(s, 2200, y, 3200, y);
+    if (slant) line(s, 3200, y, 3400, D - 700);
+    return buildFromSheets([{ name: 'a.pdf', page: page(s) }]).building;
+  };
+  it('下線と外壁の面を壁の両面と取り違えない', () => {
+    const b = withNote(true);
+    expect(wallsOnFloor(b, b.floors[0].id)).toHaveLength(4);
+  });
+});
+
 describe('図面の見分け（sheet）', () => {
   it('図面名から種類と階を決める。「展開図参照」の注記は図面名にしない', () => {
     expect(classifySheet([t('展開図参照', 14), t('造作ｶｳﾝﾀｰ展開図参照', 14), t('1階 平面詳細図', 6)])).toMatchObject({ kind: 'plan', floor: 1 });
     expect(classifySheet([t('2階平面図')])).toMatchObject({ kind: 'plan', floor: 2 });
+    // 「※展開図参照」が 2 行に分かれた注記「※展開図」「参照」も図面名にしない（2026-12-23 大底邸の 2 階平面詳細図）
+    expect(classifySheet([t('※展開図', 14), t('参照', 14), t('2階平面詳細図', 6)])).toMatchObject({ kind: 'plan', floor: 2 });
     expect(classifySheet([t('2F平面図')])).toMatchObject({ kind: 'plan', floor: 2 });
     expect(classifySheet([t('平面図'), t('３Ｆ')])).toMatchObject({ kind: 'plan', floor: 3 });
     expect(classifySheet([t('基 礎 伏 図 S : 1 / 7 5', 12)]).kind).toBe('foundation');
@@ -228,6 +249,7 @@ describe('図面一式 → 建物（assemble）', () => {
     expect(r.designGL).toBeUndefined();
     expect(membersOf(r.building)).toHaveLength(0);
     expect(r.report.check.join()).toMatch(/基礎伏図が無い.*立面図が無い/);
+    expect(r.report.check.join()).toContain('1階の床を GL+600mm と仮定');
   });
   it('基礎だけあって GL が読めないときは、標準の GL で基礎を置く', () => {
     const r = buildFromSheets(sheets().slice(0, 2));
@@ -310,6 +332,19 @@ describe('配置図（assemble）', () => {
     expect(r.plans.some((p) => p.site)).toBe(true);
     expect(r.report.found.join()).toContain('配置図: 汚水公共ます 1・汚水ます 4・雨水ます 2・立水栓 1・水道メーター 1');
     expect(r.report.found.join()).toContain('BM は GL−550');
+    // KBM 基準の配置図: 「設計GL:KBM+150」と「KBM+300」→ GL+150 の敷地の高さ。知らせる
+    const kbm = siteSheet();
+    kbm.texts = kbm.texts.filter((t) => !/BM/.test(t.s));
+    const any = kbm.texts.find((t) => t.s === 'GL-950')!;
+    kbm.texts.push({ x: 20, y: 20, h: 2, s: '設計GL:KBM+150' }, { x: any.x + 3, y: any.y + 3, h: any.h, s: 'KBM+300' });
+    const rk = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: kbm }]);
+    expect(rk.site!.levels.map((l) => l.gl)).toContain(150);
+    expect(rk.report.found.join()).toContain('BM は GL−150（図面の高さの基準。設計 GL より 150mm 低い）。BM 基準で書かれた敷地の高さ 1 か所を設計 GL 基準に直して使います');
+    // 基準の文が無ければ使わず、確かめてほしいことに出す
+    const lone = siteSheet();
+    lone.texts = lone.texts.filter((t) => !/BM/.test(t.s));
+    lone.texts.push({ x: any.x + 3, y: any.y + 3, h: any.h, s: 'KBM+300' });
+    expect(buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: lone }]).report.check.join()).toContain('BM 基準の高さ（「KBM+300」など）1 か所は、設計 GL との関係');
   });
   it('外壁で合わなくても、平面図にも描かれた敷地境界などの長い線で合わせる（2026-11-29 実物の平面詳細図）', () => {
     // 平面図に敷地境界（配置図と同じ位置）を細い線で描く。配置図は家の外形を描かず軒の線だけ（外壁では合わない）
@@ -322,6 +357,17 @@ describe('配置図（assemble）', () => {
     expect(Math.abs(pub.x - -1500)).toBeLessThan(15);
     expect(Math.abs(pub.y - (D + 600))).toBeLessThan(15);
     expect(r.report.found.join()).toContain('敷地境界などの線で位置を合わせました');
+  });
+  it('配置図の真北の矢印から方位を読み、知らせる（矢印が無ければ方位は返さない）', () => {
+    const site = siteSheet();
+    const a = 30 * Math.PI / 180, ux = Math.sin(a), uy = -Math.cos(a), cx = 60, cy = 60;
+    const P = (t: number, n = 0) => ({ x: cx + ux * t - uy * n, y: cy + uy * t + ux * n });
+    const seg = (p: { x: number; y: number }, q: { x: number; y: number }) => ({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, w: 0.24 });
+    const withArrow = { ...site, segs: [...site.segs, seg(P(-20), P(20)), seg(P(20), P(14, 3)), seg(P(20), P(14, -3))], texts: [...site.texts, { ...P(26), h: 5, s: '真北' }] };
+    const r = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: withArrow }]);
+    expect(r.site?.north).toBe(30);
+    expect(r.report.found.join()).toContain('真北の矢印から方位を読みました（紙の上から時計回りに約 30°）');
+    expect(buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: siteSheet() }]).site?.north).toBeUndefined();
   });
   it('配置図の敷地境界を読んで返し、知らせる（軒の線・家の外形は境界にしない）', () => {
     const r = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: siteSheet() }]);

@@ -4,6 +4,7 @@
  *   world = center + R(rotation) · ((px − w/2), −(py − h/2)) · mmPerPx
  */
 import type { Vec2 } from './building';
+import type { FloorArt } from './floorArt';
 
 /** parcels: 地番図（法務省 登記所備付地図データ。透明な PNG） */
 export type UnderlayKind = 'image' | 'pdf' | 'aerial' | 'parcels';
@@ -26,6 +27,13 @@ export type Underlay = {
   attribution?: string;
   /** PDF 図面: 画像 1px が紙の上で何 mm か。これ × 縮尺の分母 = mmPerPx */
   paperMmPerPx?: number;
+  /**
+   * 建物の中（その階の外壁で囲まれた所）を隠し、道路・敷地など外の部分だけ見せる（2026-12-22 ユーザー:
+   * 「取り込んだ図面の中身は空にして、道路の情報だけ残し、そこから給水の配管を起こしたい」）。図面から自動で作った下敷きは初めから true
+   */
+  hideInside?: boolean;
+  /** 建物の中の線（図面から自動で作った平面図の下敷きだけ） */
+  art?: FloorArt;
 };
 
 /** 選べる図面の縮尺（1/n の n） */
@@ -80,6 +88,22 @@ export function paperScaleOf(u: Pick<Underlay, 'mmPerPx' | 'paperMmPerPx'>): num
   if (!u.paperMmPerPx) return undefined;
   const r = u.mmPerPx / u.paperMmPerPx;
   return PAPER_SCALES.find((n) => Math.abs(r - n) / n < 0.002);
+}
+
+/**
+ * 下敷きの縮尺を人に見せる文。決まった縮尺ならそのまま（1/100）。半端な縮尺は値に「約」を付け、
+ * 近い縮尺の 85〜115% なら「1/50 を 97% にした大きさ」と事実だけ添える（印刷の倍率を直したのか 2 点で合わせたのかは決めつけない）。
+ * 紙の大きさが分からない下敷き（写真など）は undefined
+ */
+export function paperScaleLabel(u: Pick<Underlay, 'mmPerPx' | 'paperMmPerPx'>): string | undefined {
+  if (!u.paperMmPerPx) return undefined;
+  const exact = paperScaleOf(u);
+  if (exact !== undefined) return `1/${exact}`;
+  const r = u.mmPerPx / u.paperMmPerPx;
+  const near = [...PAPER_SCALES].sort((a, b) => Math.abs(Math.log(r / a)) - Math.abs(Math.log(r / b)))[0]; // 倍率で近い順（拡大・縮小を同じに数える）
+  const pct = Math.round((near / r) * 100);
+  const approx = `約1/${Math.round(r * 10) / 10}`;
+  return pct !== 100 && pct >= 85 && pct <= 115 ? `${approx}（1/${near} を ${pct}% にした大きさ）` : approx;
 }
 
 /**
@@ -154,3 +178,4 @@ export function initialPlacement(widthPx: number, heightPx: number, at: Vec2, mm
 export function underlayBlend(u: Pick<Underlay, 'kind'>): 'multiply' | undefined {
   return u.kind === 'pdf' ? 'multiply' : undefined;
 }
+

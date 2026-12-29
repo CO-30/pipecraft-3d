@@ -16,6 +16,7 @@ import { DEFAULT_COVER, type DrainRules } from '../model/drainRoute';
 import { routeDrainMain } from '../model/drainMain';
 import { routeSupplies as routeSuppliesUnder } from '../model/supplyRoute';
 import { autoConnect } from '../model/autoConnect';
+import { connectHeadline } from '../model/connectHeadline';
 import type { Question } from '../model/question';
 import type { HeaderMode } from '../model/supplyRoute';
 
@@ -262,9 +263,10 @@ type State = {
   addRiserFromNode(nodeId: string, target: 'up' | 'down' | number): void;
   /** 図面から読んだ器具の候補をまとめて置く（1 回の取り消しで戻せる）。置けた数を返す */
   /** 図面の器具の候補を置く。置いた器具の id を候補の順に返す（置けなかったものは null） */
-  placeFixtureCandidates(list: { floorId: string; type: FixtureType; x: number; y: number; rotation: Rotation }[]): (string | null)[];
+  placeFixtureCandidates(list: { floorId: string; type: FixtureType; x: number; y: number; rotation: Rotation; label?: string }[]): (string | null)[];
   /** 器具の真下に配管を落とす（床から depth mm 下。屋外の器具は地中）。作った本数を返す */
-  dropFixturePipes(depth?: number): number;
+  /** minDrain: 排水の管の最小口径（自治体の受理図の決まり。省略＝器具の口のまま） */
+  dropFixturePipes(depth?: number, minDrain?: number): number;
   /** 床下へ落とした排水を、外壁の外に置いた汚水マスまでつなぐ（案）。つないだ本数を返す */
   /** rules: 外の排水管の土かぶり・勾配（自治体のプロファイルから。省略時は標準） */
   routeDrainsOut(rules?: DrainRules): number;
@@ -301,7 +303,7 @@ type State = {
   scalePick: { id: string; pts: Vec2[] } | null;
   setActiveUnderlay(id: string | null): void;
   addUnderlay(u: Omit<Underlay, 'id'>): string;
-  updateUnderlay(id: string, patch: Partial<Pick<Underlay, 'label' | 'opacity' | 'rotation' | 'center' | 'mmPerPx'>>): void;
+  updateUnderlay(id: string, patch: Partial<Pick<Underlay, 'label' | 'opacity' | 'rotation' | 'center' | 'mmPerPx' | 'hideInside'>>): void;
   /** PDF 図面の縮尺（1/n）を選び直す */
   setUnderlayPaperScale(id: string, n: number): void;
   deleteUnderlay(id: string): void;
@@ -936,16 +938,16 @@ export const useStore = create<State>((set, get) => {
       let doc = get().doc, n = 0;
       const ids: (string | null)[] = [];
       for (const c of list) {
-        const r = placeFixture(doc, c.floorId, c.type, { x: c.x, y: c.y }, c.rotation);
+        const r = placeFixture(doc, c.floorId, c.type, { x: c.x, y: c.y }, c.rotation, c.label ? { label: c.label } : undefined);
         if (r.fixtureId) { doc = r.doc; n++; }
         ids.push(r.fixtureId ?? null);
       }
       if (n) commit(doc, { selection: null, notice: `器具を ${n} 個置きました。位置は目安です。下の図面の絵に合わせてドラッグで動かしてください` });
       return ids;
     },
-    dropFixturePipes: (depth) => {
+    dropFixturePipes: (depth, minDrain) => {
       const d = Math.max(DROP_MIN, Math.min(DROP_MAX, Math.round(depth ?? DEFAULT_DROP_DEPTH)));
-      const r = dropPipes(get().doc, d);
+      const r = dropPipes(get().doc, d, undefined, minDrain ? { minDrain } : {});
       // withNet: 新しい点にどの階の配管かを付ける（他の配管の操作と同じ）
       if (r.pipes) commit(withNet(autoMat(r.doc.network, get().doc.network)), { selection: null, notice: `${r.fixtures} 個の器具から ${r.pipes} 本の配管を真下（床から ${d}mm 下）へ落としました。3D では表示（スマホは 👁）を「配管だけ」「設備だけ」にすると床下が見えます` });
       else set({ notice: '落とせる配管がありません（器具が無いか、すでに配管がつながっています）' });
@@ -988,12 +990,16 @@ export const useStore = create<State>((set, get) => {
       const noMat = added.filter((id) => !r.doc.network.segments[id].material);
       const net = assignAutoMaterials(r.doc.network, r.doc.building, noMat);
       const c = r.supplies ? calcSupply({ ...r.doc, network: net }, rules, readSuiriSettings(r.doc.site?.application)) : null;
-      const verdict = !c ? '' : 'error' in c ? `水理計算: できませんでした（${c.error}）` : `水理計算: ${c.ok ? '適当' : '不適当（申請画面の「水理計算書」で口径の提案を使ってください）'}`;
+      // 判定は短く先頭へ。できなかった理由・不適当のときの直し方は後ろの詳しい内容へ
+      const verdict = !c ? '' : 'error' in c ? '水理計算: できませんでした' : `水理計算: ${c.ok ? '適当' : '不適当'}`;
+      const verdictMore = !c ? '' : 'error' in c ? `水理計算ができなかった理由: ${c.error}` : c.ok ? '' : '水理計算が不適当です。申請画面の「水理計算書」で口径の提案を使ってください';
       commit({ ...r.doc, network: tagNodeFloors(net, r.doc.building.floors, get().activeFloorId) }, { selection: null });
       // 分岐でつなげない所があれば質問（いまの図に対して。図が変わったら答えても実行しない）
       set({ question: r.questions[0] ?? null, questionDoc: r.questions.length ? get().doc : null });
       const issues = get().drainIssues.length;
-      set({ notice: [...r.summary, verdict, issues ? `排水の注意が ${issues} 件あります（申請の「📂 提出書類一式」で、場所へ移動・直し方を選べます）` : '', '元に戻す 1 回で全部戻せます。3D で確かめて、合わない所は直してください'].filter(Boolean).join('。') });
+      // 先頭は件数の一文（スマホは 2 行だけ見せる）。水理計算の判定・排水の注意の件数はそこに入れ、後ろは詳しい内容
+      const head = connectHeadline(doc.network, get().doc.network, { verdict, issues });
+      set({ notice: [head, ...r.summary, verdictMore, issues ? '排水の注意は申請の「📂 提出書類一式」で、場所へ移動・直し方を選べます' : '', '元に戻す 1 回で全部戻せます。3D で確かめて、合わない所は直してください'].filter(Boolean).join('。') });
       return added.length;
     },
     placeFixtureAt: (p) => {
@@ -1060,6 +1066,8 @@ export const useStore = create<State>((set, get) => {
     updateSite: (patch) => {
       const doc = get().doc;
       let next: Doc = { ...doc, site: { ...doc.site, ...patch } };
+      // 設計GL を手で決めたら「仮」の印を外す
+      if ('designGL' in patch && next.site?.glAssumed) { const { glAssumed: _, ...site } = next.site; next = { ...next, site }; }
       // 確認の質問の答えを他の画面（申請書の入力・道路・確認申請書の読み込み）で手で変えたら、その項目の
       // 「答えたときの図面からのおすすめ」を消す（手で決めた答えを、図面が変わったからと聞き直さない）
       const basis = doc.site?.confirmBasis;

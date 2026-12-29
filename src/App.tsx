@@ -22,6 +22,10 @@ import type { LearnedCandidate } from './ui/ImportReportDialog';
 import { profileForAddress, resolveProfile } from './model/municipality';
 import { resolveDrainRules } from './model/drainRules';
 import { applySite } from './model/siteApply';
+import { addHatchNotes } from './model/hatch';
+import { addShaftNotes } from './model/shaft';
+import { importedGL } from './model/levels';
+import type { Doc } from './model/doc';
 import { useProfiles } from './ui/useProfiles';
 
 // 排水の自動計算: 工事の自治体（申請図面のプロファイル）の排水の決まりを使う
@@ -71,7 +75,7 @@ export default function App() {
       }
     }
     const doc = auto
-      ? { ...emptyDoc(), building: auto.building, underlays: auto.underlays, site: auto.designGL === undefined ? {} : { designGL: auto.designGL } }
+      ? { ...emptyDoc(), building: auto.building, underlays: auto.underlays, site: importedGL(auto.designGL) }
       : v.mode === 'dims'
       ? { building: createBuildingFromDims(v), network: emptyNetwork(), fixtures: {}, estimate: defaultEstimate(), underlays: {} }
       : v.mode === 'sketch' || v.mode === 'photo' || v.mode === 'facade' ? { ...emptyDoc(), building: emptyFloors(v.floors, v.floorHeight) } : emptyDoc();
@@ -84,7 +88,11 @@ export default function App() {
     }
     const site = { ...(doc.site ?? {}), ...(pick.profile ? { municipalityProfileId: pick.profile.id } : {}) };
     // 配置図から読んだ ます・メーター・立水栓・敷地の高さを入れる
-    const withSite = auto?.site && doc.building.floors[0] ? applySite({ ...doc, site } as Parameters<typeof applySite>[0], doc.building.floors[0].id, auto.site).doc : { ...doc, site };
+    const withSite0 = auto?.site && doc.building.floors[0] ? applySite({ ...doc, site } as Parameters<typeof applySite>[0], doc.building.floors[0].id, auto.site).doc : { ...doc, site };
+    // 1 階平面図の「床下点検口」をメモとして置く（まとめて自動でつなぐとき、その周りにヘッダーを置く）
+    const withHatch = auto?.hatches?.length && doc.building.floors[0] ? addHatchNotes(withSite0 as Doc, doc.building.floors[0].id, auto.hatches) : withSite0;
+    // パイプスペース（PS）も。2 階の器具の立て管をそこへ集める
+    const withSite = auto?.shafts?.length && doc.building.floors[0] ? addShaftNotes(withHatch as Doc, doc.building.floors[0].id, auto.shafts) : withHatch;
     const meta = { id: newId('p'), name: v.name, address: v.address || undefined, createdAt: Date.now() };
     const st = useStore.getState();
     st.newDoc(withSite, meta);

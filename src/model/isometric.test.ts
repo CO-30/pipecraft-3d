@@ -85,8 +85,8 @@ describe('アイソメ図（立面図・展開図）', () => {
 });
 
 describe('ヘッダー工法', () => {
-  test('給水ヘッダー・給湯ヘッダーは入口 1 と出口 6/4 の接続口。アイソメ図の名前は配管をつないだ出口の数で「給水ヘッダー3P」', () => {
-    expect(FIXTURE_CATALOG.waterHeader.ports.map((p) => p.id)).toEqual(['in', 'out1', 'out2', 'out3', 'out4', 'out5', 'out6']);
+  test('給水ヘッダー・給湯ヘッダーは入口 1 と出口 8/4 の接続口。アイソメ図の名前は配管をつないだ出口の数で「給水ヘッダー3P」', () => {
+    expect(FIXTURE_CATALOG.waterHeader.ports.map((p) => p.id)).toEqual(['in', 'out1', 'out2', 'out3', 'out4', 'out5', 'out6', 'out7', 'out8']);
     expect(FIXTURE_CATALOG.hotWaterHeader.ports.map((p) => p.id)).toEqual(['in', 'out1', 'out2', 'out3', 'out4']);
     expect(FIXTURE_CATALOG.hotWaterHeader.ports.every((p) => p.system === 'hotWater')).toBe(true);
     let d: Doc = { building: addFloor(emptyBuilding(), { height: 3000 }).b, network: emptyNetwork(), fixtures: {} };

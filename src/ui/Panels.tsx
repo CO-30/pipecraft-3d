@@ -1,6 +1,7 @@
 /**
  * 編集画面のパネル類：プロパティ（選択対象の設定）、階バー、表示切替、ツールバー。
  */
+import { waterSheetName } from '../export/waterPlanSheet';
 import { AddNoteButton, NoteEditor } from './Notes';
 import { SitePanel } from './SitePanel';
 import { noteNumbers } from '../model/notes';
@@ -14,7 +15,7 @@ import { floorById, roomArea, wallLength, wallsOnFloor } from '../model/building
 import { MEMBER_LABEL, stairSteps } from '../model/members';
 import { detour, findHits } from '../model/obstacles';
 import { DEFAULT_DROP_DEPTH, DROP_MAX, DROP_MIN } from '../model/dropPipes';
-import { levelSummary, levelText } from '../model/levels';
+import { glTentative, levelSummary, levelText } from '../model/levels';
 import { minSlopeFor, resolveProfile } from '../model/municipality';
 import { useProfiles } from './useProfiles';
 import { runAutoConnect } from './autoConnectRun';
@@ -240,6 +241,13 @@ export function PropertyPanel() {
           </label>
           {fixtureConnected(doc, f.id) && <span className="small muted">配管がつながっているので、種類は配管を外してから変えます</span>}
         </div>
+        {!manhole && f.type !== 'waterMeter' && !isHeader(f.type) && FIXTURE_CATALOG[f.type].ports.some((p) => p.system === 'water' || p.system === 'hotWater') && (
+          <label className="field inline small" title="給水平面図に書く名前（建築図の呼び方: 手洗器・エコ給湯 など）。空なら種類ごとの呼び方">図面の名前
+            <input key={`${f.id}:${f.params?.label ?? ''}`} data-testid="fixture-label" defaultValue={f.params?.label ?? ''} placeholder={waterSheetName({ ...f, params: { ...f.params, label: undefined } })} maxLength={40}
+              onBlur={(e) => { const v = e.target.value.trim(); if (v !== (f.params?.label ?? '')) st.updateFixtureParams(f.id, { label: v || undefined }); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+          </label>
+        )}
         {manhole && (
           <div className="row" data-testid="manhole-params">
             <NumField label="口径" value={f.params?.diameter ?? 300} min={100} max={2000} testId="manhole-diameter" onCommit={(v) => st.updateFixtureParams(f.id, { diameter: v })} />
@@ -250,7 +258,7 @@ export function PropertyPanel() {
             </label>
             <label className="small inline" title={f.type.startsWith('public') ? '既存の公共マスなら付ける（申請図面では青。新設なら赤）' : '申請図面では既設を青で描きます'}><input type="checkbox" data-testid="manhole-existing" checked={!!f.params?.existing} onChange={(e) => st.updateFixtureParams(f.id, { existing: e.target.checked || undefined })} /> 既設</label>
             <NumField label="管底高 FL" value={manholeInvertZ(f, doc.building, doc.site) - fl.elevation} testId="manhole-invert" onCommit={(v) => st.updateFixtureParams(f.id, { invertZ: v + fl.elevation })} />
-            <span className="small muted" data-testid="manhole-depth">深さ {Math.round(manholeDepth(f, doc.building, doc.site))}mm（GL {doc.site?.designGL === undefined ? '仮 ' : ''}1階FL{groundZ(doc.building, doc.site) >= 0 ? '+' : ''}{Math.round(groundZ(doc.building, doc.site))}）</span>
+            <span className="small muted" data-testid="manhole-depth">深さ {Math.round(manholeDepth(f, doc.building, doc.site))}mm（GL {glTentative(doc.site) ? '仮 ' : ''}1階FL{groundZ(doc.building, doc.site) >= 0 ? '+' : ''}{Math.round(groundZ(doc.building, doc.site))}）</span>
             <NumField label="落差（流入側の管底が高い分）" value={f.params?.drop ?? 0} testId="manhole-drop" onCommit={(v) => st.updateFixtureParams(f.id, { drop: v > 0 ? Math.round(v) : undefined })} />
             {(ports[0]?.dropIn ?? 0) > (f.params?.drop ?? 0) + 50 && <span className="small" data-testid="manhole-auto-drop">⤵ 公共ますまでの勾配が強すぎるので、ここで {Math.round(ports[0]!.dropIn!)}mm ドロップ（自動。上流の管底を変えると変わります）</span>}
             {(f.params?.drop ?? 0) > 0 && <span className="small muted" data-testid="manhole-drop-note">落差桝: 上流からの管は管底 +{Math.round(f.params!.drop!)} に着きます（縦断図は H{Math.round(manholeDepth(f, doc.building, doc.site) - f.params!.drop!)}-{Math.round(manholeDepth(f, doc.building, doc.site))}）</span>}
@@ -438,7 +446,7 @@ function DropPipes() {
         <label className="field inline">床から下へ
           <span className="unit-input"><input type="number" inputMode="numeric" data-testid="drop-depth" value={text} min={DROP_MIN} max={DROP_MAX} onChange={(e) => setText(e.target.value)} /><span>mm</span></span>
         </label>
-        <button className="primary" data-testid="drop-run" disabled={!ok} title="トイレ・洗面・キッチン・浴槽・洗濯機・水栓の接続口から、床下まで立て管を作ります（屋外の水栓は地中へ）" onClick={() => useStore.getState().dropFixturePipes(v)}>🔽 器具の真下に配管を落とす</button>
+        <button className="primary" data-testid="drop-run" disabled={!ok} title="トイレ・洗面・キッチン・浴槽・洗濯機・水栓の接続口から、床下まで立て管を作ります（屋外の水栓は地中へ）" onClick={() => { const st = useStore.getState(); st.dropFixturePipes(v, resolveProfile(st.doc.site?.municipalityProfileId, useProfiles.getState().user).drainDesign?.minBranch); }}>🔽 器具の真下に配管を落とす</button>
       </div>
       {!ok && <div className="err small">{DROP_MIN}〜{DROP_MAX}mm で入力してください</div>}
       <div className="muted small">すべての階の器具が対象です。配管がつながっている接続口には足しません。</div>
@@ -461,7 +469,7 @@ function DropPipes() {
           setTimeout(() => useStore.getState().routeSupplies(rules), 30);
         }}>🚰 給水・給湯を床下でつなぐ（案）</button>
       </div>
-      <div className="muted small">1 階の器具が対象です（屋外の水栓は除く）。つながっていない給水・給湯口だけをつなぐので、何度押しても増えません。</div>
+      <div className="muted small">上の階の器具も 1 階の床下からつなぎます（屋外の水栓は地中の給水管から）。つながっていない給水・給湯口だけをつなぐので、何度押しても増えません。</div>
     </div>
   );
 }

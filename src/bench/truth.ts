@@ -8,7 +8,7 @@ import { z } from 'zod';
 const num = z.number().finite();
 const vec = z.object({ x: num, y: num });
 export const FIXTURE_TYPES = [
-  'toilet', 'washbasin', 'kitchen', 'bathtub', 'shower', 'washer', 'waterHeater',
+  'toilet', 'washbasin', 'handWash', 'kitchen', 'bathtub', 'shower', 'washer', 'waterHeater',
   'waterMeter', 'pump', 'panel', 'outlet', 'light', 'aircon',
   'faucet', 'mixFaucet', 'outdoorFaucet', 'roofTank',
   'waterHeader', 'hotWaterHeader',

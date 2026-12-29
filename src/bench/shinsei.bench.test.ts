@@ -88,7 +88,7 @@ describe.skipIf(!dir)('実物の図面で申請画面の注意を数える（BEN
       // Panels.tsx の auto-connect と同じ
       const p = resolveProfile(useStore.getState().doc.site?.municipalityProfileId, []);
       const supply = resolveSupplyRules({ profileName: p.id === 'standard' ? undefined : p.name, address });
-      useStore.getState().autoConnectAll({ drainRules: { cover: p.profileTable.minCover, slopeFor: (d) => minSlopeFor(p, d) }, supply });
+      useStore.getState().autoConnectAll({ drainRules: { cover: p.profileTable.minCover, slopeFor: (d) => minSlopeFor(p, d), minBranch: p.drainDesign?.minBranch }, supply });
       const fx = Object.values(useStore.getState().doc.fixtures).map((f) => f.type);
       const r = shinseiReport();
       out.push(`## ${c}`, '', `器具: ${fx.join('・')}`, '', `知らせ: ${useStore.getState().notice}`, '', `申請画面の注意・エラー: ${r.total} 件`, '', ...r.lines, '');

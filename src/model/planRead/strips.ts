@@ -6,7 +6,7 @@ export type WSeg = { x1: number; y1: number; x2: number; y2: number; w: number }
 /** 帯。dir 'h' は東西に走る（c は y、lo〜hi は x）、'v' は南北（c は x、lo〜hi は y）。t は厚さ */
 export type Strip = { dir: 'h' | 'v'; c: number; lo: number; hi: number; t: number };
 /** 軸に平行な線。pos は直角方向の位置、lo〜hi は線に沿った範囲 */
-type Line = { pos: number; lo: number; hi: number };
+export type Line = { pos: number; lo: number; hi: number };
 
 export type StripOptions = { minT: number; maxT: number; minLen: number };
 export const WALL_STRIP: StripOptions = { minT: 90, maxT: 260, minLen: 180 };
@@ -48,7 +48,44 @@ function axisLines(segs: WSeg[], minW: number): { h: Line[]; v: Line[] } {
     if (dy <= dx * AXIS_TOL) h.push({ pos: (s.y1 + s.y2) / 2, lo: Math.min(s.x1, s.x2), hi: Math.max(s.x1, s.x2) });
     else if (dx <= dy * AXIS_TOL) v.push({ pos: (s.x1 + s.x2) / 2, lo: Math.min(s.y1, s.y2), hi: Math.max(s.y1, s.y2) });
   }
-  return { h: mergeLines(h), v: mergeLines(v) };
+  return { h: mergeLines(dropChainLines(h)), v: mergeLines(dropChainLines(v)) };
+}
+
+const CHAIN_GAP = [20, 400] as const, CHAIN_DOT = 150, CHAIN_DASH = 300;
+/**
+ * 一点鎖線（通り芯・中心線）の切れ端を除く。線の太さが全部同じ図面（CAD の画面を「Microsoft Print to PDF」で印刷したもの、2026-12-25 実物）では
+ * 壁の両面のあいだを通る通り芯も太い線に数えられ、両面を組にするのを邪魔していた（外壁がほとんど読めなかった）。
+ * 同じ位置で短いすき間（CHAIN_GAP）を挟んで続く切れ端のまとまりごとに、長さのそろった点（CHAIN_DOT 未満）と長い線（CHAIN_DASH 以上）がそれぞれ 3 つ以上交互に並ぶものを鎖線とみる。
+ */
+export function dropChainLines(lines: Line[]): Line[] {
+  const sorted = [...lines].sort((a, b) => a.pos - b.pos || a.lo - b.lo);
+  const drop = new Set<Line>();
+  let i = 0;
+  while (i < sorted.length) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1].pos - sorted[i].pos <= SAME_POS) j++;
+    const g = sorted.slice(i, j + 1).sort((a, b) => a.lo - b.lo);
+    i = j + 1;
+    if (g.length < 6) continue;
+    // すき間が短い（CHAIN_GAP の範囲）切れ端どうしの続き（ラン）ごとに見る
+    const runs: Line[][] = [[g[0]]];
+    for (let k = 1; k < g.length; k++) {
+      const gap = g[k].lo - g[k - 1].hi;
+      if (gap >= CHAIN_GAP[0] && gap <= CHAIN_GAP[1]) runs[runs.length - 1].push(g[k]); else runs.push([g[k]]);
+    }
+    const len = (l: Line) => l.hi - l.lo;
+    for (const run of runs) {
+      if (run.length < 6) continue;
+      const dots = run.filter((l) => len(l) < CHAIN_DOT), dashes = run.filter((l) => len(l) >= CHAIN_DASH);
+      if (dots.length < 3 || dashes.length < 3) continue;
+      // 長い線と点が交互に並ぶ（隣どうしの 8 割以上が「長い線と点」の組）。点の長さはそろっている
+      let alt = 0;
+      for (let k = 1; k < run.length; k++) if ((len(run[k]) < CHAIN_DOT) !== (len(run[k - 1]) < CHAIN_DOT)) alt++;
+      const dl = dots.map(len), dSpread = Math.max(...dl) - Math.min(...dl);
+      if (alt >= (run.length - 1) * 0.8 && dSpread <= 40) for (const l of run) drop.add(l);
+    }
+  }
+  return drop.size ? lines.filter((l) => !drop.has(l)) : lines;
 }
 
 /** 同じ位置で、つながっている（すき間 JOIN_GAP 以内の）線を 1 本にする */

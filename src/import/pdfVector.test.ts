@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFDocument, StandardFonts, degrees } from 'pdf-lib';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { opsToSegments, readVectorPages, textItemsToTexts, type OpCodes } from './pdfVector';
+import { opsToSegments, readVectorPages, textItemsToTexts, uprightTurn, type OpCodes } from './pdfVector';
 
 const OPS: OpCodes = { save: 1, restore: 2, transform: 3, setLineWidth: 4, constructPath: 5, stroke: 6, closeStroke: 7, fillStroke: 8, eoFillStroke: 9, closeFillStroke: 10, closeEOFillStroke: 11, paintFormXObjectBegin: 12, paintFormXObjectEnd: 13 };
 const FILL = 99;
@@ -56,5 +56,30 @@ describe('PDF の線と文字を読む', () => {
     const t = p.texts.find((x) => x.s === 'X1')!;
     expect(Math.abs(t.x - 64.5)).toBeLessThan(2);
     expect(Math.abs(t.y - 257)).toBeLessThan(4);
+  });
+  it('紙に横向き（−90°）に置いた図面は、文字が正立する向きに回して読む（2026-12-23 大底邸: A3 縦の紙に横長の図面）', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([300, 400]); // 縦長の紙
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    // 図面としては横長: 文字は紙の上から下へ（−90°）。X1→X3 は紙の上から下へ並ぶ
+    for (const [i, y] of [[1, 350], [2, 300], [3, 250]] as const) page.drawText(`X${i}`, { x: 40, y, size: 8, font, rotate: degrees(-90) });
+    page.drawText('PLAN OF THE FIRST FLOOR 1/50 DRAWING TITLE', { x: 20, y: 380, size: 8, font, rotate: degrees(-90) });
+    page.drawLine({ start: { x: 100, y: 350 }, end: { x: 100, y: 250 }, thickness: 0.5 }); // 図面では横の線
+    const bytes = await doc.save();
+    const [p] = await readVectorPages(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, pdfjs);
+    expect(p.turn).toBe(270);
+    expect([p.widthPt, p.heightPt]).toEqual([400, 300]); // 回した後は横長
+    const xs = [1, 2, 3].map((i) => p.texts.find((t) => t.s === `X${i}`)!);
+    expect(xs[0].x).toBeLessThan(xs[1].x); // 番号の順に左から右へ
+    expect(xs[1].x).toBeLessThan(xs[2].x);
+    expect(Math.abs(xs[0].y - xs[2].y)).toBeLessThan(1);
+    const long = p.segs.find((g) => Math.hypot(g.x2 - g.x1, g.y2 - g.y1) > 90)!;
+    expect(Math.abs(long.y1 - long.y2)).toBeLessThan(0.01); // 横の線
+  });
+  it('正立の文字が多ければ回さない（寸法の縦書きが少し混じっても）', () => {
+    const it = (s: string, a: number) => ({ str: s, transform: [Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0] });
+    const items = [...Array(30)].map((_, i) => it(`室名${i}`, 0)).concat([...Array(10)].map((_, i) => it(`${i},000`, Math.PI / 2)));
+    expect(uprightTurn(items, [1, 0, 0, -1, 0, 100])).toBe(0);
+    expect(uprightTurn(items.map((x) => ({ ...x, transform: [0, -1, 1, 0, 0, 0] })), [1, 0, 0, -1, 0, 100])).toBe(270);
   });
 });

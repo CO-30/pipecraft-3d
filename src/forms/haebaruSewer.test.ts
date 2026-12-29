@@ -59,12 +59,12 @@ describe('縦断面図: 実物と同じ数値', () => {
     expect(sheet.ops.some((o) => o.t === 'text' && o.s.startsWith('NO.1小口径桝') && o.rotate === -30)).toBe(true);
     expect(findTextOverlaps(sheet)).toEqual([]);
   });
-  test('配管立図: ① H=410、落差は H=600-1280、公共は 既設公共汚水桝 H=1100、枝は 長さ／口径 の 2 段', () => {
+  test('配管立図: ① H＝410（全角の＝）、落差は H＝600-1280、公共は 既設公共汚水桝 H＝1.100（m）、枝は 長さ／口径 の 2 段', () => {
     const { m, doc } = model();
     const iso = buildIsometric(doc, 'drain', H, { manholeLabels: isoManholeLabels([m]) });
     const ds = drainageSheetsFor(doc, H, 'x', date, tv, { extra: true });
     const t = texts(ds.iso!);
-    expect(t).toEqual(expect.arrayContaining(['① H=410', '② H=450', '③ H=600-1280', '④ H=410', '⑤ H=520-1035', '既設公共汚水桝 H=1100', 'VU100×1.6', 'VU100×7.1', 'VU100×3.0']));
+    expect(t).toEqual(expect.arrayContaining(['① H＝410', '② H＝450', '③ H＝600-1280', '④ H＝410', '⑤ H＝520-1035', '既設公共汚水桝 H＝1.100', 'VU100×1.6', 'VU100×7.1', 'VU100×3.0']));
     // 枝（器具から）は「VU50×…」と 1 行にしない。曲がりごとに書かず 1 本に 1 回
     expect(t.filter((s) => /^VU(50|75)×/.test(s))).toEqual([]);
     expect(t.filter((s) => s === 'VU75')).toHaveLength(1);
@@ -74,12 +74,12 @@ describe('縦断面図: 実物と同じ数値', () => {
 });
 
 describe('平面図（A3）', () => {
-  test('各階の平面に排水。桝は ① H=410、本管は VU100×1.6、枝は VU50 と 長さの 2 段、GL は □ で囲む', () => {
+  test('各階の平面に排水。桝は ①／H＝410 の 2 段（文字は黒）、本管は VU100×1.6、枝は VU50 と 長さの 2 段、GL は □ で囲む', () => {
     const { doc } = model();
     const plan = drainageSheetsFor(doc, H, 'x', date, tv, { extra: true }).plan!;
     expect([plan.width, plan.height]).toEqual([420, 297]);
     const t = texts(plan);
-    expect(t).toEqual(expect.arrayContaining(['① H=410', '③ H=600-1280', '既設公共汚水桝 H=1100', 'VU100×1.6', 'VU100×7.1', 'VU100×1.3', 'VU100×5.3', 'VU100×3.0', 'VU75', 'VU50', 'GL±0', 'GL−900', '1階', '2階', '既設管', '町下水道管', '山田 太郎 邸']));
+    expect(t).toEqual(expect.arrayContaining(['①', 'H＝410', '③', 'H＝600-1280', '既設公共汚水桝', 'H＝1.100', 'VU100×1.6', 'VU100×7.1', 'VU100×1.3', 'VU100×5.3', 'VU100×3.0', 'VU75', 'VU50', 'GL±0', 'GL−900', '1階', '2階', '既設管', '町下水道管', '山田 太郎 邸']));
     expect(t.filter((s) => /^VU(50|75)×/.test(s))).toEqual([]);
     // 既設（公共へ）は青、新設は赤
     expect(plan.ops.some((o) => o.t === 'line' && o.color === H.colors.existing)).toBe(true);
@@ -110,10 +110,10 @@ describe('排水設備計画確認申請書（4 面）', () => {
     const pages = haebaruSewerSheets(v, c, { plan: ds.plan, profile: ds.profileOnly, iso: ds.iso });
     expect(pages).toHaveLength(4);
     expect(pages.every((p) => p.width === 210 && p.height === 297)).toBe(true);
-    expect(texts(pages[1])).toEqual(expect.arrayContaining(['平面図及び縦断面図', '① H=410', 'NO.1小口径桝 内径150深410', '新設・増設は赤色、既設排水設備は青色、公共下水道は黒色で記入すること。']));
+    expect(texts(pages[1])).toEqual(expect.arrayContaining(['平面図及び縦断面図', 'H＝410', 'NO.1小口径桝 内径150深410', '新設・増設は赤色、既設排水設備は青色、公共下水道は黒色で記入すること。']));
     // 2 面の縦断面図にはアイソメ図を入れない（3 面にある）
-    expect(texts(pages[1]).filter((s) => s === '⑤ H=520-1035')).toHaveLength(1);
-    expect(texts(pages[2])).toEqual(expect.arrayContaining(['配管立図', '① H=410', '既設公共汚水桝 H=1100']));
+    expect(texts(pages[1]).filter((s) => s === 'H＝520-1035')).toHaveLength(1);
+    expect(texts(pages[2])).toEqual(expect.arrayContaining(['配管立図', '① H＝410', '既設公共汚水桝 H＝1.100']));
     expect(texts(pages[3])).toContain('見取図');
     const empty = haebaruSewerSheets(v, c, {});
     expect(texts(empty[1]).join('')).toContain('空欄');

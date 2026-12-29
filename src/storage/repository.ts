@@ -5,7 +5,7 @@ import Dexie, { type Table } from 'dexie';
 import { migrate, projectSchema, type ProjectData } from '../model/schema';
 import { validateNetwork } from '../model/network';
 import { validateBuilding } from '../model/building';
-import { validateFixtures } from '../model/fixtures';
+import { upgradeHeaderPorts, validateFixtures } from '../model/fixtures';
 import { newId } from '../model/id';
 import { isBuiltinProfile, municipalityProfileSchema, type MunicipalityProfile } from '../model/municipality';
 
@@ -87,8 +87,9 @@ export function parseProject(json: string): ProjectData {
   } catch {
     throw new InvalidProjectError('JSONとして読み込めません');
   }
-  const r = projectSchema.safeParse(migrate(raw));
-  if (!r.success) throw new InvalidProjectError('データ形式が正しくありません: ' + r.error.issues[0]?.message);
+  const r0 = projectSchema.safeParse(migrate(raw));
+  if (!r0.success) throw new InvalidProjectError('データ形式が正しくありません: ' + r0.error.issues[0]?.message);
+  const r = { data: upgradeHeaderPorts(r0.data) };
   const errs = validateNetwork(r.data.network);
   if (errs.length) throw new InvalidProjectError('配管の接続情報が壊れています: ' + errs[0]);
   const berrs = validateBuilding(r.data.building);

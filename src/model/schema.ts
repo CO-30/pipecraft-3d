@@ -77,13 +77,13 @@ export const buildingSchema = z.object({
 export const fixtureSchema = z.object({
   id: z.string().min(1),
   floorId: z.string().min(1),
-  type: z.enum(['toilet', 'washbasin', 'kitchen', 'bathtub', 'shower', 'washer', 'waterHeater', 'waterMeter', 'pump', 'panel', 'outlet', 'light', 'aircon', 'faucet', 'mixFaucet', 'outdoorFaucet', 'roofTank', 'waterHeader', 'hotWaterHeader',
+  type: z.enum(['toilet', 'washbasin', 'handWash', 'kitchen', 'bathtub', 'shower', 'washer', 'waterHeater', 'waterMeter', 'pump', 'panel', 'outlet', 'light', 'aircon', 'faucet', 'mixFaucet', 'outdoorFaucet', 'roofTank', 'waterHeader', 'hotWaterHeader',
     'manholeSewage', 'manholeRain', 'manholeTrap', 'manholeInvert', 'publicSewage', 'publicRain']),
   x: z.number().finite(),
   y: z.number().finite(),
   rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
   /** マスの口径・形状・管底高（v5 の途中で追加したため省略可） */
-  params: z.object({ diameter: z.number().positive().optional(), shape: z.enum(['round', 'square']).optional(), invertZ: z.number().finite().optional(), existing: z.boolean().optional(), drop: z.number().finite().nonnegative().optional(), invertPin: z.boolean().optional(), auto: z.boolean().optional(), downstream: z.boolean().optional(), mountZ: z.number().finite().min(-1000).max(5000).optional() }).optional(),
+  params: z.object({ diameter: z.number().positive().optional(), shape: z.enum(['round', 'square']).optional(), invertZ: z.number().finite().optional(), existing: z.boolean().optional(), drop: z.number().finite().nonnegative().optional(), invertPin: z.boolean().optional(), auto: z.boolean().optional(), downstream: z.boolean().optional(), mountZ: z.number().finite().min(-1000).max(5000).optional(), label: z.string().max(40).optional().catch(undefined) }).optional(),
 });
 
 const money = z.number().finite().nonnegative();
@@ -144,6 +144,14 @@ export const underlaySchema = z.object({
   scaled: z.boolean(),
   attribution: z.string().optional(),
   paperMmPerPx: z.number().finite().positive().optional(),
+  /** 建物の中を隠す（2026-12-22 追加。省略可） */
+  hideInside: z.boolean().optional().catch(undefined),
+  /** 建物の中の線（2026-12-24 追加。省略可） */
+  art: z.object({
+    thin: z.array(z.array(z.number().int())), bold: z.array(z.array(z.number().int())),
+    marks: z.array(z.object({ x: z.number(), y: z.number(), h: z.number().positive(), s: z.string().max(8) })).optional(),
+    fx: z.array(z.object({ t: z.string().max(40), x: z.number(), y: z.number() })).optional(),
+  }).optional().catch(undefined),
 });
 
 export const elevationSchema = z.object({
@@ -171,6 +179,8 @@ export const elevationSchema = z.object({
 export const siteSchema = z.object({
   /** 設計地盤高(mm)。1階床面（FL±0）との高低差。GL が床より下なら負 */
   designGL: z.number().finite().optional(),
+  /** designGL が仮の値か（2026-12-23 追加。省略可） */
+  glAssumed: z.boolean().optional().catch(undefined),
   /** 使用中の自治体プロファイル ID（既定 standard） */
   municipalityProfileId: z.string().min(1).optional(),
   /** 配置図から読んだ敷地の高さの点（省略可） */
@@ -180,9 +190,24 @@ export const siteSchema = z.object({
   application: z.record(z.string(), z.string()).optional(),
   /** 敷地境界・道路（2026-11-30 追加。省略可） */
   boundary: z.array(z.object({ x: z.number().finite(), y: z.number().finite() })).optional(),
-  roads: z.array(z.object({ edge: z.number().int().min(0), width: z.number().finite().positive().optional(), name: z.string().optional(), widthGuess: z.number().finite().positive().optional() })).optional(),
+  roads: z.array(z.object({ edge: z.number().int().min(0), width: z.number().finite().positive().optional(), name: z.string().optional(), widthGuess: z.number().finite().positive().optional(), kind: z.string().optional() })).optional(),
   boundaryFrom: z.enum(['drawing', 'hand']).optional(),
   siteAreaRead: z.number().finite().positive().optional(),
+  /** 真北の向き（平面図の上から時計回りの度。2026-12-06 追加。省略可） */
+  north: z.number().finite().min(0).lt(360).optional().catch(undefined),
+  /** 給水の取出し（配水管・サドル分水栓・引込。2026-12-07 追加。省略可。壊れていればこの項目だけ捨てる） */
+  waterIntake: z.object({
+    main: z.object({ material: z.string().min(1), diameter: z.number().finite().positive() }).optional(),
+    service: z.object({ material: z.enum(['HI', 'SUS', 'PE']) }).optional(),
+    /** 分水栓の位置の手直し（自動の位置から道路の辺に沿って mm） */
+    tapOffset: z.number().finite().optional(),
+    /** 道路境界から配水管まで(mm)。省略＝幅員の 1/4（2026-12-24 追加） */
+    mainOffset: z.number().finite().positive().optional(),
+  }).optional().catch(undefined),
+  /** 給水平面図の建物の中の描き方（2026-12-22 追加。省略可） */
+  waterPlanInside: z.enum(['blank', 'walls', 'drawing']).optional().catch(undefined),
+  /** 平面図の階の並べ方（2026-12-24 追加。省略＝自動） */
+  planFloors: z.enum(['column', 'row']).optional().catch(undefined),
 });
 
 /** 図面・3D のメモ（v5 の途中で追加したため省略可） */

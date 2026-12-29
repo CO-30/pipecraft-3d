@@ -15,6 +15,10 @@ type Run = { dir: 'h' | 'v'; c: number; lo: number; hi: number; t: number; gaps:
 const SAME_LINE = 40, TOUCH = 220, OPEN_MIN = 250, OPEN_MAX = 4200;
 /** 建具の線が切れ目の外へはみ出してよい長さ */
 const PASS = 300;
+/** 短い壁を挟んでつなぐとき、窓・建具とみなす線の本数 */
+const WINDOW_LINES = 3;
+/** 壁の続きの短い壁とみなす厚さのちがい(mm)（仕上げの線でできた別の厚さの帯は続きではない） */
+const POST_T = 15;
 /** 通り芯（とその中間）へ寄せる距離 */
 const GRID_SNAP = 45;
 const CELL = 100;
@@ -26,6 +30,28 @@ const rectOf = (s: { dir: 'h' | 'v'; c: number; lo: number; hi: number; t: numbe
 type Rect = ReturnType<typeof rectOf>;
 const hit = (a: Rect, b: Rect) => a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
 const collinear = (a: Strip, b: Strip) => a.dir === b.dir && Math.abs(a.c - b.c) <= SAME_LINE;
+
+/** 表の罫線とみなす段数、上下の段の線がそろっているとみなすずれ(mm) */
+const RULED_ROWS = 3, RULED_SAME = 15;
+/**
+ * 表の罫線・階段を除く: 同じ幅の帯が 3 段以上、線を分け合って積み重なっている所（2026-12-23 実物: 窓の記号の表の行を外壁と取り違えた）。
+ * 段の高さもそろっているものだけ（仕上げの線で厚さのちがう帯が重なった壁は残す）。本物の壁が厚さぶんずつぴったり 3 枚並ぶことはない
+ */
+export function dropRuled(strips: Strip[]): Strip[] {
+  const same = (a: number, b: number) => Math.abs(a - b) <= RULED_SAME;
+  const drop = new Set<Strip>();
+  const sorted = [...strips].sort((a, b) => a.c - b.c);
+  for (const s of sorted) {
+    if (drop.has(s)) continue;
+    const stack = [s];
+    for (const o of sorted) {
+      const top = stack[stack.length - 1];
+      if (o.dir === s.dir && o.c > top.c && same(o.lo, s.lo) && same(o.hi, s.hi) && same(o.t, s.t) && same(o.c - o.t / 2, top.c + top.t / 2)) stack.push(o);
+    }
+    if (stack.length >= RULED_ROWS) stack.forEach((x) => drop.add(x));
+  }
+  return drop.size ? strips.filter((s) => !drop.has(s)) : strips;
+}
 
 /** 塊を作る帯の本数の上限（住宅の図面 1 枚は数十本） */
 export const MAX_STRIPS = 3000;
@@ -75,11 +101,13 @@ const snap = (v: number, lines: number[]) => {
 /**
  * 切れ目に建具（サッシ・ドアの線）が描かれているか: 壁の厚さの中を、切れ目の半分以上にわたって走る線がある
  * （壁を貫いて続く通り芯は数えない）。
+ * minLines: その線の本数の下限。
  * 何も無い切れ目は壁の終わり（通り抜けられる所）として開けたままにする。
  */
-function hasJoinery(segs: WSeg[], dir: 'h' | 'v', c: number, t: number, lo: number, hi: number): boolean {
+function hasJoinery(segs: WSeg[], dir: 'h' | 'v', c: number, t: number, lo: number, hi: number, minLines = 1): boolean {
   const band = t / 2 + 40;
-  let covered = 0;
+  /** 切れ目の半分以上を走る線の、壁に直角な位置（5mm 以内は同じ線） */
+  const lines: number[] = [];
   for (const s of segs) {
     const along = dir === 'h' ? [s.x1, s.x2] : [s.y1, s.y2], across = dir === 'h' ? [s.y1, s.y2] : [s.x1, s.x2];
     if (Math.abs(across[0] - c) > band || Math.abs(across[1] - c) > band) continue;
@@ -87,13 +115,18 @@ function hasJoinery(segs: WSeg[], dir: 'h' | 'v', c: number, t: number, lo: numb
     // 切れ目を大きく越えて続く線は通り芯・寸法線（建具ではない）
     if (s0 < lo - PASS || s1 > hi + PASS) continue;
     const a = Math.max(lo, s0), b = Math.min(hi, s1);
-    if (b - a > 50) covered = Math.max(covered, b - a);
+    const pos = (across[0] + across[1]) / 2;
+    if (b - a > 50 && b - a >= (hi - lo) * 0.5 && !lines.some((v) => Math.abs(v - pos) < 5)) lines.push(pos);
   }
-  return covered >= (hi - lo) * 0.5;
+  return lines.length >= minLines;
 }
 
-/** 同じ線上の帯を壁の並びにまとめる。建具のある切れ目は開口部として 1 本の壁にする */
-function toRuns(strips: Strip[], segs: WSeg[]): Run[] {
+/**
+ * 同じ線上の帯を壁の並びにまとめる。建具のある切れ目は開口部として 1 本の壁にする。
+ * stubs: 窓と窓の間・角の短い壁の候補。切れ目が 1 つの建具で埋まらないとき、間の短い壁の両側がそれぞれ建具で埋まっていればつなぐ。
+ * 壁の端の先は、建具の向こうの短い壁まで伸ばす（窓が角の柱まで続く外壁）
+ */
+function toRuns(strips: Strip[], segs: WSeg[], stubs: Strip[]): Run[] {
   const runs: Run[] = [];
   const rest = [...strips].sort((a, b) => (a.dir === b.dir ? a.c - b.c || a.lo - b.lo : a.dir < b.dir ? -1 : 1));
   const used = new Set<Strip>();
@@ -104,13 +137,41 @@ function toRuns(strips: Strip[], segs: WSeg[]): Run[] {
     const total = line.reduce((v, x) => v + x.hi - x.lo, 0);
     const c = line.reduce((v, x) => v + x.c * (x.hi - x.lo), 0) / total;
     const t = line.reduce((v, x) => v + x.t * (x.hi - x.lo), 0) / total;
+    const opening = (lo: number, hi: number, minLines = 1) => hi - lo >= OPEN_MIN && hi - lo <= OPEN_MAX && hasJoinery(segs, s.dir, c, t, lo, hi, minLines);
+    // 短い壁は独立柱のこともあるので、窓・建具とはっきり分かる所（ガラス・枠の線が 3 本以上）だけつなぐ。床の段差・仕上げの境の線ではつながない
+    const window = (lo: number, hi: number) => opening(lo, hi, WINDOW_LINES);
+    const posts = stubs.filter((x) => collinear({ ...s, c }, x) && Math.abs(x.t - t) <= POST_T && !line.some((l) => x.lo < l.hi && l.lo < x.hi)).sort((a, b) => a.lo - b.lo);
+    /** from（壁の端）から to（次の壁の端。無ければ壁の先）まで、短い壁を挟んで建具でつながっていれば、その開口部と届いた所 */
+    const across = (from: number, to: number | null, sign: 1 | -1): { gaps: [number, number][]; end: number } | null => {
+      const gaps: [number, number][] = [];
+      let at = from;
+      for (const p of sign > 0 ? posts : [...posts].reverse()) {
+        const [near, end] = sign > 0 ? [p.lo, p.hi] : [p.hi, p.lo];
+        if ((near - at) * sign <= 0 || (to !== null && (to - end) * sign <= 0)) continue;
+        const g: [number, number] = sign > 0 ? [at, near] : [near, at];
+        if (!window(...g)) break;
+        gaps.push(g);
+        at = end;
+      }
+      if (to === null) return gaps.length ? { gaps, end: at } : null;
+      if (!gaps.length || !window(Math.min(at, to), Math.max(at, to))) return null;
+      return { gaps: [...gaps, [at, to]], end: to };
+    };
     let cur: Run = { dir: s.dir, c, lo: line[0].lo, hi: line[0].hi, t, gaps: [] };
+    const before = across(cur.lo, null, -1);
+    if (before) { cur.lo = before.end; cur.gaps.push(...before.gaps.reverse()); }
     for (const x of line.slice(1)) {
       const gap = x.lo - cur.hi;
       if (gap <= TOUCH) cur.hi = Math.max(cur.hi, x.hi);
-      else if (gap >= OPEN_MIN && gap <= OPEN_MAX && hasJoinery(segs, s.dir, c, t, cur.hi, x.lo)) { cur.gaps.push([cur.hi, x.lo]); cur.hi = x.hi; }
-      else { runs.push(cur); cur = { dir: s.dir, c, lo: x.lo, hi: x.hi, t, gaps: [] }; }
+      else if (opening(cur.hi, x.lo)) { cur.gaps.push([cur.hi, x.lo]); cur.hi = x.hi; }
+      else {
+        const via = across(cur.hi, x.lo, 1);
+        if (via) { cur.gaps.push(...via.gaps); cur.hi = x.hi; }
+        else { runs.push(cur); cur = { dir: s.dir, c, lo: x.lo, hi: x.hi, t, gaps: [] }; }
+      }
     }
+    const after = across(cur.hi, null, 1);
+    if (after) { cur.hi = after.end; cur.gaps.push(...after.gaps); }
     runs.push(cur);
   }
   return runs;
@@ -201,7 +262,7 @@ function seesOut(r: Run, runs: Run[], sign: -1 | 1): boolean {
   return n > 0 && free / n >= 0.5;
 }
 
-export type WallReadOptions = { /** 通り芯の位置（x と y）。あれば壁芯を通り芯へ寄せる */ gridX?: number[]; gridY?: number[] };
+export type WallReadOptions = { /** 通り芯の位置（x と y）。あれば壁芯を通り芯へ寄せる */ gridX?: number[]; gridY?: number[]; /** 窓と窓の間・角の短い壁の候補（detectStrips を短い長さまで見たもの） */ stubs?: Strip[] };
 
 /**
  * 帯 → 壁。segs は図面のすべての線（建具の有無を見る）。
@@ -209,13 +270,14 @@ export type WallReadOptions = { /** 通り芯の位置（x と y）。あれば�
  */
 export function wallsFromStrips(strips: Strip[], segs: WSeg[], o: WallReadOptions = {}): WallSpec[] {
   const lx = snapLines(o.gridX ?? []), ly = snapLines(o.gridY ?? []);
-  const snapped = buildingStrips(strips).map((s) => ({ ...s, c: snap(s.c, s.dir === 'h' ? ly : lx) }));
+  const snapC = (s: Strip): Strip => ({ ...s, c: snap(s.c, s.dir === 'h' ? ly : lx) });
+  const snapped = buildingStrips(dropRuled(strips)).map(snapC);
   // 建具になりうる線だけ先に選ぶ（軸に平行で、開口部より長くない線）
   const joinery = segs.filter((s) => {
     const dx = Math.abs(s.x2 - s.x1), dy = Math.abs(s.y2 - s.y1);
     return (dx < 1 || dy < 1) && dx + dy > 50 && dx + dy <= OPEN_MAX + PASS * 2;
   });
-  const runs = joinEnds(toRuns(snapped, joinery)).filter((r) => r.hi - r.lo >= OPEN_MIN);
+  const runs = joinEnds(toRuns(snapped, joinery, (o.stubs ?? []).map(snapC))).filter((r) => r.hi - r.lo >= OPEN_MIN);
   const ext = exteriorFlags(runs);
   return runs
     .map((r, i): WallSpec => {
@@ -235,6 +297,34 @@ const distToSpec = (p: Vec2, w: WallSpec) => {
   const t = L2 ? Math.max(0, Math.min(1, ((p.x - w.a.x) * dx + (p.y - w.a.y) * dy) / L2)) : 0;
   return Math.hypot(p.x - (w.a.x + t * dx), p.y - (w.a.y + t * dy));
 };
+const DIM_OUT = 300, DIM_NEAR = 450, DIM_TIE = 200, DIM_NUM = /^\d{1,2}[,.]\d{3}(\.\d)?$|^\d{2,4}(\.\d)?$/;
+/**
+ * 通り芯の外側の寸法線を壁から除く（2026-12-25 実物: CAD の画面を「Microsoft Print to PDF」で印刷した平面図は線の太さが全部 0.72pt で、
+ * 並んだ 2 段の寸法線が壁の両面に見えた。外周の壁が寸法線まで広がり、敷地境界も読めなくなった）。
+ * 芯が通り芯の範囲の外へ DIM_OUT 以上出ている帯のうち、寸法の数字（910・3,185・9.100）が 2 つ以上、帯の芯から DIM_NEAR 以内に乗っていて、端がほかの壁につながっていないもの
+ */
+export function dropDimensionWalls(specs: WallSpec[], texts: { x: number; y: number; s: string }[], grid: { xs: Map<number, number>; ys: Map<number, number> } | null): WallSpec[] {
+  if (!grid || grid.xs.size < 2 || grid.ys.size < 2) return specs;
+  const gx = [...grid.xs.values()], gy = [...grid.ys.values()];
+  const box = { x0: Math.min(...gx), x1: Math.max(...gx), y0: Math.min(...gy), y1: Math.max(...gy) };
+  const nums = texts.filter((t) => DIM_NUM.test(t.s.normalize('NFKC').replace(/\s+/g, '')));
+  const isDim = (w: WallSpec) => {
+    const h = Math.abs(w.a.y - w.b.y) < 1, v = Math.abs(w.a.x - w.b.x) < 1;
+    if (!h && !v) return false;
+    const c = h ? w.a.y : w.a.x, [lo, hi] = h ? [Math.min(w.a.x, w.b.x), Math.max(w.a.x, w.b.x)] : [Math.min(w.a.y, w.b.y), Math.max(w.a.y, w.b.y)];
+    const out = h ? c < box.y0 - DIM_OUT || c > box.y1 + DIM_OUT : c < box.x0 - DIM_OUT || c > box.x1 + DIM_OUT;
+    if (!out) return false;
+    return nums.filter((t) => { const [tc, ts] = h ? [t.y, t.x] : [t.x, t.y]; return Math.abs(tc - c) <= DIM_NEAR && ts >= lo - 100 && ts <= hi + 100; }).length >= 2;
+  };
+  const cand = new Set(specs.filter(isDim));
+  if (!cand.size) return specs;
+  // 端が通り芯の内側の壁につながっている帯（バルコニー・手すり壁）は残す。寸法線は家から離れて浮いている
+  const others = specs.filter((w) => !cand.has(w));
+  const tied = (w: WallSpec) => [w.a, w.b].some((p) => others.some((o) => distToSpec(p, o) <= DIM_TIE));
+  const kept = specs.filter((w) => !cand.has(w) || tied(w));
+  return kept.length === specs.length ? specs : kept;
+}
+
 /**
  * 家の外にある小さな帯の塊（窓・建具の記号の表の枠、室外機など）を壁から除く（2026-11-29 実物: 平面詳細図の「AW/4」の表の行と枠を外壁と取り違えた）。
  * 端どうしがつながる帯を塊にし、長さの合計が STRAY_TOTAL 以下で、塊ごと長い壁（MAIN_LEN 超）の範囲の外へ STRAY_OUT 以上出ているものだけ（家の中の腰壁などは残す）

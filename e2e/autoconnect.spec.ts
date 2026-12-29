@@ -81,3 +81,35 @@ test('ヘッダーの質問カード: やさしい言葉で理由と選択肢 �
   await expect(card).toBeHidden();
   await expect.poll(() => page.evaluate(() => Object.values((window as any).__pc.getState().doc.fixtures).filter((f: any) => f.type === 'waterHeader').length)).toBeGreaterThan(0);
 });
+
+test('つないだ後の長いお知らせ: スマホは 2 行だけで「詳しく」で全文、PC は全文', async ({ page }) => {
+  await freshApp(page);
+  await createProject(page, 'お知らせ');
+  const h = supplyHouse();
+  const doc = placeFixture(h.doc, h.floorId, 'publicSewage', { x: -3000, y: 1000 }, 0, { invertZ: -1300 }).doc;
+  await page.evaluate((d) => { const s = (window as any).__pc.getState(); s.newDoc(d, s.meta); }, doc);
+  await useTool(page, 'fixture');
+  await page.getByTestId('auto-connect').click();
+  const notice = page.getByTestId('notice');
+  // 全文は文書の中にある（読み上げ・検索用）
+  await expect(notice).toContainText('元に戻す 1 回で全部戻せます', { timeout: 15000 });
+  // 2 行で見える先頭は件数の一文（まず結果が分かる）
+  await expect(notice.locator('.notice-text')).toHaveText(/^まとめてつなぎました（案）。水理計算: (適当|不適当)(・排水の注意 \d+ 件)?。増えた管 排水 \d+\.\dm・給水 \d+\.\dm・お湯 \d+\.\dm/);
+  const more = page.getByTestId('notice-more');
+  if (!isMobile()) { await expect(more).toBeHidden(); return; }
+  const text = notice.locator('.notice-text');
+  const closed = (await text.boundingBox())!.height;
+  expect(closed).toBeLessThanOrEqual(56); // 2 行ぶん
+  // 消える前に開く（開いている間は自動で消えない）
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  await expect.poll(async () => (await text.boundingBox())!.height).toBeGreaterThan(closed + 20);
+  await page.screenshot({ path: evidence('notice-02-open') });
+  // いちばん長い表示時間 10 秒を過ぎても残る
+  await page.waitForTimeout(10_500);
+  await expect(notice).toBeVisible();
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect.poll(async () => (await text.boundingBox())!.height).toBeLessThanOrEqual(56);
+  await page.screenshot({ path: evidence('notice-01-short') });
+});

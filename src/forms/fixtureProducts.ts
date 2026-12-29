@@ -4,6 +4,7 @@
  * 行は図面の器具から作り、メーカー・認証は画面で選ぶ（種類ごとにこの端末に覚える）。
  */
 import type { Doc } from '../model/doc';
+import { bathMixer } from '../model/bathMixer';
 import type { FixtureType } from '../model/fixtures';
 import { drawFrame, GRAY, type Sheet } from '../export/sheet';
 import { label } from '../road/draw';
@@ -23,6 +24,7 @@ type Def = { name: string; unit: '台' | '個'; cert: Cert };
 const DEFS: [FixtureType, Def][] = [
   ['toilet', { name: '洋風大便器', unit: '台', cert: 'jwwa' }],
   ['washbasin', { name: '洗面化粧台', unit: '台', cert: 'jwwa' }],
+  ['handWash', { name: '手洗器', unit: '台', cert: 'jwwa' }],
   ['kitchen', { name: '流し用混合水栓', unit: '個', cert: 'jwwa' }],
   ['waterHeater', { name: '給湯器', unit: '台', cert: 'jwwa' }],
   ['shower', { name: 'シャワー水栓 混合水栓', unit: '個', cert: 'jis' }],
@@ -60,7 +62,9 @@ export function fixtureProducts(doc: Doc, v: ApplicationValues, memory: ProductM
   for (const [k, h] of [...headers].sort((a, b) => (a[1].type === b[1].type ? b[1].n - a[1].n : a[1].type === 'waterHeader' ? -1 : 1))) {
     rows.push(pick(k.replace(':', '.'), h.type, { name: `PB管継手 ヘッダー${h.n}P`, unit: '個', cert: 'jis' }, `${h.count}個`));
   }
-  const count = (t: FixtureType) => fx.filter((f) => f.type === t).length;
+  // 浴槽の横の混合水栓は「シャワー水栓」として数える（「混合水栓」の行と 2 度数えない）
+  const bathMix = new Set(fx.flatMap((f) => { const m = bathMixer(doc, f); return m?.type === 'mixFaucet' ? [m.id] : []; }));
+  const count = (t: FixtureType) => fx.filter((f) => f.type === t && !bathMix.has(f.id)).length + (t === 'shower' ? bathMix.size : 0);
   for (const [t, def] of DEFS) {
     let n = count(t);
     if (t === 'shower' && n === 0) n = count('bathtub'); // 浴槽だけでもシャワー水栓は付く

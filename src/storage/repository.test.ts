@@ -318,3 +318,37 @@ describe('版（保存した時点）', () => {
     await expect(r.saveVersion({ ...sample(), network: { nodes: {}, segments: { s: { id: 's', a: 'x', b: 'y', system: 'water', diameter: 20 } } } } as never, 'x', 1)).rejects.toThrow(InvalidProjectError);
   });
 });
+
+describe('古い保存データの給水ヘッダー（6 口・幅 420）も開ける（2026-12-22 に 8 口へ）', () => {
+  for (const rotation of [0, 90] as const) {
+    it(`出口 7・8 を足す。つないだ配管は 1mm も動かない（ヘッダーの位置を 70 ずらして合わせる）・向き ${rotation}°`, async () => {
+      const { placeFixture, validateFixtures } = await import('../model/fixtures');
+      const { addPolyline } = await import('../model/network');
+      const portNode = (net: ProjectData['network'], f: string, port: string) => Object.values(net.nodes).find((n) => n.fixtureId === f && n.portId === port);
+      const p = sample();
+      const fl = p.building.floors[0];
+      const placed = placeFixture({ building: p.building, network: emptyNetwork(), fixtures: {} }, fl.id, 'waterHeader', { x: 3000, y: 2000 }, rotation);
+      const hid = placed.fixtureId!;
+      // 古い形: 入口 −210、出口 −175+70(k−1)（k=1..6）＝今の形を局所 x に +70。出口 7・8 は無い
+      const ax = rotation === 0 ? { x: 1, y: 0 } : { x: 0, y: 1 };
+      const nodes = { ...placed.doc.network.nodes };
+      for (const n of Object.values(nodes)) {
+        if (n.fixtureId !== hid) continue;
+        if (n.portId === 'out7' || n.portId === 'out8') { delete nodes[n.id]; continue; }
+        nodes[n.id] = { ...n, pos: { ...n.pos, x: n.pos.x + 70 * ax.x, y: n.pos.y + 70 * ax.y } };
+      }
+      let net = { ...placed.doc.network, nodes };
+      // 出口 1 から真下へ下ろした管（配管がつながっている古いデータ）
+      const o1 = portNode(net, hid, 'out1')!;
+      net = addPolyline(net, [o1.pos, { ...o1.pos, z: o1.pos.z - 700 }], { system: 'water', diameter: 13, material: 'PB' }, { startNodeId: o1.id }).net;
+      const old = { ...p, fixtures: placed.doc.fixtures, network: net };
+      expect(validateFixtures(old).length).toBeGreaterThan(0); // 今のカタログのままでは「ずれている」
+      const loaded = parseProject(JSON.stringify(old));
+      expect(validateFixtures(loaded)).toEqual([]);
+      expect(portNode(loaded.network, hid, 'out8')).toBeTruthy();
+      // 今ある接続口・管のノードは同じ id・同じ位置（配管は斜めにならない）
+      for (const n of Object.values(net.nodes)) expect(loaded.network.nodes[n.id].pos).toEqual(n.pos);
+      expect(Math.hypot(loaded.fixtures[hid].x - 3000, loaded.fixtures[hid].y - 2000)).toBeCloseTo(70, 5);
+    });
+  }
+});

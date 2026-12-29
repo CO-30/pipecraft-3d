@@ -3,7 +3,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../state/store';
-import { DEFAULT_PAPER_SCALE, PAPER_SCALES, initialPlacement, paperScaleOf, type Underlay } from '../model/underlay';
+import { DEFAULT_PAPER_SCALE, PAPER_SCALES, initialPlacement, paperScaleLabel, paperScaleOf, type Underlay } from '../model/underlay';
 import { fileToRaster } from '../import/image';
 import type { PdfDoc, PdfRaster } from '../import/pdf';
 import { takePendingUnderlayFile, underlayFileKind } from '../import/pending';
@@ -150,7 +150,7 @@ export function UnderlayPanel() {
             <label className="field inline">図面の縮尺
               {/* 仮の縮尺のうちは「選んでください」を出す（同じ 1/100 を選んでも確定できるように） */}
               <select data-testid="ul-paper-scale" value={active.scaled ? paperScaleOf(active) ?? '' : ''} onChange={(e) => e.target.value && st.setUnderlayPaperScale(active.id, Number(e.target.value))}>
-                {!active.scaled ? <option value="">選んでください（仮 1/{paperScaleOf(active) ?? '?'}）</option> : paperScaleOf(active) === undefined && <option value="">2点で合わせた縮尺</option>}
+                {!active.scaled ? <option value="">選んでください（仮 1/{paperScaleOf(active) ?? '?'}）</option> : paperScaleOf(active) === undefined && <option value="">{paperScaleLabel(active)}</option>}
                 {PAPER_SCALES.map((n) => <option key={n} value={n}>1/{n}</option>)}
               </select>
             </label>
@@ -165,6 +165,9 @@ export function UnderlayPanel() {
                 else st.updateUnderlay(active.id, { opacity: v }); // キーボード操作
               }}
               onPointerUp={() => st.endDrag()} onPointerCancel={() => st.endDrag()} onBlur={() => st.endDrag()} />
+          </label>
+          <label className="field inline small" title="外壁で囲まれた所の図面を隠し、道路・敷地だけ見せます（外壁が 1 周つながっているとき）">
+            <input type="checkbox" data-testid="ul-hide-inside" checked={!!active.hideInside} onChange={(e) => st.updateUnderlay(active.id, { hideInside: e.target.checked })} /> {active.art ? '建物の中は文字や寸法を消す（壁・建具・設備の線は残す）' : '建物の中を隠す（道路・敷地だけ見せる）'}
           </label>
           <div className="row">
             <span className="small">回転</span>

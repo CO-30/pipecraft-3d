@@ -3,6 +3,8 @@ import type { Doc } from '../model/doc';
 import { addFloor, addWall, emptyBuilding } from '../model/building';
 import { addPolyline, emptyNetwork } from '../model/network';
 import { placeFixture, portNodes } from '../model/fixtures';
+import { encodeLine } from '../model/floorArt';
+import { worldToPx, type Underlay } from '../model/underlay';
 
 /** メーター → HI20 → 給水ヘッダー → PB13 で洗面・台所。給湯器 → 給湯ヘッダー → PB13 で台所 */
 export function headerHouse(): Doc {
@@ -28,4 +30,16 @@ export function headerHouse(): Doc {
   link(P(heater, 'out'), inlet(hh), 'hotWater', 16, 'PB');
   link(outs(hh)[0], P(kitchen, 'hot'), 'hotWater', 13, 'PB');
   return doc;
+}
+
+/** 工事に、壁と同じ線（と、中のたくさんの細い線）を持つ下敷きを敷く */
+export function withArt(doc: Doc): Doc {
+  const f = doc.building.floors[0].id;
+  const u: Underlay = { id: 'u', floorId: f, kind: 'pdf', label: '1階', src: 'data:,', widthPx: 2000, heightPx: 2000, center: { x: 0, y: 0 }, mmPerPx: 20, rotation: 0, opacity: 0.5, scaled: true };
+  const enc = (l: { x: number; y: number }[]) => encodeLine(l.map((p) => { const q = worldToPx(u, p); return [q.x, q.y]; }));
+  const c = doc.building.corners, walls = Object.values(doc.building.walls).filter((w) => w.floorId === f).map((w) => enc([c[w.a], c[w.b]]));
+  const xs = Object.values(c).map((p) => p.x), ys = Object.values(c).map((p) => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const thin = Array.from({ length: 30 }, (_, i) => enc([{ x: x0 + ((x1 - x0) * i) / 30, y: y0 }, { x: x0 + ((x1 - x0) * i) / 30, y: y1 }]));
+  const m = worldToPx(u, { x: (x0 + x1) / 2, y: (y0 + y1) / 2 });
+  return { ...doc, underlays: { u: { ...u, art: { thin, bold: walls, marks: [{ x: Math.round(m.x * 10), y: Math.round(m.y * 10), h: 100, s: 'UP' }] } } } };
 }

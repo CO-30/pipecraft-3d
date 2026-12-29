@@ -3,7 +3,7 @@
  * プレビューは SVG に、出力は pdf-lib で PDF に変換する（同じ命令から作るので見た目が一致する）。
  * 座標: 原点は用紙の左上、x 右向き、y 下向き、単位 mm。
  */
-import { clip, degrees, endPath, PDFDocument, popGraphicsState, pushGraphicsState, rectangle, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB } from 'pdf-lib';
+import { clip, degrees, endPath, LineCapStyle, LineJoinStyle, lineTo, moveTo, PDFDocument, popGraphicsState, pushGraphicsState, rectangle, rgb, setLineCap, setLineJoin, setLineWidth, setStrokingColor, stroke, type PDFFont, type PDFImage, type PDFPage, type RGB } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import type { MunicipalityProfile } from '../model/municipality';
 import { textWidth } from './labelLayout';
@@ -11,6 +11,8 @@ import { textWidth } from './labelLayout';
 export type Op =
   | { t: 'line'; x1: number; y1: number; x2: number; y2: number; w?: number; color?: string; dash?: boolean }
   | { t: 'poly'; pts: [number, number][]; w?: number; color?: string; close?: boolean; fill?: string }
+  /** たくさんの折れ線を 1 つの図形で描く（建築の図面から残した線。1 本ずつにすると画面が重い） */
+  | { t: 'strokes'; lines: [number, number][][]; w?: number; color?: string }
   | { t: 'rect'; x: number; y: number; w: number; h: number; stroke?: string; fill?: string; lw?: number }
   | { t: 'circle'; cx: number; cy: number; r: number; stroke?: string; fill?: string; lw?: number }
   | { t: 'text'; x: number; y: number; s: string; size: number; anchor?: 'start' | 'middle' | 'end'; color?: string; /** 回転（度、時計回り。-90 は下から上へ読む縦書き） */ rotate?: number; bold?: boolean }
@@ -48,6 +50,9 @@ export function sheetToSvg(sheet: Sheet): string {
         break;
       case 'poly':
         parts.push(`<${o.close ? 'polygon' : 'polyline'} points="${o.pts.map(([x, y]) => `${n(x)},${n(y)}`).join(' ')}" fill="${o.fill ? col(o.fill) : 'none'}" stroke="${col(o.color)}" stroke-width="${n(o.w ?? 0.25)}" stroke-linejoin="round"/>`);
+        break;
+      case 'strokes':
+        parts.push(`<path d="${o.lines.map((l) => l.map(([x, y], i) => `${i ? 'L' : 'M'}${n(x)} ${n(y)}`).join('')).join('')}" fill="none" stroke="${col(o.color)}" stroke-width="${n(o.w ?? 0.25)}" stroke-linejoin="round" stroke-linecap="round"/>`);
         break;
       case 'rect':
         parts.push(`<rect x="${n(o.x)}" y="${n(o.y)}" width="${n(o.w)}" height="${n(o.h)}" fill="${o.fill ? col(o.fill) : 'none'}" stroke="${col(o.stroke)}" stroke-width="${n(o.lw ?? 0.25)}"/>`);
@@ -163,6 +168,14 @@ export function drawSheetOnPage(page: PDFPage, font: PDFFont, sheet: Sheet, box:
           // PDF では塗りつぶしを省略して輪郭だけ描く（記号の白塗りは背景と同じなので見た目は変わらない）
           const pts = o.close ? [...o.pts, o.pts[0]] : o.pts;
           for (let i = 1; i < pts.length; i++) page.drawLine({ start: { x: X(pts[i - 1][0]), y: Y(pts[i - 1][1]) }, end: { x: X(pts[i][0]), y: Y(pts[i][1]) }, thickness: W(o.w ?? 0.25), color: hex(o.color ?? INK) });
+          break;
+        }
+        case 'strokes': {
+          const c = hex(o.color ?? INK);
+          page.pushOperators(pushGraphicsState(), setLineWidth(W(o.w ?? 0.25)), setStrokingColor(c), setLineCap(LineCapStyle.Round), setLineJoin(LineJoinStyle.Round));
+          // 1 本の道が長くなりすぎないよう、少しずつ描く
+          for (let i = 0; i < o.lines.length; i += 500) page.pushOperators(...o.lines.slice(i, i + 500).flatMap((l) => l.map(([x, y], j) => (j ? lineTo(X(x), Y(y)) : moveTo(X(x), Y(y))))), stroke());
+          page.pushOperators(popGraphicsState());
           break;
         }
         case 'rect':

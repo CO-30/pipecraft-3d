@@ -87,6 +87,11 @@ const lotPlan = () => sheet(100, ({ line, text }) => {
   line(-8000, D + 2500 + 6070, W + 8000, D + 2500 + 6070, 0.2); // 道路の向こう側
   text(W / 2, -1700, '隣地境界線'); text(W + 3300, D / 2, '隣地境界線'); text(-3300, D / 2, '隣地境界線');
   text(W / 2, D + 2800, '道路境界線'); text(W / 2, D + 5000, '道路幅員6,070'); text(W / 2 + 4000, D + 5000, '町道292号');
+  // 真北の矢印（紙の上から時計回りに 30°）: 軸・先の矢じり・先の先に「真北」（左の余白）
+  const a = Math.PI / 6, ux = Math.sin(a), uy = Math.cos(a), cx = -7000, cy = D / 2;
+  const P = (t: number, n = 0) => [cx + ux * t + uy * n, cy + uy * t - ux * n] as const;
+  line(...P(-1500), ...P(1500), 0.24); line(...P(1500), ...P(1100, 200), 0.24); line(...P(1500), ...P(1100, -200), 0.24);
+  text(...P(2000), '真北');
   text(3000, -4600, 'S:1/100', 12);
 }, false);
 
@@ -213,17 +218,19 @@ test.describe('図面から自動で3Dにする', () => {
     expect(mh).toHaveLength(1);
     expect(mh[0].x).toBe(-60 - 700);
     expect(Math.abs(mh[0].y - 5100)).toBeLessThan(300);
-    // 落とした 2 本 + 便器の枝 + 本管 2 本 + 45° + 基礎を抜けてマスへ（GL が仮なので外の口は GL−370 より深く、外で落とさない）
+    // 立面図が無いので、GL は 1 階の床の 600 下と仮定（「仮」の印付き。2026-12-23）
+    expect(doc.site).toMatchObject({ designGL: -600, glAssumed: true });
+    // 落とした 2 本 + 便器の枝 + 本管 2 本 + 45° + 基礎を抜ける管 + 基礎を出てすぐ土かぶりの深さまで落とす管 + マスまでの管
     const segs2 = Object.values(doc.network.segments) as { system: string; diameter: number }[];
-    expect(segs2).toHaveLength(7);
+    expect(segs2).toHaveLength(9);
     expect(segs2.filter((s) => s.diameter === 100).length).toBeGreaterThanOrEqual(2);
     // 基礎貫通スリーブ（KSA）の形: 基礎の内側で 45° で下り、地中で基礎を抜けてマスへ。建物の外（西の外壁より外）に配管の点は無い。地面より下の点は管頂の土かぶり 20cm 以上
-    const gl = doc.site?.designGL ?? 0; // この工事は立面図が無いので GL は仮（床の高さ）
+    const gl = doc.site?.designGL ?? 0;
     const nodes = (Object.values(doc.network.nodes) as { pos: { y: number; z: number }; fixtureId?: string }[]).filter((n) => !n.fixtureId);
     expect(nodes.filter((n) => (n.pos as { x?: number }).x! < -60)).toHaveLength(0);
     expect(nodes.filter((n) => n.pos.z < gl - 300).every((n) => gl - (n.pos.z + 89) >= 200)).toBe(true);
     await page.getByTestId('drain-route').click(); // もう一度押しても増えない
-    expect(Object.keys((await full(page)).network.segments)).toHaveLength(7);
+    expect(Object.keys((await full(page)).network.segments)).toHaveLength(9);
     await show(page, '3D');
     if (!isMobile()) await page.getByRole('button', { name: '設備だけ' }).click(); // スマホは 👁 の中
     await page.waitForTimeout(600);
@@ -270,8 +277,10 @@ test.describe('図面から自動で3Dにする', () => {
     await expect(page.getByTestId('import-report')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('ir-found')).toContainText('敷地境界 4 辺');
     await expect(page.getByTestId('ir-found')).toContainText('道路に面する辺 1（幅員 6.07m・町道292号）');
+    await expect(page.getByTestId('ir-found')).toContainText('真北の矢印から方位を読みました（紙の上から時計回りに約 30°）');
     await page.getByTestId('ir-ok').click();
     const doc = await full(page);
+    expect(doc.site.north).toBe(30);
     expect(doc.site.boundary).toHaveLength(4);
     expect(doc.site.roads).toEqual([expect.objectContaining({ width: 6070, name: '町道292号' })]);
     expect(doc.site.boundaryFrom).toBe('drawing');
@@ -281,6 +290,27 @@ test.describe('図面から自動で3Dにする', () => {
     await expect(page.getByTestId('site-from-drawing')).toBeVisible();
     await expect(page.locator('[data-road-edge="1"]')).toHaveCount(1);
     await page.screenshot({ path: evidence('planauto-site-boundary') });
+  });
+
+  test('建物の中の線（壁・建具・階段）は残り、文字・通り芯・寸法は消える（画面と給水平面図）', async ({ page }) => {
+    const detailed = await sheet(100, ({ line, wall, text }) => {
+      wall(0, D, W, D); wall(0, 0, 0, D); wall(W, 0, W, D); wall(0, 0, 1820, 0); wall(3640, 0, W, 0); wall(3640, 0, 3640, D);
+      line(1820, 0, 3640, 0, 0.1); line(1820, 30, 3640, 30, 0.1);
+      for (let i = 0; i < 13; i++) { line(4500 + i * 230, 3600, 4500 + i * 230, 4500, 0.1); if (i) text(4385 + i * 230, 3500, String(i), 4); }
+      for (let i = 0; i < 40; i++) line(300 + i * 80, 5000, 300 + i * 80, 5300 - (i % 7) * 23, 0.1); // 家具の線
+      text(4300, 3900, 'UP', 5); text(3000, -2600, 'S:1/100', 12); text(900, 4600, 'WC'); text(5500, 2500, 'LDK');
+    });
+    await createAuto(page, '中の線テスト', [{ name: '1階平面図.pdf', buffer: detailed }]);
+    await expect(page.getByTestId('import-report')).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId('ir-ok').click();
+    const doc = await full(page);
+    const u = Object.values(doc.underlays)[0] as { art?: { thin: number[][]; bold: number[][]; marks?: { s: string }[] } };
+    expect(u.art!.thin.length).toBeGreaterThan(50);
+    expect(u.art!.marks!.map((m) => m.s)).toEqual(expect.arrayContaining(['UP', '3', '4', '9']));
+    expect(u.art!.marks!.some((m) => m.s === 'LDK')).toBe(false);
+    await show(page, '2D');
+    await expect(page.locator('[data-floor-art] path').first()).toBeAttached();
+    await page.screenshot({ path: evidence('planauto-floor-art') });
   });
 
   test('平面図だけでも作れる。足りない図面は「確かめてほしいこと」に出る', async ({ page }) => {
@@ -307,4 +337,12 @@ test.describe('図面から自動で3Dにする', () => {
     await expect(page.getByTestId('import-report')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('ir-found')).toContainText('GL+550mm');
   });
+});
+
+test('日本語の図面 PDF を読むための文字の対応表（CMap）・標準フォントがアプリと一緒に配られている（2026-12-23 大底邸: 無いと文字がほぼ読めない）', async ({ page }) => {
+  for (const f of ['pdfjs/cmaps/UniJIS-UCS2-H.bcmap', 'pdfjs/cmaps/90ms-RKSJ-H.bcmap', 'pdfjs/standard_fonts/FoxitSans.pfb']) {
+    const r = await page.request.get(f);
+    expect(r.status(), f).toBe(200);
+    expect((await r.body()).length, f).toBeGreaterThan(100);
+  }
 });

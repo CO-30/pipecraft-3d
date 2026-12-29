@@ -2,7 +2,7 @@
  * 2D平面図。共通ストアの Doc（建物＋配管）から描画し、編集結果も共通ストアへ書き込む。
  * 1本指: ツールに応じた作図・選択・移動 / 2本指: 拡大縮小・移動（編集と干渉しない）。
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { analyzeFittings } from '../model/fittings';
 import { noteNumbers } from '../model/notes';
 import { DIFF_COLOR, useCompare } from './useCompare';
@@ -18,7 +18,9 @@ import { FIXTURE_CATALOG, fixtureCorners, fixtureSize, isManhole, MANHOLE_SHORT,
 import { planSymbol, type Fill2D, type Prim2D } from '../model/fixtureShapes';
 import { levelSummary, underfloorText } from '../model/levels';
 import { SELECT_COLOR, systemColor, useColors } from './colors';
+import { artPath } from '../model/floorArt';
 import { underlayBlend, underlayCorners, underlayDrawOpacity } from '../model/underlay';
+import { outlineLoop } from '../model/sketch';
 import { pointInRing } from '../model/geo';
 import { edgeLength, hitSite, roadLines } from '../model/site';
 import { memberCorners, membersOf, stairSteps } from '../model/members';
@@ -678,6 +680,8 @@ export function PlanView() {
   const nk = Math.max(0.6, Math.min(1, vw.scale / 0.05));
   const attributions = [...new Set(unders.map((u) => u.attribution).filter(Boolean))] as string[];
   const walls = Object.values(building.walls).filter((w) => w.floorId === floorId);
+  // 下敷きの「建物の中を隠す」で抜く所: この階の外壁の輪（1 周つながっていなければ隠さない）
+  const outlineHole = unders.some((u) => u.hideInside) ? (() => { const l = outlineLoop(building, floorId); return l ? l.corners.map((id) => building.corners[id]) : null; })() : null;
 
   const strokePath = stroke?.map(toScreen).map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
 
@@ -693,11 +697,35 @@ export function PlanView() {
       }}>
       {unders.map((u) => {
         const c = toScreen(u.center), k = u.mmPerPx * vw.scale;
+        // 建物の中を隠す: 外壁の輪の中を mask で抜く（乗算で重ねるので白で塗っても消えない）
+        const hole = u.hideInside ? outlineHole : null;
+        const maskId = `ulm-${u.id}`;
+        const art = hole && u.art, clipId = `ula-${u.id}`;
         return (
-          <g key={u.id} data-underlay={u.id} opacity={underlayDrawOpacity(u.opacity, vis)} pointerEvents="none" style={underlayBlend(u) ? { mixBlendMode: underlayBlend(u) } : undefined}
-            transform={`translate(${c.x} ${c.y}) rotate(${-u.rotation}) scale(${k})`}>
-            <image href={u.src} x={-u.widthPx / 2} y={-u.heightPx / 2} width={u.widthPx} height={u.heightPx} preserveAspectRatio="none" />
+          <Fragment key={u.id}>
+          <g data-underlay={u.id} data-hide-inside={hole ? '1' : undefined} opacity={underlayDrawOpacity(u.opacity, vis)} pointerEvents="none" style={underlayBlend(u) ? { mixBlendMode: underlayBlend(u) } : undefined}
+            mask={hole ? `url(#${maskId})` : undefined}>
+            {hole && (
+              <mask id={maskId} maskUnits="userSpaceOnUse" x={-1e6} y={-1e6} width={2e6} height={2e6}>
+                <rect x={-1e6} y={-1e6} width={2e6} height={2e6} fill="#fff" />
+                <polygon points={hole.map(toScreen).map((p) => `${p.x},${p.y}`).join(' ')} fill="#000" />
+              </mask>
+            )}
+            <g transform={`translate(${c.x} ${c.y}) rotate(${-u.rotation}) scale(${k})`}>
+              <image href={u.src} x={-u.widthPx / 2} y={-u.heightPx / 2} width={u.widthPx} height={u.heightPx} preserveAspectRatio="none" />
+            </g>
           </g>
+          {/* 建物の中は、文字や寸法を消して残した線（壁・建具・階段・設備）だけ */}
+          {art && (
+            <g data-floor-art={u.id} opacity={underlayDrawOpacity(Math.min(1, u.opacity * 1.6), vis)} pointerEvents="none" clipPath={`url(#${clipId})`} fill="none" stroke="#1f2937">
+              <clipPath id={clipId}><polygon points={hole.map(toScreen).map((p) => `${p.x},${p.y}`).join(' ')} /></clipPath>
+              <g transform={`translate(${c.x} ${c.y}) rotate(${-u.rotation}) scale(${k}) translate(${-u.widthPx / 2} ${-u.heightPx / 2})`}>
+                <path d={artPath(art.thin)} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
+                <path d={artPath(art.bold)} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+              </g>
+            </g>
+          )}
+          </Fragment>
         );
       })}
       {grid}

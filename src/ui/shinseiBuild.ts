@@ -89,9 +89,9 @@ export function buildShinsei(kind: Kind, c: ShinseiCtx): ShinseiBuild {
     let labels: Record<string, string> | undefined;
     if (outletId) {
       const r = extractRoute(doc.network, outletId, pick, manholeNodes(doc));
-      if (!('error' in r)) labels = isoManholeLabels(buildRouteProfiles(doc, r, profile, PROFILE_TITLE, () => PROFILE_TITLE));
+      if (!('error' in r)) labels = isoManholeLabels(buildRouteProfiles(doc, r, profile, PROFILE_TITLE, () => PROFILE_TITLE), { accepted: profile.paper.acceptedStyle });
     }
-    const sheet = renderDrainPlanSheet(doc, profile, { siteName, date, manholeLabels: labels, titleValues });
+    const sheet = renderDrainPlanSheet(doc, profile, { siteName, date, manholeLabels: labels, titleValues, floors: doc.site?.planFloors, inside: doc.site?.waterPlanInside });
     if (!sheet) return { sheets: [], svg: '', warnings: [], error: '排水の配管がありません。図面でマスを置き、排水の配管をつないでください', kind };
     const warnings = profileMissing ? [`現場の自治体プロファイル（${profileId}）がこの端末に見つからないため、標準で描いています`] : [];
     if (!labels) warnings.push('下流端（公共マス）が決まっていないため、マスの番号は種類名で書いています');
@@ -99,7 +99,7 @@ export function buildShinsei(kind: Kind, c: ShinseiCtx): ShinseiBuild {
   }
   if (kind === 'wplan') {
     // 給水平面図: 竣工図では実測長（給水立面図と同じ長さ）
-    const sheet = renderWaterPlanSheet(doc, profile, { siteName, date, titleValues, ...(asBuilt.on ? { lengthOf: measuredLengthOf(doc), title: asBuiltTitle('給水平面図') } : {}) });
+    const sheet = renderWaterPlanSheet(doc, profile, { siteName, date, titleValues, inside: doc.site?.waterPlanInside, floors: doc.site?.planFloors, ...(asBuilt.on ? { lengthOf: measuredLengthOf(doc), title: asBuiltTitle('給水平面図') } : {}) });
     if (!sheet) return { sheets: [], svg: '', warnings: [], error: '給水の配管がありません。水道メーターを置き、給水の配管をつないでください', kind };
     const warnings: string[] = [];
     if (profileMissing) warnings.unshift(`現場の自治体プロファイル（${profileId}）がこの端末に見つからないため、標準で描いています`);
@@ -179,7 +179,7 @@ export function buildShinsei(kind: Kind, c: ShinseiCtx): ShinseiBuild {
     // 枝は本線の基準（公共桝の管底）と桝番号の続きを使う（合流のマスは本線の名前のまま）
     const models: ProfileModel[] = buildRouteProfiles(doc, r, profile, T, (i, at) => `${T}（枝${i + 1}: ${nodeLabelOf(doc, at)} から）`, notes);
     // 沖縄市の様式: 縦断図の上に排水のアイソメ図（立面図・展開図）
-    const iso = profile.profileTable.drainageIsometric ? buildIsometric(doc, 'drain', profile, { ...(ab ? { lengthOf: measuredLengthOf(doc) } : {}), ...(profile.profileTable.manholeText === 'naikeiFuka' ? { manholeLabels: isoManholeLabels(models) } : {}) }) : undefined;
+    const iso = profile.profileTable.drainageIsometric ? buildIsometric(doc, 'drain', profile, { ...(ab ? { lengthOf: measuredLengthOf(doc) } : {}), ...(profile.profileTable.manholeText === 'naikeiFuka' ? { manholeLabels: isoManholeLabels(models, { accepted: profile.paper.acceptedStyle }) } : {}) }) : undefined;
     // 竣工図: 延長を実測にする（図面の長さは一覧に出す）
     const modelLen: Record<string, number> = {};
     for (const m of models) for (const sg of m.segments) if (sg.distance >= 1) modelLen[sg.segId] = sg.distance;
@@ -219,12 +219,14 @@ export function buildShinsei(kind: Kind, c: ShinseiCtx): ShinseiBuild {
     const sheet = renderIsoSheet(iso, profile, { siteName, date, title: asBuilt.on ? asBuiltTitle('立面図（展開図）') : '立面図（展開図）', titleValues });
     const warnings: string[] = [];
     if (asBuilt.on) {
-      const ids = iso.lines.map((l) => l.segId);
+      // 取出し（配水管・引込）の合成 ID（_intake…）は実測の対象でないため、実在する区間だけを一覧にする
+      const real = iso.lines.filter((l) => doc.network.segments[l.segId]);
+      const ids = real.map((l) => l.segId);
       const un = unmeasuredSegments(doc, ids);
       if (profileMissing) warnings.unshift(`現場の自治体プロファイル（${profileId}）がこの端末に見つからないため、標準で描いています`);
       const geo = geometricLength(doc);
       const modelLen = Object.fromEntries(ids.map((id) => [id, geo(id)]));
-      const labels = Object.fromEntries(iso.lines.map((l, i) => [l.segId, `区間${i + 1} ${l.label.replace(/×[\d.]+$/, '')}`]));
+      const labels = Object.fromEntries(real.map((l, i) => [l.segId, `区間${i + 1} ${l.label.replace(/×[\d.]+$/, '')}`]));
       warnings.push(...asBuiltNotes(doc, ids, modelLen, labels, un.length));
       return { sheets: [sheet], svg: '', warnings, error: null, kind, asBuilt: { segIds: ids, unmeasured: un.length, modelLen, labels } };
     }

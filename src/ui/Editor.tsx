@@ -18,6 +18,7 @@ import { PLAN_HINTS } from './hints';
 import { usePrefs } from './prefs';
 import { DimWizard } from './DimWizard';
 import { ElevationDialog } from './ElevationDialog';
+import { Notice } from './Notice';
 
 type Layout = '2d' | '3d' | 'split';
 
@@ -133,26 +134,6 @@ function useWide() {
     return () => m.removeEventListener('change', on);
   }, []);
   return wide;
-}
-
-/**
- * つなげない配管などの短いお知らせ。下の図面の操作を邪魔しない（タッチは通り抜ける）。
- * 長い文ほど長く表示（4秒〜10秒）。✕ で閉じられる
- */
-function Notice() {
-  const notice = useStore((s) => s.notice);
-  useEffect(() => {
-    if (!notice) return;
-    const t = setTimeout(() => useStore.getState().clearNotice(), Math.min(10_000, Math.max(4000, notice.length * 90)));
-    return () => clearTimeout(t);
-  }, [notice]);
-  if (!notice) return null;
-  return (
-    <div className="toast notice" role="status" data-testid="notice">
-      {notice}
-      <button className="notice-x" aria-label="お知らせを閉じる" onClick={() => useStore.getState().clearNotice()}>✕</button>
-    </div>
-  );
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readBoundary, type WSeg, type WText } from './siteBoundary';
+import { joinCharRuns, readBoundary, type WSeg, type WText } from './siteBoundary';
 import { siteArea } from '../site';
 
 /** 作り物の配置図（図面座標 mm）。家は 0〜8000 × 0〜6000 */
@@ -92,6 +92,23 @@ describe('配置図から敷地境界・道路を読む（readBoundary）', () =
     expect(near(r.pts, lot)).toBe(true);
   });
 
+  it('境界の文字の付いた線が家から離れていても、手前の文字の無い線（塀・駐車場の線）より優先する（2026-12-23 大底邸: 家の 2m 横の線、境界は 6m 先）', () => {
+    const lot = [[-5500, -1000], [HW + 1000, -1000], [HW + 1000, HD + 1000], [-5500, HD + 1000], [-7000, 3000]];
+    const fence = seg(-2000, 1000, -2000, HD - 300);
+    const texts: WText[] = [{ x: 4000, y: -1200, s: '隣地境界線' }, { x: HW + 1200, y: 3000, s: '隣地境界線' }, { x: 2000, y: HD + 1200, s: '道路境界線' }, { x: -6450, y: 5000, s: '道路境界線' }, { x: -6450, y: 1000, s: '道路境界線' }];
+    const r = readBoundary([...houseClutter(), ...ring(lot), fence], texts, houseWalls)!;
+    expect(near(r.pts, lot)).toBe(true);
+  });
+
+  it('文字の無い自分の敷地の線の先に、道路の向こう側の「道路境界線」があっても、道路を越えて取らない（道路中心線・幅員の文字が間にある）', () => {
+    const lot = [[-3000, -3000], [HW + 3000, -3000], [HW + 3000, HD + 2000], [-3000, HD + 2000]];
+    const far = seg(-6000, HD + 6000, HW + 6000, HD + 6000); // 道路（幅 4m）の向こう側
+    const texts: WText[] = [{ x: 4000, y: -3200, s: '隣地境界線' }, { x: HW + 3200, y: 3000, s: '隣地境界線' }, { x: -3200, y: 3000, s: '隣地境界線' },
+      { x: 4000, y: HD + 6200, s: '道路境界線' }, { x: 4000, y: HD + 4000, s: '道路中心線' }, { x: 2000, y: HD + 3500, s: '幅員4.0m' }];
+    const r = readBoundary([...houseClutter(), ...ring(lot), far], texts, houseWalls)!;
+    expect(near(r.pts, lot)).toBe(true);
+  });
+
   it('幅員の文字が無いとき: 「前面道路」の側の辺を道路にし、道路の向こう側の平行な線（中心線の 2 倍の所）から幅員の目安を測る', () => {
     const lot = [[-3000, -2000], [HW + 3000, -2000], [HW + 3000, HD + 2000], [-3000, HD + 2000]];
     const segs = [...houseClutter(), ...ring(lot), ...chain(-9000, HD + 2000 + 2500, HW + 9000, HD + 2000 + 2500), seg(-9000, HD + 2000 + 5000, HW + 9000, HD + 2000 + 5000)];
@@ -154,5 +171,64 @@ describe('配置図から敷地境界・道路を読む（readBoundary）', () =
     const lot = [[-3000, -2000], [HW + 3000, -2000], [HW + 3000, HD + 2000], [-3000, HD + 2000]];
     const r = readBoundary([...houseClutter(), ...ring(lot)], [{ x: 4000, y: HD + 2300, s: '隣地境界線から1m' }], houseWalls)!;
     expect(r.labeledEdges).toBe(1);
+  });
+  it('実物の配置図（2026-12-22）の書き方: 縦書きで 1 文字ずつの「道路幅員」と離れた数字「6,000」、「区8-1号線」、「建築基準法42条1項1号」', () => {
+    const lot = [[-3000, -2000], [HW + 3000, -2000], [HW + 3000, HD + 2000], [-3000, HD + 2000]];
+    // 北の道路: 幅員の文字は縦書き 1 文字ずつ（上から 道・路・幅・員）、数字はその左に縦の寸法として
+    const vert = ['道', '路', '幅', '員'].map((c, i) => ({ x: 2000, y: HD + 5200 - i * 300, s: c }));
+    const texts: WText[] = [{ x: 4000, y: HD + 2300, s: '道路境界線' }, { x: HW + 3300, y: 3000, s: '道路境界線' },
+      ...vert, { x: 1700, y: HD + 4800, s: '6,000' },
+      { x: 5000, y: HD + 5000, s: '建築基準法42条1項1号' }, { x: 5000, y: HD + 4600, s: '区8-1号線' },
+      // 東の道路: 1 つの文字で「建築基準法42条1項1号区6-2号線」、幅員は「5960」と「道路幅員」が別
+      { x: HW + 6000, y: 3000, s: '建築基準法42条1項1号 区6-2号線' }, { x: HW + 6000, y: 1000, s: '道路幅員' }, { x: HW + 6000, y: 1300, s: '5960' }];
+    const r = readBoundary([...houseClutter(), ...ring(lot)], texts, houseWalls)!;
+    expect(r.roads).toHaveLength(2);
+    const north = r.roads.find((x) => Math.abs(r.pts[x.edge].y - (HD + 2000)) < 30 && Math.abs(r.pts[(x.edge + 1) % 4].y - (HD + 2000)) < 30)!;
+    const east = r.roads.find((x) => x !== north)!;
+    expect(north).toMatchObject({ width: 6000, name: '区8-1号線', kind: '法42条1項1号' });
+    expect(east).toMatchObject({ width: 5960, name: '区6-2号線', kind: '法42条1項1号' });
+  });
+
+  it('ほかの数字（境界の長さ・GL）を幅員と取り違えない: 「道路幅員」の文字から離れた数字は使わない', () => {
+    const lot = [[-3000, -2000], [HW + 3000, -2000], [HW + 3000, HD + 2000], [-3000, HD + 2000]];
+    const texts: WText[] = [{ x: 4000, y: HD + 2300, s: '道路境界線' }, { x: 4000, y: HD + 5000, s: '道路幅員' }, { x: 9000, y: HD + 5000, s: '17,448' }];
+    const r = readBoundary([...houseClutter(), ...ring(lot)], texts, houseWalls)!;
+    expect(r.roads[0].width).toBeUndefined();
+  });
+  it('離れた 1 文字どうし（9m 離れた数字・通り芯の記号）はつながない。「道路幅員」の近くの境界の長さ（17.448）や小さすぎる数字は幅員にしない', () => {
+    const j = joinCharRuns([{ x: 0, y: 0, s: '6' }, { x: 0, y: 9000, s: '7' }, { x: 0, y: 20000, s: 'X' }, { x: 910, y: 20000, s: '1' }]);
+    expect(j.map((t) => t.s).sort()).toEqual(['1', '6', '7', 'X']);
+    const lot = [[-3000, -2000], [HW + 3000, -2000], [HW + 3000, HD + 2000], [-3000, HD + 2000]];
+    const texts: WText[] = [{ x: 4000, y: HD + 2300, s: '道路境界線' }, { x: 4000, y: HD + 5000, s: '道路幅員' }, { x: 4300, y: HD + 5000, s: '450' }, { x: 3700, y: HD + 4800, s: '17.448' }, { x: 4000, y: HD + 5700, s: '6,000' }];
+    const r = readBoundary([...houseClutter(), ...ring(lot)], texts, houseWalls)!;
+    expect(r.roads[0].width).toBe(6000);
+  });
+  it('「隣地境界線」の付いた長い辺に、角の短い段の「道路境界線 0.95」が寄っても、その辺は道路にしない（2026-12-25 実物）', () => {
+    const lot = [[-3000, -2000], [HW + 3000, -2000], [HW + 3000, HD + 2000], [-3000, HD + 2000]];
+    const texts: WText[] = [{ x: HW + 3300, y: 3000, s: '隣地境界線' }, { x: HW + 3300, y: 2700, s: '10.500' }, { x: HW + 3300, y: -1500, s: '道路境界線' }, { x: HW + 3300, y: -1800, s: '0.950' },
+      { x: 6000, y: -2300, s: '道路境界線' }, { x: 6000, y: -2600, s: '13.000' }];
+    const r = readBoundary([...houseClutter(), ...ring(lot)], texts, houseWalls)!;
+    expect(r.roads).toHaveLength(1);
+    expect(r.pts[r.roads[0].edge].y).toBe(-2000);
+  });
+  it('幅員が小数 3 桁（m）で「道路幅員」と別の文字でも、ほかに数字が無く境界の文字から遠ければ幅員。「42条1項1号道路」は種類（2026-12-25 実物）', () => {
+    const lot = [[-3000, -2000], [HW + 3000, -2000], [HW + 3000, HD + 2000], [-3000, HD + 2000]];
+    const texts: WText[] = [{ x: 4000, y: HD + 2300, s: '道路境界線' }, { x: 4000, y: HD + 2000, s: '8.300' }, { x: 4000, y: HD + 5000, s: '道路幅員' }, { x: 4000, y: HD + 4600, s: '6.800' },
+      { x: 4000, y: HD + 3500, s: '区7号線' }, { x: 4000, y: HD + 3200, s: '42条1項1号道路' }];
+    const r = readBoundary([...houseClutter(), ...ring(lot)], texts, houseWalls)!;
+    expect(r.roads[0]).toMatchObject({ width: 6800, name: '区7号線', kind: '法42条1項1号' });
+  });
+
+  it('道路の反対側（隣地の辺の外）の幅員の文字は、その道路の幅員にしない', () => {
+    const lot = [[-3000, -2000], [HW + 3000, -2000], [HW + 3000, HD + 2000], [-3000, HD + 2000]];
+    const texts: WText[] = [{ x: 6000, y: HD + 2300, s: '道路境界線' }, { x: 6000, y: -3500, s: '通路幅員2,000' }];
+    const r = readBoundary([...houseClutter(), ...ring(lot)], texts, houseWalls)!;
+    expect(r.roads[0].width).toBeUndefined();
+  });
+
+  it('「前面道路区8-1号線」は道路名「区8-1号線」', () => {
+    const lot = [[-3000, -2000], [HW + 3000, -2000], [HW + 3000, HD + 2000], [-3000, HD + 2000]];
+    const r = readBoundary([...houseClutter(), ...ring(lot)], [{ x: 4000, y: HD + 2300, s: '道路境界線' }, { x: 4000, y: HD + 5000, s: '前面道路区8-1号線' }], houseWalls)!;
+    expect(r.roads[0].name).toBe('区8-1号線');
   });
 });

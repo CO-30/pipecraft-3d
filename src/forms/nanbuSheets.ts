@@ -27,6 +27,7 @@ export function insetSheet(dst: Sheet, src: Sheet, region: Box, box: Box): void 
     let n: Op | undefined;
     if (o.t === 'line') { if (inside(o.x1, o.y1) || inside(o.x2, o.y2)) n = { ...o, x1: X(o.x1), y1: Y(o.y1), x2: X(o.x2), y2: Y(o.y2), w: (o.w ?? 0.25) * Math.max(k, 0.5) }; }
     else if (o.t === 'poly') { if (o.pts.some(([x, y]) => inside(x, y))) n = { ...o, pts: o.pts.map(([x, y]) => [X(x), Y(y)] as [number, number]), w: (o.w ?? 0.25) * Math.max(k, 0.5) }; }
+    else if (o.t === 'strokes') { const l = o.lines.filter((q) => q.some(([x, y]) => inside(x, y))); if (l.length) n = { ...o, lines: l.map((q) => q.map(([x, y]) => [X(x), Y(y)] as [number, number])), w: (o.w ?? 0.25) * Math.max(k, 0.5) }; }
     else if (o.t === 'rect') { if (inside(o.x, o.y) && inside(o.x + o.w, o.y + o.h)) n = { ...o, x: X(o.x), y: Y(o.y), w: o.w * k, h: o.h * k }; }
     else if (o.t === 'image') {
       // 範囲からはみ出す画像（地図）は範囲で切り抜く

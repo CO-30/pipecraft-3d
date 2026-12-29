@@ -26,6 +26,7 @@ export function stampAsBuilt(sheet: Sheet, dateText: string): { collided: boolea
     else if (o.t === 'line') segs.push(o);
     else if (o.t === 'rect') { if (!(o.w > W * 0.8 && o.h > H * 0.8)) edges(o.x, o.y, o.w, o.h); }
     else if (o.t === 'circle') edges(o.cx - o.r, o.cy - o.r, o.r * 2, o.r * 2);
+    else if (o.t === 'strokes') for (const l of o.lines) for (let i = 1; i < l.length; i++) segs.push({ x1: l[i - 1][0], y1: l[i - 1][1], x2: l[i][0], y2: l[i][1] });
     else if (o.t === 'poly') for (let i = 1; i < o.pts.length; i++) segs.push({ x1: o.pts[i - 1][0], y1: o.pts[i - 1][1], x2: o.pts[i][0], y2: o.pts[i][1] });
   }
   const hit = (a: Rect, b: Rect) => a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;

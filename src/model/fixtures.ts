@@ -11,7 +11,7 @@ import { newId } from './id';
 import { dist, moveNode, normalize, segmentsAt, type Network, type SystemType, type Vec3 } from './network';
 
 export type FixtureType =
-  | 'toilet' | 'washbasin' | 'kitchen' | 'bathtub' | 'shower' | 'washer' | 'waterHeater'
+  | 'toilet' | 'washbasin' | 'handWash' | 'kitchen' | 'bathtub' | 'shower' | 'washer' | 'waterHeater'
   | 'waterMeter' | 'pump' | 'panel' | 'outlet' | 'light' | 'aircon'
   | 'faucet' | 'mixFaucet' | 'outdoorFaucet' | 'roofTank'
   | 'waterHeader' | 'hotWaterHeader'
@@ -20,7 +20,8 @@ export type Rotation = 0 | 90 | 180 | 270;
 /** マスの個別設定。diameter: 口径(mm、既定 300)、shape: 丸/角、invertZ: 管底高(mm、絶対。既定 GL−600) */
 export type FixtureParams = { diameter?: number; shape?: 'round' | 'square'; invertZ?: number; /** 既設（申請図面では青） */ existing?: boolean; /** 落差桝: 流入側の管底が流出側（invertZ）より高い分(mm) */ drop?: number; /** 管底を手で固定（自動計算で変えない） */ invertPin?: boolean; /** 自動で置いたマス */ auto?: boolean;
   /** 下流端（公共ますが無い汚水の系統で、下水の引込側のマス。配置図の「下水引込へ」・自動でつなぐときに決める） */ downstream?: boolean;
-  /** 設置面の床からの高さ(mm、負は床下)。ヘッダーなどを床下に置くとき。未設定はカタログの高さ */ mountZ?: number };
+  /** 設置面の床からの高さ(mm、負は床下)。ヘッダーなどを床下に置くとき。未設定はカタログの高さ */ mountZ?: number;
+  /** 図面に書く名前（「手洗器」「エコ給湯」など建築図の呼び方。未設定は種類ごとの図面の名前） */ label?: string };
 export type Fixture = { id: string; floorId: string; type: FixtureType; x: number; y: number; rotation: Rotation; params?: FixtureParams };
 
 /**
@@ -42,6 +43,8 @@ const P = (id: string, system: SystemType, diameter: number, dx: number, dy: num
 export const FIXTURE_CATALOG: Record<FixtureType, FixtureDef> = {
   toilet: { label: 'トイレ', size: { w: 400, d: 700, h: 800 }, base: 0, ports: [P('water', 'water', 13, 150, 300, 150, '給水'), P('sewage', 'sewage', 75, 0, 50, 0, '汚水')] },
   washbasin: { label: '洗面台', size: { w: 750, d: 500, h: 850 }, base: 0, ports: [P('water', 'water', 13, -100, 200, 500, '給水'), P('hot', 'hotWater', 13, 100, 200, 500, '給湯'), P('drain', 'drain', 40, 0, 200, 350, '排水')] },
+  // トイレの中の小さな手洗い（水だけ。2026-12-23 受理された実物）
+  handWash: { label: '手洗器', size: { w: 300, d: 250, h: 800 }, base: 0, ports: [P('water', 'water', 13, 50, 80, 500, '給水'), P('drain', 'drain', 40, -50, 80, 350, '排水')] },
   kitchen: { label: 'キッチン', size: { w: 2550, d: 650, h: 850 }, base: 0, ports: [P('water', 'water', 13, -450, 250, 400, '給水'), P('hot', 'hotWater', 13, -300, 250, 400, '給湯'), P('drain', 'drain', 50, -375, 250, 250, '排水'), P('gas', 'gas', 20, 700, 250, 400, 'ガス')] },
   bathtub: { label: '浴槽', size: { w: 1600, d: 800, h: 550 }, base: 0, ports: [P('hot', 'hotWater', 13, -700, 350, 450, '給湯'), P('drain', 'drain', 40, -650, 0, 0, '排水')] },
   shower: { label: 'シャワー', size: { w: 900, d: 900, h: 100 }, base: 0, ports: [P('water', 'water', 13, -150, 420, 1000, '給水'), P('hot', 'hotWater', 13, 150, 420, 1000, '給湯'), P('drain', 'drain', 50, 0, 0, 0, '排水')] },
@@ -59,7 +62,8 @@ export const FIXTURE_CATALOG: Record<FixtureType, FixtureDef> = {
   roofTank: { label: '屋上タンク（高置水槽）', size: { w: 1500, d: 1000, h: 1200 }, base: 'roof', ports: [P('in', 'water', 20, -600, 0, 1100, '入口', 'threadSocket'), P('out', 'water', 25, 600, 0, 100, '出口', 'threadSocket')] },
   outdoorFaucet: { label: '立水栓（屋外）', size: { w: 100, d: 100, h: 900 }, base: 0, ports: [P('water', 'water', 13, 0, 0, 0, '給水', 'faucetSocket')] },
   // ヘッダー工法（沖縄市の実例: 給水ヘッダー6P・給湯ヘッダー4P、各器具へ PB13）。出口は使う分だけつなぐ。継手はヘッダー側の袋ナットなので無し
-  waterHeader: { label: '給水ヘッダー', size: { w: 420, d: 80, h: 100 }, base: 300, ports: [P('in', 'water', 20, -210, 0, 50, '入口', null), ...[1, 2, 3, 4, 5, 6].map((k) => P(`out${k}`, 'water', 13, -175 + (k - 1) * 70, 0, 100, `出口${k}`, null))] },
+  // 給水ヘッダーは 8 口まで（2026-12-22: 大底邸の実物は 7P。6 口だと 2 台に分かれていた）。図面の「7P」はつないだ口の数
+  waterHeader: { label: '給水ヘッダー', size: { w: 560, d: 80, h: 100 }, base: 300, ports: [P('in', 'water', 20, -280, 0, 50, '入口', null), ...[1, 2, 3, 4, 5, 6, 7, 8].map((k) => P(`out${k}`, 'water', 13, -245 + (k - 1) * 70, 0, 100, `出口${k}`, null))] },
   hotWaterHeader: { label: '給湯ヘッダー', size: { w: 300, d: 80, h: 100 }, base: 300, ports: [P('in', 'hotWater', 20, -150, 0, 50, '入口', null), ...[1, 2, 3, 4].map((k) => P(`out${k}`, 'hotWater', 13, -105 + (k - 1) * 70, 0, 100, `出口${k}`, null))] },
   // マス（排水）。接続口は中心 1 つ（流入・流出とも同じ管底高）。高さは params.invertZ（既定 GL−600）
   manholeSewage: { label: '汚水マス', size: { w: 300, d: 300, h: 600 }, base: 0, ports: [P('pipe', 'sewage', 100, 0, 0, 0, '管底', null)] },
@@ -83,7 +87,7 @@ export const MANHOLE_SHORT: Partial<Record<FixtureType, string>> = { manholeSewa
 const MANHOLE_DEFAULT_DEPTH = 600;
 /** 選ぶ画面の並び（水まわり → 水栓 → 設備 → 電気） */
 export const FIXTURE_TYPES: FixtureType[] = [
-  'toilet', 'washbasin', 'kitchen', 'bathtub', 'shower', 'washer', 'faucet', 'mixFaucet', 'outdoorFaucet',
+  'toilet', 'washbasin', 'handWash', 'kitchen', 'bathtub', 'shower', 'washer', 'faucet', 'mixFaucet', 'outdoorFaucet',
   'waterHeater', 'waterMeter', 'roofTank', 'pump', 'waterHeader', 'hotWaterHeader', 'panel', 'outlet', 'light', 'aircon',
   ...MANHOLE_TYPES,
 ];
@@ -92,7 +96,7 @@ export const FIXTURE_TYPES: FixtureType[] = [
 export const FIXTURE_GROUPS: { label: string; types: FixtureType[] }[] = [
   { label: 'メーター・タンク', types: ['waterMeter', 'roofTank', 'pump', 'waterHeader', 'hotWaterHeader'] },
   { label: 'マス（排水）', types: MANHOLE_TYPES },
-  { label: '水まわり', types: ['toilet', 'washbasin', 'kitchen', 'bathtub', 'shower', 'washer'] },
+  { label: '水まわり', types: ['toilet', 'washbasin', 'handWash', 'kitchen', 'bathtub', 'shower', 'washer'] },
   { label: '水栓', types: ['faucet', 'mixFaucet', 'outdoorFaucet'] },
   { label: '給湯・空調', types: ['waterHeater', 'aircon'] },
   { label: '電気', types: ['panel', 'outlet', 'light'] },
@@ -242,6 +246,47 @@ export function changeFixtureType(doc: Doc, id: string, type: FixtureType): Doc 
     nodes[nid] = { id: nid, kind: 'fixture', fixedKind: true, fixtureId: id, portId: port.id, floorId: f0.floorId, pos: portWorldPos(f, floor, port, doc.site, doc.building) };
   }
   return { ...doc, fixtures: { ...doc.fixtures, [id]: f }, network: { ...doc.network, nodes } };
+}
+
+/**
+ * 古い保存データのヘッダーの接続口を今のカタログに合わせる（2026-12-22 給水ヘッダーを 6 口→8 口にした）。
+ * 古い形（入口 −210・出口 −175+70(k−1)）は今の形を 70 ずらしたものなので、ノードではなくヘッダーの位置を入口のずれだけ動かす
+ * （つないだ配管は 1mm も動かない）。そのうえで足りない出口だけ足す。ヘッダー以外は触らない
+ */
+export function upgradeHeaderPorts<D extends Doc>(doc: D): D {
+  let nodes: Doc['network']['nodes'] | null = null;
+  let fixtures: Doc['fixtures'] | null = null;
+  for (const f0 of Object.values(doc.fixtures)) {
+    if (!isHeader(f0.type)) continue;
+    const floor = floorById(doc.building, f0.floorId);
+    if (!floor) continue;
+    const ports = portNodes(doc.network, f0.id);
+    const defs = FIXTURE_CATALOG[f0.type].ports;
+    if (defs.some((d) => ports.filter((n) => n.portId === d.id).length > 1)) continue; // 壊れたデータは直さない（検査で知らせる）
+    const inDef = defs.find((d) => d.id === 'in')!;
+    const inNode = ports.find((n) => n.portId === 'in');
+    let f = f0;
+    if (inNode) {
+      const want = portWorldPos(f, floor, inDef, doc.site, doc.building);
+      const dx = inNode.pos.x - want.x, dy = inNode.pos.y - want.y;
+      if (Math.hypot(dx, dy) > 1) {
+        const moved = { ...f, x: f.x + dx, y: f.y + dy };
+        // 動かした後に今ある出口がぜんぶ合うときだけ（合わなければ手を付けず、検査で知らせる）
+        if (!ports.every((n) => { const d = defs.find((x) => x.id === n.portId); return d && dist(n.pos, portWorldPos(moved, floor, d, doc.site, doc.building)) <= 1; })) continue;
+        f = moved;
+        fixtures ??= { ...doc.fixtures };
+        fixtures[f.id] = f;
+      }
+    }
+    for (const def of defs) {
+      if (ports.some((n) => n.portId === def.id)) continue;
+      nodes ??= { ...doc.network.nodes };
+      const nid = newId('n');
+      nodes[nid] = { id: nid, kind: 'fixture', fixedKind: true, fixtureId: f.id, portId: def.id, floorId: f.floorId, pos: portWorldPos(f, floor, def, doc.site, doc.building) };
+    }
+  }
+  if (!nodes && !fixtures) return doc;
+  return { ...doc, ...(fixtures ? { fixtures } : {}), ...(nodes ? { network: { ...doc.network, nodes } } : {}) };
 }
 
 /** 器具と接続口ノードの整合性チェック */

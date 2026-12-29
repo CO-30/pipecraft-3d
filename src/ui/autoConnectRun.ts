@@ -24,7 +24,7 @@ export function runAutoConnect(dropDepth?: number): void {
   setTimeout(() => {
     try {
       const before = new Set(Object.keys(useStore.getState().doc.network.segments));
-      useStore.getState().autoConnectAll({ drainRules: { cover: p.profileTable.minCover, slopeFor: (d) => minSlopeFor(p, d) }, supply, dropDepth });
+      useStore.getState().autoConnectAll({ drainRules: { cover: p.profileTable.minCover, slopeFor: (d) => minSlopeFor(p, d), minBranch: p.drainDesign?.minBranch }, supply, dropDepth });
       // まとめてつないでも残った口を覚える（手順ガイドの「残りの口へ」「つながず次へ」に使う）。
       // つないだ配管も少し覚えておき、元に戻すで消えたら「自動でつなぐ」に戻す
       const after = useStore.getState();

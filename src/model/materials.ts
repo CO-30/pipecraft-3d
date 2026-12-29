@@ -38,7 +38,8 @@ export const WATER_MATERIAL_OPTIONS: { value: string; label: string }[] = [
 
 export const isPB = (m?: string) => !!m && m.trim().toUpperCase().startsWith('PB');
 /** 図面に書く管種（PB の保温・さや管の違いは書かない） */
-export const drawingMaterial = (m?: string) => (isPB(m) ? 'PB' : m ?? '');
+/** 図面に書く管種。PB は「PB」、HIVP は「HI」（受理された申請図面の書き方: HI20×6.8、2026-12-22 大底邸） */
+export const drawingMaterial = (m?: string) => (isPB(m) ? 'PB' : m === 'HIVP' ? 'HI' : m ?? '');
 /** つなぎ目の部品を決めるための管の系列（PB の保温違いは同じ管） */
 export const materialFamily = (m?: string) => (isPB(m) ? 'PB' : (m ?? '').trim());
 
