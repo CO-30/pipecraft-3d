@@ -6,11 +6,20 @@ import type { Building, Vec2 } from '../model/building';
 import { newId } from '../model/id';
 import type { FloorArt } from '../model/floorArt';
 import { MAX_UNDERLAYS_TOTAL, type Underlay } from '../model/underlay';
-import { buildFromSheets, PlanReadError, type ImportReport, type PlacedCandidate, type SheetInput, type SiteResult } from '../model/planRead/assemble';
+import { buildFromSheets, PlanReadError, type ImportReport, type PlacedCandidate, type PlanPlacement, type SheetInput, type SiteResult } from '../model/planRead/assemble';
 import { floorArtFor } from '../model/planRead/floorArt';
 import { classifySheet, toWorldX, toWorldY } from '../model/planRead/sheet';
 import { openPdf } from './pdf';
 import { MAX_TEXT_PAGES, readVectorPages } from './pdfVector';
+
+/**
+ * 図面 1 枚を下に敷く中心と回転。配置図を回して合わせたとき（turn）は、回した紙の中心（元の紙の中心と同じ点）に置き、
+ * 図面の画像を逆向き（world は y が上なので、紙の時計回り q° は反時計回りの −q°）に回す
+ */
+export function sheetPlacement(p: Pick<PlanPlacement, 'toWorld' | 'turn'>, widthPt: number, heightPt: number): { center: Vec2; rotation: number } {
+  const [w, h] = p.turn === 90 || p.turn === 270 ? [heightPt, widthPt] : [widthPt, heightPt];
+  return { center: { x: toWorldX(p.toWorld, w / 2), y: toWorldY(p.toWorld, h / 2) }, rotation: p.turn ? 360 - p.turn : 0 };
+}
 
 export type PlanSetImport = { building: Building; designGL?: number; underlays: Record<string, Underlay>; fixtures: PlacedCandidate[]; report: ImportReport; site?: SiteResult; hatches?: Vec2[]; shafts?: Vec2[] };
 /** 配置図の下敷きの濃さ。平面図と乗算で重ねるので、道路・敷地境界が読める濃さにする（2026-11-29、以前は 0.3） */
@@ -85,8 +94,8 @@ export async function importPlanSet(files: File[]): Promise<PlanSetImport> {
         underlays[id] = {
           id, floorId: p.floorId, kind: 'pdf', label: `${inputs[p.index].name}（${p.scaleLabel ?? `1/${p.scale}`}）`,
           src: raster.src, widthPx: raster.widthPx, heightPx: raster.heightPx,
-          center: { x: toWorldX(p.toWorld, widthPt / 2), y: toWorldY(p.toWorld, heightPt / 2) },
-          mmPerPx: (p.toWorld.k * widthPt) / raster.widthPx, rotation: 0, opacity: p.site ? SITE_UNDERLAY_OPACITY : 0.5, scaled: true, paperMmPerPx: raster.paperMmPerPx,
+          ...sheetPlacement(p, widthPt, heightPt),
+          mmPerPx: (p.toWorld.k * widthPt) / raster.widthPx, opacity: p.site ? SITE_UNDERLAY_OPACITY : 0.5, scaled: true, paperMmPerPx: raster.paperMmPerPx,
           // 建物の中は隠し、道路・敷地だけ見せる（壁・器具は読み取ったものを描くので、図面の中身は要らない）
           ...(/基礎/.test(inputs[p.index].name) ? {} : { hideInside: true }), ...(art ? { art } : {}), // 基礎伏図は床下で中の立上りを見るので隠さない
         };
