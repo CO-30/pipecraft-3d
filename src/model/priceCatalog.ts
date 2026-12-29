@@ -145,6 +145,7 @@ const GLUE: Record<string, number> = { hi: 1089, ht: 2714 };
 
 export function catalogSupportPrice(key: string): number | undefined {
   const [head, kind, d] = key.split('|');
+  if (head === 'fix') return undefined; // 器具・ますに参考単価は無い（種類名が金具の名前と重なっても混ぜない）
   // 基礎貫通スリーブ: 前澤のセットの設計価格。立上りのスリーブ用 VU 管は 4m 1本の価格
   if (head === 'kiso') return kind === 'vu' ? PIPE.VU[Number(d)] : KISO_PRODUCTS.find((p) => p.code === kind)?.price;
   if (kind === 'sealTape') return SEAL_TAPE;

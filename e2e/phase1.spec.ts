@@ -101,7 +101,7 @@ test.describe('Phase 1 建物作成 受入テスト', () => {
     await page.getByRole('button', { name: '書き出し' }).first().click();
     const file = await (await dl).path();
     await page.getByTestId('import-file').setInputFiles(file!);
-    await expect(page.getByRole('status')).toContainText('読み込みました');
+    await expect(page.getByRole('status').filter({ hasText: '読み込みました' })).toBeVisible(); // ご要望の欄にも status があるので文で絞る
     await expect(page.getByTestId('project-item')).toHaveCount(3);
     await page.getByTestId('search').fill('コピー');
     await expect(page.getByTestId('project-item')).toHaveCount(2); // 複製と、複製を書き出して読み込んだもの

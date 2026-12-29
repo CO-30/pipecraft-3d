@@ -114,10 +114,18 @@ export const estimateSchema = z.object({
   }).optional(),
   /** 基礎貫通スリーブ（後から追加したため省略可） */
   kisoSleeve: z.object({ enabled: z.boolean(), antiTermite: z.boolean() }).optional(),
+  /** 器具・ますを見積に入れるか（後から追加したため省略可。無ければ入れる） */
+  equipment: z.object({ enabled: z.boolean() }).optional(),
   client: z.string().optional(),
   title: z.string().optional(),
   issuer: z.string().optional(),
   note: z.string().optional(),
+  /** 見積書の欄（後から追加したため省略可）: 見積番号・有効期限・支払条件・登録番号（インボイス）・印の欄 */
+  quoteNo: z.string().optional(),
+  validity: z.string().optional(),
+  payment: z.string().optional(),
+  regNo: z.string().optional(),
+  seal: z.boolean().optional(),
 });
 
 export const underlaySchema = z.object({
