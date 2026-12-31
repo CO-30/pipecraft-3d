@@ -47,6 +47,27 @@ describe('配置図（siteRead）', () => {
     expect(withBm('現況GL:BM-200')).toBeUndefined();
     expect(withBm('平均GL=BM+300')).toBeUndefined();
   });
+  it('BM を左に書いた逆向きの書き方（「BM=GL-550」「BM:GL+200」）も読み、敷地の高さには数えない', () => {
+    const read = (bmText: string) => {
+      const page = siteSheet();
+      page.texts = page.texts.filter((t) => !/BM/.test(t.s));
+      page.texts.push({ x: 50, y: 50, h: 2, s: bmText });
+      return readSite(page);
+    };
+    expect(read('BM=GL-550').bm).toBe(550);
+    expect(read('ＢＭ＝ＧＬ－５５０').bm).toBe(550);
+    expect(read('KBM=設計GL-1,050').bm).toBe(1050);
+    expect(read('BM:GL+200').bm).toBe(-200);
+    expect(read('BM=GL±0').bm).toBe(0);
+    expect(read('BM(汚水桝天端)=GL-550').bm).toBe(550);
+    expect(read('BM=GL‐550').bm).toBe(550);
+    // 設計 GL でない GL・m の数・数の無いものは読まない
+    expect(read('BM=現況GL-200').bm).toBeUndefined();
+    expect(read('BM=GL-0.55m').bm).toBeUndefined();
+    expect(read('BM=GL').bm).toBeUndefined();
+    // 「BM=GL-550」の「GL-550」は敷地の高さではない（元の 4 か所のまま）
+    expect(read('BM=GL-550').levels.map((l) => l.gl).sort((a, b) => a - b)).toEqual([-950, -500, 0, 300]);
+  });
   it('KBM 基準の高さ（「KBM+300」「KBM±0」）を設計 GL からの高さに直して読む。基準が無ければ使わない', () => {
     const page = siteSheet();
     page.texts = page.texts.filter((t) => !/BM|GL/.test(t.s));
