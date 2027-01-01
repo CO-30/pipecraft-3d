@@ -409,6 +409,26 @@ export function sheetScale(texts: PText[], grid: Grid | null, segs?: PSeg[]): Sh
 
 /** 紙の座標 → 図面座標(mm) の変換。ox, oy は原点（紙の pt）、k は 1pt あたりの mm */
 export type ToWorld = { ox: number; oy: number; k: number };
+
+/**
+ * 紙を時計回りに q° 回したページ（線・文字の位置。紙の縦横は 90°・270° で入れ替わる）。
+ * 家に対して横向き・逆さまに描かれた配置図を、平面図と同じ向きにして合わせるのに使う
+ */
+export function rotatePage(page: VectorPage, q: 90 | 180 | 270): VectorPage {
+  const f = (x: number, y: number) => rotatePoint(page, q, { x, y });
+  return {
+    ...page,
+    widthPt: q === 180 ? page.widthPt : page.heightPt, heightPt: q === 180 ? page.heightPt : page.widthPt,
+    segs: page.segs.map((g) => { const a = f(g.x1, g.y1), b = f(g.x2, g.y2); return { ...g, x1: a.x, y1: a.y, x2: b.x, y2: b.y }; }),
+    texts: page.texts.map((t) => ({ ...t, ...f(t.x, t.y) })),
+  };
+}
+
+/** 紙を時計回りに q° 回したときの、紙の上の点の行き先 */
+export function rotatePoint(page: Pick<VectorPage, 'widthPt' | 'heightPt'>, q: 90 | 180 | 270, p: { x: number; y: number }): { x: number; y: number } {
+  const W = page.widthPt, H = page.heightPt;
+  return q === 90 ? { x: H - p.y, y: p.x } : q === 180 ? { x: W - p.x, y: H - p.y } : { x: p.y, y: W - p.x };
+}
 export const toWorldX = (t: ToWorld, x: number) => (x - t.ox) * t.k;
 export const toWorldY = (t: ToWorld, y: number) => (t.oy - y) * t.k;
 

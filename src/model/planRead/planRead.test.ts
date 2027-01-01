@@ -5,9 +5,9 @@ import { memberBoxes } from '../members3d';
 import { buildingSchema } from '../schema';
 import { PlanReadError, buildFromSheets, overlapLength } from './assemble';
 import { readHeights, readSlabOffset } from './heights';
-import { PT_TO_MM, alignTransform, baseTransform, classifySheet, gridWorld, readGrid, sheetScale, toWorldX, toWorldY, type PText } from './sheet';
+import { PT_TO_MM, rotatePage, rotatePoint, type VectorPage, alignTransform, baseTransform, classifySheet, gridWorld, readGrid, sheetScale, toWorldX, toWorldY, type PText } from './sheet';
 import { detectStrips, heavyWidth, subtract, type WSeg } from './strips';
-import { D, HEAVY, PITCH, THIN, W, elevationSheet, foundationSheet, gridLabels, line, page, planSheet, siteSheet, sketch, text, wall } from './testHouse';
+import { D, HEAVY, PITCH, THIN, W, elevationSheet, foundationSheet, gridLabels, line, page, planSheet, px, py, siteSheet, sketch, text, wall } from './testHouse';
 import { buildingStrips, wallsFromStrips } from './walls';
 
 const t = (s: string, h = 8, x = 0, y = 0): PText => ({ x, y, h, s });
@@ -319,7 +319,73 @@ describe('基礎の立上り（部材 footing）', () => {
   });
 });
 
+describe('紙を回す（rotatePage）', () => {
+  it('時計回りに回し、紙の縦横を入れ替える（線・文字とも）', () => {
+    const pg = { widthPt: 100, heightPt: 50, segs: [{ x1: 10, y1: 5, x2: 20, y2: 5, w: 0.2 }], texts: [{ x: 10, y: 5, h: 2, s: 'A' }] };
+    const r90 = rotatePage(pg, 90);
+    expect([r90.widthPt, r90.heightPt]).toEqual([50, 100]);
+    expect(r90.segs[0]).toMatchObject({ x1: 45, y1: 10, x2: 45, y2: 20 });
+    expect(r90.texts[0]).toMatchObject({ x: 45, y: 10, s: 'A' });
+    expect(rotatePage(pg, 180).segs[0]).toMatchObject({ x1: 90, y1: 45, x2: 80, y2: 45 });
+    const r270 = rotatePage(pg, 270);
+    expect([r270.widthPt, r270.heightPt]).toEqual([50, 100]);
+    expect(r270.segs[0]).toMatchObject({ x1: 5, y1: 90, x2: 5, y2: 80 });
+  });
+});
+
 describe('配置図（assemble）', () => {
+  /** 紙の上向き（0°）の真北の矢印を (60, 60) pt に足したページ */
+  const withNorth = (pg: VectorPage): VectorPage => {
+    const seg = (x1: number, y1: number, x2: number, y2: number) => ({ x1, y1, x2, y2, w: 0.24 });
+    return { ...pg, segs: [...pg.segs, seg(60, 80, 60, 40), seg(60, 40, 57, 46), seg(60, 40, 63, 46)], texts: [...pg.texts, { x: 60, y: 34, h: 5, s: '真北' }] };
+  };
+  /**
+   * 家・ます・敷地を紙の上で q° 回して描いた配置図。実物と同じく、凡例（記号の右に名前の行）と真北の文字の並びは回さず、まとめて動かすだけ
+   */
+  const turnKeepingLegend = (pg: VectorPage, q: 90 | 180 | 270): VectorPage => {
+    const s = sketch(100, 420, 560);
+    const box = { x0: px(s, -12400), x1: px(s, -8500), y0: py(s, 9300), y1: py(s, 6200) };
+    const inBox = (x: number, y: number) => x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1;
+    const c = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 }, c2 = rotatePoint(pg, q, c);
+    const r = rotatePage(pg, q);
+    return {
+      ...r,
+      segs: r.segs.map((g, i) => { const o = pg.segs[i]; return inBox(o.x1, o.y1) && inBox(o.x2, o.y2) ? { ...o, x1: o.x1 - c.x + c2.x, y1: o.y1 - c.y + c2.y, x2: o.x2 - c.x + c2.x, y2: o.y2 - c.y + c2.y } : g; }),
+      texts: r.texts.map((t, i) => { const o = pg.texts[i]; return inBox(o.x, o.y) ? { ...o, x: o.x - c.x + c2.x, y: o.y - c.y + c2.y } : t; }),
+    };
+  };
+  it('家に対して回した向きで描かれた配置図（90°・180°・270°）も、平面図の真北と同じ向きに回して外形に合わせる。ます・真北も回した向きで入る', () => {
+    const plan = withNorth(planSheet());
+    const base = buildFromSheets([{ name: '1階平面図', page: plan }, { name: '配置図', page: withNorth(siteSheet()) }]);
+    const pub0 = base.site!.items.find((x) => x.type === 'publicSewage')!;
+    expect(base.plans.find((p) => p.site)!.turn).toBeUndefined();
+    expect(base.site!.north).toBe(0);
+    for (const q of [90, 180, 270] as const) {
+      // 配置図だけを紙の上で q° 逆向きに回して描いた図面（読むときに q° 回すと元に戻る）
+      const turned = turnKeepingLegend(withNorth(siteSheet()), ((360 - q) % 360) as 90 | 180 | 270);
+      const r = buildFromSheets([{ name: '1階平面図', page: plan }, { name: '配置図', page: turned }]);
+      expect(r.site, `${q}°`).toBeDefined();
+      const pub = r.site!.items.find((x) => x.type === 'publicSewage')!;
+      expect(Math.hypot(pub.x - pub0.x, pub.y - pub0.y), `${q}°`).toBeLessThan(80);
+      expect(r.site!.items.map((x) => x.type).sort(), `${q}°`).toEqual(base.site!.items.map((x) => x.type).sort());
+      expect(r.site!.north, `${q}°`).toBe(0);
+      expect(r.plans.find((p) => p.site)!.turn, `${q}°`).toBe(q);
+      expect(r.report.found.join(), `${q}°`).toContain(`配置図を ${q}° 回して`);
+      // 180°: 家の形だけではそのままでも合うので、真北で回したことを確かめてもらう
+      if (q === 180) expect(r.report.check.join()).toContain('配置図を 180° 回して合わせました');
+    }
+  });
+  it('長方形の家で向きを決める手がかり（平面図の真北）が無ければ、当て推量で回さず、向きをそろえる方法を伝える', () => {
+    const turned = turnKeepingLegend(siteSheet(), 270);
+    const r = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: turned }]);
+    expect(r.plans.find((p) => p.site)?.turn).toBeUndefined();
+    expect(r.report.check.join()).toContain('向きを決められず');
+    // 回すと真北が平面図と食い違う向きには回さない（配置図の真北は、回す前の紙の上向き。平面図の真北も上向き）
+    const rw = buildFromSheets([{ name: '1階平面図', page: withNorth(planSheet()) }, { name: '配置図', page: withNorth(turned) }]);
+    expect(rw.plans.find((p) => p.site)?.turn).toBeUndefined();
+    // 回さないそのままの配置図は今までどおり
+    expect(buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: siteSheet() }]).report.check.join()).not.toContain('向きを決められず');
+  });
   it('家の外形で位置を合わせ、ます・メーター・敷地の高さを図面座標で返す。配置図も下に敷く', () => {
     const r = buildFromSheets([{ name: '1階平面図', page: planSheet() }, { name: '配置図', page: siteSheet() }, { name: '立面図', page: elevationSheet() }]);
     expect(r.site).toBeDefined();

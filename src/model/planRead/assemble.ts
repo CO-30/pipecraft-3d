@@ -17,9 +17,10 @@ import { readHatches } from '../hatch';
 import { readFaucetSymbols } from './faucetSymbol';
 import { readHandBasin, readSink } from './handBasin';
 import { readShafts } from '../shaft';
+import { readNorth } from './northRead';
 import { DEFAULT_SLAB_BELOW_FOOTING, readHeights, readSlabOffset, slabMarks, type Heights } from './heights';
 import {
-  PT_TO_MM, SHEET_LABEL, alignTransform, baseTransform, classifySheet, gridWorld, planRank, readGrid, scaleText, sheetScale, toWorldX, toWorldY,
+  PT_TO_MM, SHEET_LABEL, alignTransform, baseTransform, classifySheet, gridWorld, planRank, readGrid, rotatePage, rotatePoint, scaleText, sheetScale, toWorldX, toWorldY,
   type Grid, type GridWorld, type SheetKind, type ToWorld, type VectorPage,
 } from './sheet';
 import { dropDimensionWalls, dropStrayWalls, wallsFromStrips, type WallSpec } from './walls';
@@ -37,9 +38,9 @@ export type ImportReport = {
 };
 export type CheckLevel = 'low' | 'mid' | 'info';
 /** 下敷きにする平面図: sheets の番号と、紙の座標 → 図面座標の変換 */
-export type PlanPlacement = { index: number; floorId: string; toWorld: ToWorld; scale: number; /** 縮尺の書き方（「1/50」「1/50・97% で印刷」） */ scaleLabel?: string; /** 配置図（下に薄く敷く） */ site?: boolean };
+export type PlanPlacement = { index: number; floorId: string; toWorld: ToWorld; scale: number; /** 縮尺の書き方（「1/50」「1/50・97% で印刷」） */ scaleLabel?: string; /** 配置図（下に薄く敷く） */ site?: boolean; /** 配置図を時計回りに何度回して合わせたか（家に対して横向き・逆さまに描かれた配置図） */ turn?: 90 | 180 | 270 };
 /** 配置図から読んだもの（図面座標 mm）。levels: 敷地の高さ（設計 GL からの mm）、bm: BM から GL±0 までの高さ(mm) */
-export type SiteResult = { items: { type: SiteItem['type']; x: number; y: number }[]; levels: { x: number; y: number; gl: number }[]; bm?: number; /** 「下水引込へ」の文字の位置（公共ますの記号が無いときの下流端の手がかり） */ sewerOut?: { x: number; y: number }; /** 「前面道路」の文字の位置（図面座標）と幅員(mm) */ road?: { x: number; y: number; width?: number }; /** 敷地境界と道路（図面座標 mm。読めたときだけ） */ boundary?: BoundaryRead; /** 真北の向き（紙の上から時計回りの度。配置図は回転せずに合わせるのでそのまま工事の方位） */ north?: number };
+export type SiteResult = { items: { type: SiteItem['type']; x: number; y: number }[]; levels: { x: number; y: number; gl: number }[]; bm?: number; /** 「下水引込へ」の文字の位置（公共ますの記号が無いときの下流端の手がかり） */ sewerOut?: { x: number; y: number }; /** 「前面道路」の文字の位置（図面座標）と幅員(mm) */ road?: { x: number; y: number; width?: number }; /** 敷地境界と道路（図面座標 mm。読めたときだけ） */ boundary?: BoundaryRead; /** 真北の向き（紙の上から時計回りの度。配置図を回して合わせたときは回した後の向きなので、そのまま工事の方位） */ north?: number };
 /** 器具の候補（どの階か付き）。使う人が確認してから置く */
 export type PlacedCandidate = FixtureCandidate & { floorId: string };
 export type PlanSetResult = { building: Building; designGL?: number; plans: PlanPlacement[]; fixtures: PlacedCandidate[]; report: ImportReport; site?: SiteResult; /** 1 階平面図の「床下点検口」の位置（図面座標 mm） */ hatches?: Vec2[]; /** 1 階平面図のパイプスペース（「PS」）の位置（図面座標 mm） */ shafts?: Vec2[] };
@@ -201,10 +202,40 @@ export function addOpenings(b: Building, floorId: string, specs: WallSpec[]): { 
   return { b, count };
 }
 
+/** 方位の差（0〜180°） */
+const angDiff = (a: number, b: number) => { const d = Math.abs(((a - b) % 360 + 360) % 360); return Math.min(d, 360 - d); };
+
+/**
+ * 配置図の向きを決めて位置を合わせる。
+ * 1. そのままで家の外形に合えばそのまま（平面図・配置図の両方に真北があり、ちょうど逆向きのときだけ 180° 回す: flipped）
+ * 2. 合わなければ、そのままの向きで敷地境界などの線で合わせる（lines。今までどおり）
+ * 3. それでも合わなければ紙を 90°・270°・180° 回して家の外形で試す（家に対して横向き・逆さまに描かれた配置図）。
+ *    真北が平面図と食い違う向きは使わない。合う向きが 2 つ以上（長方形の家など）なら平面図の真北と同じ向きのものだけ。決められなければ合わせない（unsure）
+ */
+export function orientSite(page: VectorPage, k: number, ref: Parameters<typeof alignSite>[2], planNorth: number | undefined, lines: () => ToWorld | null):
+  { turn?: 90 | 180 | 270; t: ToWorld | null; byWalls: boolean; unsure?: boolean; flipped?: boolean } {
+  const north = readNorth(page)?.deg;
+  /** q° 回したときの真北が平面図の真北と同じ向きか（どちらかが読めなければ undefined） */
+  const agree = (q: number) => (planNorth === undefined || north === undefined ? undefined : angDiff(north + q, planNorth) <= 30);
+  const t0 = alignSite(page, k, ref);
+  if (t0) {
+    if (agree(180)) { const t = alignSite(rotatePage(page, 180), k, ref); if (t) return { turn: 180, t, byWalls: true, flipped: true }; }
+    return { t: t0, byWalls: true };
+  }
+  const tl = lines();
+  if (tl) return { t: tl, byWalls: false };
+  const hits = ([90, 270, 180] as const).filter((q) => agree(q) !== false).map((q) => ({ q, t: alignSite(rotatePage(page, q), k, ref) })).filter((h) => h.t);
+  if (!hits.length) return { t: null, byWalls: false };
+  const pick = hits.length === 1 ? hits[0] : ((m) => (m.length === 1 ? m[0] : undefined))(hits.filter((h) => agree(h.q)));
+  if (!pick) return { t: null, byWalls: false, unsure: true };
+  return { turn: pick.q, t: pick.t, byWalls: true };
+}
+
 /**
  * 図面一式から建物を作る。平面図が 1 枚も読めなければ PlanReadError。
  * 座標の原点は 1 階平面図の通り芯（X・Y の最小番号）の交点。通り芯の無い図面は紙の左下。
  */
+
 export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
   const reads: Read[] = inputs.map((s, index) => {
     const c = classifySheet(s.page.texts, s.name);
@@ -445,20 +476,32 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     const ref = wallsOnFloor(b, floor1).filter((w) => w.kind === 'exterior').map((w) => ({ a: b.corners[w.a], b: b.corners[w.b], t: w.thickness }));
     const scale = r.scale?.scale ?? 100;
     // 外壁で合わなければ（外壁の読み取りが途切れている・窓の記号の枠が混ざる）、1 階平面図にも描かれた家の外形・敷地境界などの長い線で合わせる
-    const byWalls = alignSite(r.page, PT_TO_MM * scale, ref);
+    const k = PT_TO_MM * scale;
     const cs = wallsOnFloor(b, floor1).flatMap((w) => [b.corners[w.a], b.corners[w.b]]);
     const around = cs.length ? { x0: Math.min(...cs.map((c) => c.x)) - SITE_LINE_MARGIN, x1: Math.max(...cs.map((c) => c.x)) + SITE_LINE_MARGIN, y0: Math.min(...cs.map((c) => c.y)) - SITE_LINE_MARGIN, y1: Math.max(...cs.map((c) => c.y)) + SITE_LINE_MARGIN } : undefined;
-    const t = byWalls ?? alignSiteByLines(r.page, PT_TO_MM * scale, first.page, firstT, { ...(base ? { grid: { xs: [...base.xs.values()], ys: [...base.ys.values()] } } : {}), ...(around ? { area: around } : {}) });
-    const how = byWalls ? '家の外形で位置を合わせました' : '敷地境界などの線で位置を合わせました';
-    if (!t) { note(r, false, '家の外形と重ならず、位置を合わせられませんでした'); ask('配置図は家の外形と重ならず、位置を合わせられませんでした（ます・メーター・敷地の高さは入っていません）', 'low'); continue; }
-    const sr = readSite(r.page);
+    const o = orientSite(r.page, k, ref, readNorth(first.page)?.deg, () => alignSiteByLines(r.page, k, first.page, firstT, { ...(base ? { grid: { xs: [...base.xs.values()], ys: [...base.ys.values()] } } : {}), ...(around ? { area: around } : {}) }));
+    const { turn, t } = o;
+    /** 回して合わせたときは、回した紙の上での位置（線・文字は元の紙で読み、位置だけ回す。文字の並び・凡例の行は元の紙のまま） */
+    const page = turn ? rotatePage(r.page, turn) : r.page;
+    const turned = (p: Vec2): Vec2 => (turn ? rotatePoint(r.page, turn, p) : p);
+    const how = o.byWalls ? `${turn ? `配置図を ${turn}° 回して` : ''}家の外形で位置を合わせました` : '敷地境界などの線で位置を合わせました';
+    if (!t) {
+      note(r, false, '家の外形と重ならず、位置を合わせられませんでした');
+      ask(o.unsure
+        ? '配置図の家が平面図と違う向きに描かれていて、家の形が上下・左右対称のため向きを決められず、位置を合わせられませんでした（ます・メーター・敷地の高さは入っていません）。平面図にも真北の矢印があれば向きをそろえて合わせられます。配置図を平面図と同じ向きにして読み込み直すこともできます'
+        : '配置図は家の外形と重ならず、位置を合わせられませんでした（ます・メーター・敷地の高さは入っていません）', 'low');
+      continue;
+    }
+    if (o.flipped) ask('配置図の真北の矢印が平面図と逆向きだったので、配置図を 180° 回して合わせました（家の形が上下・左右対称のため）。ます・メーターの位置を確かめてください');
+    const sr0 = readSite(r.page);
+    const sr = turn ? { ...sr0, items: sr0.items.map((i) => ({ ...i, p: turned(i.p) })), levels: sr0.levels.map((l) => ({ ...l, p: turned(l.p) })), ...(sr0.sewerOut ? { sewerOut: turned(sr0.sewerOut) } : {}), ...(sr0.road ? { road: { ...sr0.road, p: turned(sr0.road.p) } } : {}), ...(sr0.north !== undefined ? { north: (sr0.north + turn) % 360 } : {}) } : sr0;
     const at = (p: Vec2) => ({ x: Math.round(toWorldX(t, p.x)), y: Math.round(toWorldY(t, p.y)) });
     // 外周をつなぐ目安: 家のまわり（1 階の壁の範囲 + 500mm）の縦横の線。
     // 家の外形は壁芯の破線で描かれることが多いので、短い断片も拾って破線をつないでから使う（2026-11-29 実物）
     if (around && !siteLines.length) {
       const m = SITE_LINE_MARGIN - 500;
       const raw: { a: Vec2; b: Vec2 }[] = [];
-      for (const g of r.page.segs) {
+      for (const g of page.segs) {
         const a = { x: toWorldX(t, g.x1), y: toWorldY(t, g.y1) }, c = { x: toWorldX(t, g.x2), y: toWorldY(t, g.y2) };
         if (Math.hypot(c.x - a.x, c.y - a.y) < 50 || (Math.abs(a.x - c.x) > 1 && Math.abs(a.y - c.y) > 1)) continue;
         if ([a, c].every((p) => p.x >= around.x0 + m && p.x <= around.x1 - m && p.y >= around.y0 + m && p.y <= around.y1 - m)) raw.push({ a, b: c });
@@ -475,10 +518,10 @@ export function buildFromSheets(inputs: SheetInput[]): PlanSetResult {
     const northNew = sr.north !== undefined && site?.north === undefined;
     const dup = (i: SiteResult['items'][number]) => site!.items.some((e) => e.type === i.type && Math.hypot(e.x - i.x, e.y - i.y) < 800);
     site = site ? { items: [...site.items, ...read1.items.filter((i) => !dup(i))], levels: [...site.levels, ...read1.levels], ...(site.bm !== undefined ? { bm: site.bm } : read1.bm !== undefined ? { bm: read1.bm } : {}), ...(site.sewerOut ? { sewerOut: site.sewerOut } : read1.sewerOut ? { sewerOut: read1.sewerOut } : {}), ...(site.road ? { road: site.road } : read1.road ? { road: read1.road } : {}), ...(site.boundary ? { boundary: site.boundary } : {}), ...(site.north !== undefined ? { north: site.north } : read1.north !== undefined ? { north: read1.north } : {}) } : read1;
-    placements.push({ index: r.index, floorId: floor1, toWorld: t, scale, ...(r.scale ? { scaleLabel: scaleText(r.scale) } : {}), site: true });
+    placements.push({ index: r.index, floorId: floor1, toWorld: t, scale, ...(r.scale ? { scaleLabel: scaleText(r.scale) } : {}), site: true, ...(turn ? { turn } : {}) });
     // 敷地境界・道路（先に読めた配置図のものを使う）
     if (!site.boundary) {
-      const bd = boundaryFrom(r.page, t);
+      const bd = boundaryFrom(page, t);
       if (bd) site = { ...site, boundary: bd };
       else ask('配置図から敷地境界を読み取れませんでした。「建物 ▸ 敷地」で描けます（建物のまわりの四角から始めて点を動かす・指でなぞる）', 'low');
     }
