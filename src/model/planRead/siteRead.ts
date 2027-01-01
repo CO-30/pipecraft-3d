@@ -121,11 +121,14 @@ export function readBm(text: string): number | undefined {
   if (a) return (a[1] === '-' ? -1 : 1) * Number(a[2]);
   const b = new RegExp(`(?<!現況|道路|平均|隣地)GL(?:±0)?[=:]K?BM(?:(±)0?(?![\\d.])|([+-])${NUM})`).exec(s);
   if (b) return b[1] ? 0 : (b[2] === '-' ? -1 : 1) * Number(b[3]);
+  // BM を左に書いた逆向き（「BM=GL-550」= BM は GL より 550 低い → 設計 GL = BM + 550）
+  const c = new RegExp(`K?BM(?:\\([^()]{1,12}\\))?[=:](?:設計)?GL(?:(±)0?(?![\\d.])|([+-])${NUM})`).exec(s);
+  if (c) return c[1] ? 0 : (c[2] === '-' ? 1 : -1) * Number(c[3]);
   return undefined;
 }
 /** 高さの数（mm）: 桁区切りのカンマは外す。「0.95m」のような m の数や小数は読まない */
 const NUM = '(\\d+)(?![\\d.]|m(?!m))';
-const bmText = (text: string) => norm(text).replace(/−/g, '-').replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
+const bmText = (text: string) => norm(text).replace(/[−‐‑–]/g, '-').replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
 
 export function readSite(page: VectorPage): SiteRead {
   // 凡例: ラベルの左の同じ行にある記号の大きさ
